@@ -141,9 +141,9 @@ the Jellyfin container lifted the voltage to 1,150 mV for its ~2 s, and a real-t
 held 900 mV for 20 s. Full-speed decodes (trickplay, fast transcodes) can still reach 1,150 mV,
 so the guard below and the windows' timing stay the protection against video-engine overlap.
 Under load the core rail can also read 950 mV with the cap in place (the memory's 1,650 MHz state
-needs 950 mV on the same rail), so the guard's limit stays at 1,000 mV: a real-time decode (900)
+needs 950 mV on the same rail), so the guard's limit is 1,050 mV: a real-time decode (900)
 and that memory state (950) stay under it. So each worker reads the card's
-voltage (`max_vddgfx_mv`, 1,000 mV by default with `require_clock_limit`) before every lease and
+voltage (`max_vddgfx_mv`, 1,050 mV by default with `require_clock_limit`) before every lease and
 every request: above it, it gives back what it holds unscored and waits, reading every 5 s, until
 the card has read low for a minute on end (`vddgfx_clear_s`), so a gap between a trickplay job's
 items does not end the wait (`docs/ai/worker.md`, "The card's voltage").

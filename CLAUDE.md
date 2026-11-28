@@ -837,7 +837,7 @@ the card's video engine: a full-speed decode by another app (Jellyfin, Plex,
 Pitlane) still lifts the voltage to 1,150 mV, which reset the server under pplx
 on 2026-11-28 (before the cap; measured again under it), so each
 worker leases and sends nothing while the card reads above `max_vddgfx_mv`
-(1,000 mV). That leaves the request in flight exposed; a proper supply is the
+(1,050 mV). That leaves the request in flight exposed; a proper supply is the
 fix. CI builds, smoke-tests and
 publishes their images to GHCR and tags `latest` only after the checks pass;
 GPU images are local builds. A backlog scored on the GPU enters production

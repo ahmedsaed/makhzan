@@ -31,7 +31,7 @@ llamacpp_image = "ghcr.io/ggml-org/llama.cpp@sha256:87d189d403fda2a612a23c9dcd35
 require_clock_limit = true
 # No lease and no request while the card's voltage is above this (another app on its video
 # engine lifts it past the clock limit; docs/ai/worker.md, "The card's voltage"). The default.
-max_vddgfx_mv = 1000
+max_vddgfx_mv = 1050
 nice = 10
 
 [schedule]

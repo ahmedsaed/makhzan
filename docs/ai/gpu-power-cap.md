@@ -55,9 +55,12 @@ cap on an idle card: a full-speed VAAPI HEVC decode in the Jellyfin container li
 rail to **1,150 mV** for its ~2 s, and a real-time (`-re`) decode held 900 mV for 20 s. Full-speed
 decodes (Jellyfin's trickplay, fast transcodes) can still reach 1,150 mV, the voltage at which
 full compute reset the server at 05:05 on 2026-11-28. So the worker's voltage guard
-(`max_vddgfx_mv` = 1,000 mV, `worker.md`, "The card's voltage") and the windows' timing stay the
-protection against video-engine overlap. The limit stays at 1,000 mV: a real-time decode (900 mV)
-and the memory's 1,650 MHz state, which needs 950 mV on the same rail under load, stay under it.
+(`max_vddgfx_mv` = 1,050 mV, `worker.md`, "The card's voltage") and the windows' timing stay the
+protection against video-engine overlap. A real-time decode (900 mV) and the memory's 1,650 MHz
+state, which needs 950 mV on the same rail under load, stay under the limit. It was 1,000 mV until
+2026-11-29, when the validation runs on the card showed single 0.2 s samples during our own compute
+at up to 1,018 mV (5 of about 9,000 above 960 mV); the owner raised it to 1,050, still well below
+the 1,150 mV of a full-speed decode.
 
 The tests, their scripts and 0.1 s power samples were run by the owner with another session on
 the server (outside this repository).
