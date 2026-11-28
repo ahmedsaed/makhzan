@@ -99,7 +99,8 @@ our configuration:
 - **Production rule:** merges, correct and wrong when the candidate takes one judge's seat at
   its matched threshold and the other judge stays.
 - **Hardware:** the desktop's RTX 3060 12 GB for accuracy, and the home server's RX 470/570 4 GB
-  (Vulkan, held to clock states 0–2 at about 85 W, `kev-llamacpp.md`) for the deployed one.
+  (Vulkan, held to clock states 0–2 at about 85 W, `kev-llamacpp.md`; since 2026-11-28 the same
+  top clock through an OverDrive cap, `gpu-power-cap.md`) for the deployed one.
 
 ## 4. Results
 

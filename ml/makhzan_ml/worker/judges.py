@@ -274,8 +274,9 @@ class Runtime:
     #: The worker's stop event (a threading.Event): the llama.cpp load checks it while it
     #: hashes the GGUF and waits for the sidecar, so a stop never waits on either.
     stop: object = None
-    #: llamacpp on a GPU: refuse to load unless every AMD card reads "manual" performance mode
-    #: (the home server's udev clock limit), checked at every load (config: require_clock_limit).
+    #: llamacpp on a GPU: refuse to load unless every AMD card's core is capped (the home
+    #: server's OverDrive cap or its manual fallback, check_clock_limit), checked at every load
+    #: (config: require_clock_limit).
     require_clock_limit: bool = False
     #: llamacpp: the image the sidecar runs, as configured (informational; config.py).
     llamacpp_image: str | None = None
@@ -715,11 +716,39 @@ def _router_ready(base: str, name: str, budget_s: float, stop=None, clock=time.m
 SYSFS = Path("/sys")
 
 
+#: The home server's core cap (amdgpu-power-cap.sh, 2026-11-28): OverDrive rewrites core states
+#: 3-7 to 753 MHz / 824 mV in automatic mode. llamacpp-guard.sh checks the same numbers.
+OD_SCLK_MAX_MHZ = 753
+OD_SCLK_MAX_MV = 824
+
+_OD_STATE = re.compile(r"^\s*(\d+):\s+(\d+)MHz\s+(\d+)mV\s*$")
+
+
+def od_sclk_states(text: str) -> list[tuple[int, int]] | None:
+    """The (MHz, mV) core states of a pp_od_clk_voltage table, or None if it lists none or a
+    line under OD_SCLK does not parse."""
+    states, inside = [], False
+    for line in text.splitlines():
+        if line.startswith("OD_SCLK:"):
+            inside = True
+            continue
+        if re.match(r"^[A-Z_]+:", line):
+            inside = False
+        if inside and re.match(r"^\s*\d+:", line):
+            m = _OD_STATE.match(line)
+            if not m:
+                return None
+            states.append((int(m[2]), int(m[3])))
+    return states or None
+
+
 def check_clock_limit(root: Path | None = None) -> None:
-    """Refuse (LoadError) unless every AMD card reads "manual" performance mode: the home
-    server's udev rule holds the card to clock states 0-2, without which a job on it resets the
-    whole server (docs/ai/kev-llamacpp.md). The router checks the same at its start; this
-    re-checks it at every load, since the router may run for weeks."""
+    """Refuse (LoadError) unless every AMD card's core is capped, without which a job on it
+    resets the whole server (docs/ai/gpu-power-cap.md). The host's amdgpu-power-cap.sh caps it in
+    automatic mode through OverDrive (every OD_SCLK state at most 753 MHz / 824 mV), or falls back
+    to manual mode with core levels 0-2 (a mask sysfs cannot show, so "manual" is accepted as
+    is). The router's llamacpp-guard.sh checks the same at its start; this re-checks it at every
+    load, since the router may run for weeks."""
     root = SYSFS if root is None else root
     files = sorted(root.glob("class/drm/card*/device/power_dpm_force_performance_level"))
     if not files:
@@ -732,10 +761,27 @@ def check_clock_limit(root: Path | None = None) -> None:
             mode = f.read_text().strip()
         except OSError as e:
             raise LoadError(f"cannot read {f}: {e}") from None
-        if mode != "manual":
+        if mode == "manual":
+            continue
+        if mode != "auto":
             raise LoadError(
-                f"{f} reads {mode!r}, not 'manual': the clock-limit udev rule "
-                "(99-amdgpu-clock-limit.rules) is not applied; refusing to score on the card"
+                f"{f} reads {mode!r}, neither 'auto' with the OverDrive cap nor 'manual': the "
+                "power-cap udev rule (99-amdgpu-power-cap.rules) is not applied; refusing to "
+                "score on the card"
+            )
+        od = f.parent / "pp_od_clk_voltage"
+        try:
+            states = od_sclk_states(od.read_text())
+        except OSError as e:
+            raise LoadError(f"{f} reads 'auto' but {od} cannot be read ({e}); refusing") from None
+        if states is None:
+            raise LoadError(f"{f} reads 'auto' but {od} lists no core states; refusing")
+        over = [s for s in states if s[0] > OD_SCLK_MAX_MHZ or s[1] > OD_SCLK_MAX_MV]
+        if over:
+            raise LoadError(
+                f"{od}: core state {over[0][0]} MHz / {over[0][1]} mV is above the cap "
+                f"({OD_SCLK_MAX_MHZ} MHz / {OD_SCLK_MAX_MV} mV): the power-cap udev rule "
+                "(99-amdgpu-power-cap.rules) is not applied; refusing to score on the card"
             )
 
 

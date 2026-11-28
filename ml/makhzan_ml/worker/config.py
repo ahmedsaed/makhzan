@@ -40,8 +40,9 @@ OUTSIDE_WINDOW = ("exit", "wait")
 #: load the broker.
 MIN_HEARTBEAT_S = 5.0
 MIN_POLL_S = 5.0
-#: The home server's AMD card: compute held to clock states 0-2 runs at up to 950 mV; another
-#: app on its video engine lifts it to 1,150 mV (2026-11-28).
+#: The home server's AMD card: compute under the core cap reads up to 950 mV (the memory's
+#: 1,650 MHz state shares the rail); a full-speed decode by another app on its video engine lifts
+#: it to 1,150 mV, under the OverDrive cap too (2026-11-28, docs/ai/gpu-power-cap.md).
 DEFAULT_MAX_VDDGFX_MV = 1000
 
 _HHMM = re.compile(r"^([01]\d|2[0-3]):([0-5]\d)$")
@@ -187,9 +188,10 @@ class Config:
     #: is the GGUF, the llama.cpp build and the temperature; the backend is recorded like device
     #: and dtype, never part of the version (D26). The build itself is read from the sidecar.
     llamacpp_image: str | None = None
-    #: llamacpp on a GPU: refuse to load unless the AMD card's clock limit is applied (every
-    #: card's power_dpm_force_performance_level reads "manual"). On by default there; off for a
-    #: machine whose GPU is not the limited card (the desktop's NVIDIA card).
+    #: llamacpp on a GPU: refuse to load unless every AMD card's core is capped ("auto" with
+    #: every OverDrive core state at most 753 MHz / 824 mV, or the "manual" fallback;
+    #: judges.check_clock_limit). On by default there; off for a machine whose GPU is not the
+    #: capped card (the desktop's NVIDIA card).
     require_clock_limit: bool = False
     #: llamacpp: score only while the AMD card's core voltage (amdgpu hwmon in0_input) is at most
     #: this many mV; above it another app is using the card's video engine, which raises the

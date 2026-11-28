@@ -826,11 +826,16 @@ Kev Q4_K_M before it; pplx Q4_K_S; `policy.MODELS`, Kev's llama.cpp version kept
 as `LLAMACPP_KEV` and the torch versions as `TORCH_MODELS`), one model at a
 time: each worker loads its own on its window's first lease. The stack is
 containers only (owner's rule: no host timers or scripts); the host's one
-setting is the udev rule `99-amdgpu-clock-limit.rules`, which holds the card to
-clock states 0–2: at higher states its SATA-adapter power feed hard-resets the
-whole server, and the router refuses to start without it. The limit cannot hold
-the card's video engine: another app on it (Jellyfin, Plex, Pitlane) lifts the
-voltage to 1,150 mV, which reset the server under pplx on 2026-11-28, so each
+exception is the card's core cap (`docs/ai/gpu-power-cap.md`, since
+2026-11-28): the kernel option `amdgpu.ppfeaturemask=0xfff7ffff` and the udev
+rule `99-amdgpu-power-cap.rules`, which runs `amdgpu-power-cap.sh` at boot to
+keep the card in automatic mode with OverDrive capping every core state at
+753 MHz / 824 mV (fallback: manual mode, core levels 0–2). At higher core
+states its SATA-adapter power feed hard-resets the whole server, and the router
+and each worker refuse to run unless the cap reads applied. The cap cannot hold
+the card's video engine: a full-speed decode by another app (Jellyfin, Plex,
+Pitlane) still lifts the voltage to 1,150 mV, which reset the server under pplx
+on 2026-11-28 (before the cap; measured again under it), so each
 worker leases and sends nothing while the card reads above `max_vddgfx_mv`
 (1,000 mV). That leaves the request in flight exposed; a proper supply is the
 fix. CI builds, smoke-tests and

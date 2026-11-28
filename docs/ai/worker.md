@@ -307,7 +307,7 @@ this image can load the model key, and exits.
 | `llamacpp_url` | none | `backend = "llamacpp"` only, and required there: the sidecar's base URL, plain `http://` to a compose service name or a loopback address |
 | `gguf_path` | none | `backend = "llamacpp"` only, and required there: the GGUF the sidecar serves, mounted read-only into the worker too, which checks it against the pin before scoring |
 | `llamacpp_image` | none | `backend = "llamacpp"` only, informational: the image the sidecar runs (any official image of the pinned build: `server-vulkan`, `server-cuda`, CPU), by digest. Recorded with every score in `extra.serving`, next to the build the worker reads from the sidecar. The backend is not part of the version (D26) |
-| `require_clock_limit` | `true` on a GPU | `backend = "llamacpp"` only: refuse to load unless every AMD card's `power_dpm_force_performance_level` reads `manual` (the home server's udev clock limit), re-read at every load. Set `false` on a machine whose GPU is not that card (the desktop's NVIDIA card) |
+| `require_clock_limit` | `true` on a GPU | `backend = "llamacpp"` only: refuse to load unless every AMD card's core is capped: `power_dpm_force_performance_level` reads `auto` with every `OD_SCLK` state of `pp_od_clk_voltage` at most 753 MHz / 824 mV (the home server's OverDrive cap, `gpu-power-cap.md`), or reads `manual` (its fallback), re-checked at every load. Set `false` on a machine whose GPU is not that card (the desktop's NVIDIA card) |
 | `max_vddgfx_mv` | `1000` where `require_clock_limit` is on, else `0` (off) | `backend = "llamacpp"` only: score only while the AMD card's core voltage (the amdgpu hwmon's `in0_input`) is at most this many mV, checked before every lease and every request; above it, another app is using the card's video engine. An unreadable sensor ends the session (exit 2). "The card's voltage" below |
 | `vddgfx_clear_s` | `60` | With `max_vddgfx_mv`: after any reading above it, the card counts as busy until it has read at most the limit for this many seconds on end (0 to 3600) |
 
@@ -650,9 +650,10 @@ base built before that change records none, and the worker only logs that.
 The home server runs both workers as one compose stack, `ml/deploy/home-server/`: a folder with
 `compose.yml`, a `.env` (from `.env.example`), the two worker TOMLs and their token files, and the
 llama.cpp router's `models.ini` and `llamacpp-guard.sh`. Everything runs in containers: no host
-timers, scripts or firewall rules (owner's rule). The host's one setting is the udev rule
-`99-amdgpu-clock-limit.rules`, kernel settings for the AMD card only the host can make. Its README
-says how to set it up.
+timers, scripts or firewall rules (owner's rule). The host's one exception is the AMD card's core
+cap (since 2026-11-28, `gpu-power-cap.md`): the kernel option `amdgpu.ppfeaturemask=0xfff7ffff`
+and the udev rule `99-amdgpu-power-cap.rules`, which runs `amdgpu-power-cap.sh` at every boot.
+Its README says how to set it up.
 
 **Since the owner's production switch (2026-11-27)** both judges run on the server's AMD card
 through one llama.cpp router (service `llamacpp`; "The llama.cpp router" below), which serves both
@@ -664,9 +665,11 @@ models and holds one at a time, because the 4 GB card fits one:
 | 10:05–12:00 | home-pplx scores | loads `pplx` when home-pplx's session asks (unloading `h2o`) |
 | otherwise | waiting | the last model sleeps after 10 idle minutes; the card is free |
 
-The router's entrypoint refuses to start unless the card is in `manual` performance mode, which
-the udev rule sets together with its clock-state limit (states 0–2). Without that limit a job on
-this card resets the whole server (`kev-llamacpp.md`). The CPU caps and the torch notes below
+The router's entrypoint, and each worker at every load (`require_clock_limit`), refuse to run
+unless the card's core is capped: `power_dpm_force_performance_level` reads `auto` and every
+`OD_SCLK` state of `pp_od_clk_voltage` is at most 753 MHz / 824 mV (the OverDrive cap), or it
+reads `manual` (the host script's fallback, core levels 0–2). Without the cap a job on this card
+resets the whole server (`gpu-power-cap.md`). The CPU caps and the torch notes below
 describe the rollback configurations (`torch-kev.toml`, `torch-pplx.toml`).
 
 ```bash
@@ -828,8 +831,8 @@ in router mode (compose service `llamacpp`) serves both, from the preset
   the other model evicts the window's model and the two then swap back and forth, each swap
   re-reading about 3 GB from the server's disk under the container's memory limit. Run parity on
   the desktop.
-- **The clock limit at every load:** besides the router's entrypoint guard, each worker re-reads
-  the card's mode at every load (`require_clock_limit`, on by default for a GPU), since the router
+- **The core cap at every load:** besides the router's entrypoint guard, each worker re-checks
+  the card's mode and OverDrive table at every load (`require_clock_limit`, on by default for a GPU), since the router
   may run for weeks after its own check.
 - **The voltage before every lease and request** (`max_vddgfx_mv`, on with the clock limit):
   another app on the card's video engine lifts its voltage past what the clock limit allows ("The
@@ -856,8 +859,10 @@ swapping models in 5.7 s (pplx to Kev) and 8.5 s (Kev to pplx). With the desktop
 
 ## The card's voltage (home server, 2026-11-28)
 
-The clock limit holds compute on the home server's AMD card to clock states 0–2, at up to 950 mV.
-It cannot hold the card's video engine: when another app decodes or encodes on it (Jellyfin's
+The core cap (`gpu-power-cap.md`; until 2026-11-28 the manual clock-state limit) holds compute
+on the home server's AMD card to 753 MHz, reading up to 950 mV under load (the memory's 1,650 MHz
+state needs 950 mV on the same rail). It cannot hold the card's video engine, OverDrive cap or not
+(a full-speed VAAPI decode under the cap read 1,150 mV, a real-time one 900 mV, 2026-11-28): when another app decodes or encodes on it (Jellyfin's
 trickplay job, a Plex or Pitlane hardware transcode), the card's core voltage goes to its top
 state's 1,150 mV, idle or not, whatever the clock limit. Full compute load at that voltage is what
 cuts out the card's power feed (a SATA adapter on the original 320 W supply) and resets the whole
