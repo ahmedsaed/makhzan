@@ -21,15 +21,18 @@ set -u
 MAX_MHZ=753
 MAX_MV=824
 
-# True when the OverDrive table ($1) lists at least one core state and none above the cap.
+# True when the OverDrive table ($1) lists at least one core state and none above the cap. Every
+# non-blank line under OD_SCLK must be exactly "N:   MHZMHz   MVmV" (no leading space, no CR):
+# anything else fails, as in judges.od_sclk_states, so the router and the worker agree.
 od_capped() {
   [ -r "$1" ] || return 1
   awk -v mhz="$MAX_MHZ" -v mv="$MAX_MV" '
     /^OD_SCLK:/ { s = 1; next }
     /^[A-Z_]+:/ { s = 0 }
-    s && /^[0-9]+:/ {
+    s && NF {
+      if ($0 !~ /^[0-9]+: +[0-9]+MHz +[0-9]+mV$/) { bad = 1; next }
       n++; f = $2; v = $3; sub(/MHz$/, "", f); sub(/mV$/, "", v)
-      if (f !~ /^[0-9]+$/ || v !~ /^[0-9]+$/ || f + 0 > mhz || v + 0 > mv) bad = 1
+      if (f + 0 > mhz || v + 0 > mv) bad = 1
     }
     END { exit (n > 0 && !bad) ? 0 : 1 }' "$1"
 }

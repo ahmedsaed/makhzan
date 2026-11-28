@@ -721,24 +721,26 @@ SYSFS = Path("/sys")
 OD_SCLK_MAX_MHZ = 753
 OD_SCLK_MAX_MV = 824
 
-_OD_STATE = re.compile(r"^\s*(\d+):\s+(\d+)MHz\s+(\d+)mV\s*$")
+_OD_STATE = re.compile(r"(\d+): +(\d+)MHz +(\d+)mV")
 
 
 def od_sclk_states(text: str) -> list[tuple[int, int]] | None:
-    """The (MHz, mV) core states of a pp_od_clk_voltage table, or None if it lists none or a
-    line under OD_SCLK does not parse."""
+    """The (MHz, mV) core states of a pp_od_clk_voltage table, or None if it lists none or any
+    non-blank line under OD_SCLK is not exactly "N:   MHZMHz   MVmV" (no leading space, no CR):
+    as strict as llamacpp-guard.sh's awk, so the router and the worker agree."""
     states, inside = [], False
-    for line in text.splitlines():
+    for line in text.split("\n"):
         if line.startswith("OD_SCLK:"):
             inside = True
             continue
-        if re.match(r"^[A-Z_]+:", line):
+        if re.match(r"[A-Z_]+:", line):
             inside = False
-        if inside and re.match(r"^\s*\d+:", line):
-            m = _OD_STATE.match(line)
-            if not m:
-                return None
-            states.append((int(m[2]), int(m[3])))
+        if not inside or not line.strip(" \t"):
+            continue
+        m = _OD_STATE.fullmatch(line)
+        if not m:
+            return None
+        states.append((int(m[2]), int(m[3])))
     return states or None
 
 
@@ -771,7 +773,8 @@ def check_clock_limit(root: Path | None = None) -> None:
             )
         od = f.parent / "pp_od_clk_voltage"
         try:
-            states = od_sclk_states(od.read_text())
+            # Bytes, not read_text: universal newlines would hide a CR the guard's awk refuses.
+            states = od_sclk_states(od.read_bytes().decode("utf-8", "replace"))
         except OSError as e:
             raise LoadError(f"{f} reads 'auto' but {od} cannot be read ({e}); refusing") from None
         if states is None:

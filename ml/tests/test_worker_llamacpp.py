@@ -693,20 +693,35 @@ def _card(root, card, spec):
 
 
 #: (cards, accepted): the cases both the router's guard and the worker's check must agree on.
+#: Lines the real table never has; the router's awk and the worker's parser both refuse them.
+OD_INDENTED = OD_CAPPED.replace("4:        753MHz        824mV", "  4:       1022MHz        943mV")
+OD_CRLF = OD_CAPPED.replace("\n", "\r\n")
+
+#: The worker's refusals, by kind.
+UNCAPPED = "is above the cap"
+NO_TABLE = r"reads 'auto' but \S+ cannot be read"
+NO_STATES = r"reads 'auto' but \S+ lists no core states"
+WRONG_MODE = "neither 'auto' with the OverDrive cap nor 'manual'"
+NO_CARD = "no AMD card's clock mode"
+
+#: (cards, the worker's refusal or None when accepted): the cases both the router's guard and the
+#: worker's check must agree on.
 CAP_CASES = [
-    ({"card1": "manual"}, True),  # the host script's fallback
-    ({"card1": ("auto", OD_CAPPED)}, True),  # OverDrive cap, the normal setup
-    ({"card1": "auto"}, False),  # automatic mode with no OverDrive table: uncapped
-    ({"card1": ("auto", OD_STATE_4_AT_1022)}, False),  # one state above 753 MHz
-    ({"card1": ("auto", OD_HIGH_VOLTAGE)}, False),  # 753 MHz but above 824 mV
-    ({"card1": ("auto", OD_NO_SCLK)}, False),  # no core states listed
-    ({"card1": ("auto", OD_GARBLED)}, False),  # a core state that does not parse
-    ({"card1": "high"}, False),  # neither auto nor manual
-    ({"card1": ("profile_peak", OD_CAPPED)}, False),
-    ({"card0": "manual", "card1": ("auto", OD_CAPPED)}, True),  # every card capped
-    ({"card0": "manual", "card1": "auto"}, False),  # one card uncapped
-    ({"card0": ("auto", OD_CAPPED), "card1": ("auto", OD_STATE_4_AT_1022)}, False),
-    ({}, False),  # no AMD card at all
+    ({"card1": "manual"}, None),  # the host script's fallback
+    ({"card1": ("auto", OD_CAPPED)}, None),  # OverDrive cap, the normal setup
+    ({"card1": "auto"}, NO_TABLE),  # automatic mode with no OverDrive table: uncapped
+    ({"card1": ("auto", OD_STATE_4_AT_1022)}, UNCAPPED),  # one state above 753 MHz
+    ({"card1": ("auto", OD_HIGH_VOLTAGE)}, UNCAPPED),  # 753 MHz but above 824 mV
+    ({"card1": ("auto", OD_NO_SCLK)}, NO_STATES),  # no core states listed
+    ({"card1": ("auto", OD_GARBLED)}, NO_STATES),  # a core state that does not parse
+    ({"card1": ("auto", OD_INDENTED)}, NO_STATES),  # an indented state is not skipped
+    ({"card1": ("auto", OD_CRLF)}, NO_STATES),  # CRLF line ends
+    ({"card1": "high"}, WRONG_MODE),  # neither auto nor manual
+    ({"card1": ("profile_peak", OD_CAPPED)}, WRONG_MODE),
+    ({"card0": "manual", "card1": ("auto", OD_CAPPED)}, None),  # every card capped
+    ({"card0": "manual", "card1": "auto"}, NO_TABLE),  # one card uncapped
+    ({"card0": ("auto", OD_CAPPED), "card1": ("auto", OD_STATE_4_AT_1022)}, UNCAPPED),
+    ({}, NO_CARD),  # no AMD card at all
 ]
 
 
@@ -723,6 +738,10 @@ def test_od_sclk_states_reads_the_core_table_only():
     assert judges.od_sclk_states(OD_CAPPED) == [(300, 800), (466, 818)] + [(753, 824)] * 6
     assert judges.od_sclk_states(OD_NO_SCLK) is None
     assert judges.od_sclk_states(OD_GARBLED) is None
+    assert judges.od_sclk_states(OD_INDENTED) is None
+    assert judges.od_sclk_states(OD_CRLF) is None
+    # Blank lines in the section are allowed by both parsers; the OD_RANGE lines are not states.
+    assert judges.od_sclk_states(OD_CAPPED.replace("OD_MCLK:", "\nOD_MCLK:")) is not None
 
 
 def _guard(tmp_path, modes):
@@ -739,10 +758,10 @@ def _guard(tmp_path, modes):
                           env=env, capture_output=True, text=True)  # fmt: skip
 
 
-@pytest.mark.parametrize("modes, ok", CAP_CASES)
-def test_the_guard_runs_the_server_only_with_the_clock_limit(tmp_path, modes, ok):
+@pytest.mark.parametrize("modes, refusal", CAP_CASES)
+def test_the_guard_runs_the_server_only_with_the_clock_limit(tmp_path, modes, refusal):
     r = _guard(tmp_path, modes)
-    if ok:
+    if refusal is None:
         assert r.returncode == 0 and r.stdout.strip() == "served --models-max 1"
     else:
         assert r.returncode == 1 and "Refusing to start" in r.stderr and not r.stdout
@@ -1020,17 +1039,17 @@ def _sysfs(tmp_path, modes):
     return root
 
 
-@pytest.mark.parametrize("modes, ok", CAP_CASES)
+@pytest.mark.parametrize("modes, refusal", CAP_CASES)
 def test_the_worker_rechecks_the_clock_limit_at_every_load(tmp_path, sidecar, monkeypatch,
-                                                         modes, ok):  # fmt: skip
+                                                         modes, refusal):  # fmt: skip
     gguf = kev_gguf(tmp_path)
     monkeypatch.setattr(judges, "SYSFS", _sysfs(tmp_path, modes))
     side = sidecar(router=ROUTER)
     runtime = dataclasses.replace(rt(side.url, gguf), require_clock_limit=True)
-    if ok:
+    if refusal is None:
         judges._load_llamacpp("kev", runtime, pin_of(gguf))
     else:
-        with pytest.raises(judges.LoadError, match="manual|clock mode|refusing|above the cap"):
+        with pytest.raises(judges.LoadError, match=refusal):
             judges._load_llamacpp("kev", runtime, pin_of(gguf))
         assert side.loads == []  # refused before the card is touched
 

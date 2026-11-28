@@ -842,8 +842,10 @@ in router mode (compose service `llamacpp`) serves both, from the preset
   is free; within them Plex, Jellyfin and Pitlane can still start on its video engine, which the
   workers wait out ("The card's voltage").
 - **The guard:** the router's entrypoint (`llamacpp-guard.sh`) refuses to start unless every AMD
-  card reads `manual` performance mode (the udev clock limit), read from the host's `/sys`, which
-  containers see read-only. A refusal repeats under `restart: unless-stopped`: a restart loop with
+  card's core is capped: `power_dpm_force_performance_level` reads `auto` with every `OD_SCLK`
+  state of `pp_od_clk_voltage` at most 753 MHz / 824 mV (the OverDrive cap, `gpu-power-cap.md`), or
+  reads `manual` (the host script's fallback), read from the host's `/sys`, which containers see
+  read-only. A refusal repeats under `restart: unless-stopped`: a restart loop with
   the reason in its log, never an unlimited card.
 - **`-dev Vulkan0`:** a missing card is a startup error, never a silent CPU run.
 - On `broker-only` only, no published port, the stack's hardening (non-root with the render and
