@@ -1,0 +1,3 @@
+# RX 470: automatic power management with the core capped at 753 MHz / 824 mV (see the script).
+# Replaces 99-amdgpu-clock-limit.rules (manual mode), kept as .disabled.
+ACTION=="add", SUBSYSTEM=="drm", KERNEL=="card[0-9]", ENV{DEVTYPE}=="drm_minor", DRIVERS=="amdgpu", ATTR{device/power/control}="on", RUN+="/usr/local/sbin/amdgpu-power-cap.sh /sys%p/device"

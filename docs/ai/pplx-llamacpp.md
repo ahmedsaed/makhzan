@@ -11,7 +11,8 @@ on its 4 GB card.
   Together with Kev Q4 under the production rule it made 216 correct merges against bf16's 209,
   plus one grey-area pair labelled "not".
 - **In production since 2026-11-27** (`decision-review.md`, "Production switch"): on the home
-  server's AMD card at clock states 0–2, taking turns with Kev's sidecar, 4.6 s a request
+  server's AMD card at clock states 0–2 (since 2026-11-28 the same 753 MHz top clock through an
+  OverDrive cap, `gpu-power-cap.md`), taking turns with Kev's sidecar, 4.6 s a request
   (`docs/ai/worker.md`, "pplx on a llama.cpp sidecar").
 
 ## How pplx differs from Kev

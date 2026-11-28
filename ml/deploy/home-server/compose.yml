@@ -1,7 +1,8 @@
 # The home server's AI-matching workers: this file, a .env, two worker TOMLs, two token files,
 # the llama.cpp router's preset (models.ini) and guard (llamacpp-guard.sh), and the GGUFs. Everything
-# runs in this stack: no host timers, scripts or firewall rules. The host's one setting is the udev
-# rule 99-amdgpu-clock-limit.rules, which holds the AMD card to its safe clock states (README.md).
+# runs in this stack: no host timers, scripts or firewall rules. The host's one exception is the
+# AMD card's core cap: OverDrive (a kernel option) and the udev rule 99-amdgpu-power-cap.rules,
+# which caps every core state at 753 MHz / 824 mV (README.md, docs/ai/gpu-power-cap.md).
 # README.md beside this file says how to set it up; docs/ai/worker.md is the reference.
 #
 # Production (owner, 2026-11-27): both judges run on the AMD card through one llama.cpp router
@@ -11,7 +12,7 @@
 # Each worker asks for its own model on its window's first lease with jobs and the router swaps it
 # in; idle, the
 # model sleeps and the card is free for other users. The router refuses to start unless the
-# card's clock limit is applied (llamacpp-guard.sh).
+# card's core cap is applied (llamacpp-guard.sh).
 #
 #   docker compose up -d                              # start (and after every change)
 #   docker compose pull && docker compose up -d       # update to the latest tested images
@@ -118,9 +119,9 @@ services:
     <<: *hardening
     # llama.cpp's official server-vulkan image, build b12767, by digest (pins.LLAMACPP_IMAGE).
     image: ghcr.io/ggml-org/llama.cpp@sha256:87d189d403fda2a612a23c9dcd35c482967f48586e93d812a01e7a1f5e3a1486
-    # The guard refuses to start unless the card is held to its safe clock states (the host's
-    # udev rule): a refusal repeats under restart: unless-stopped, a loop with its message in
-    # `docker compose logs llamacpp`, never an unlimited card. It then runs llama-server.
+    # The guard refuses to start unless the card's core is capped (the host's udev rule and its
+    # script): a refusal repeats under restart: unless-stopped, a loop with its message in
+    # `docker compose logs llamacpp`, never an uncapped card. It then runs llama-server.
     entrypoint: ["/bin/sh", "/cfg/llamacpp-guard.sh"]
     command:
       - --models-preset

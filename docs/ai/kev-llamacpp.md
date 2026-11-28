@@ -215,9 +215,15 @@ Notes:
   - **States 3 and up are not used.** The card is power-bound at its 85 W maximum, so state 3 gained
     only 1% while moving the voltage near the failing point, and state 4 failed.
 - **Conclusion:** cleared for nightly use **at states 0–2**, applied at boot by
-  `ml/deploy/home-server/99-amdgpu-clock-limit.rules`, a udev rule. The rule also keeps the card awake,
-  since runtime power management could bring it back with automatic clocks.
-  - The limit applies to every user of the card. Video decode and encode run on separate blocks.
+  `99-amdgpu-clock-limit.rules`, a udev rule. The rule also kept the card awake, since runtime
+  power management could bring it back with automatic clocks.
+  - **Superseded 2026-11-28** (`gpu-power-cap.md`): the card now runs in automatic mode with
+    OverDrive capping every core state at 753 MHz / 824 mV (`99-amdgpu-power-cap.rules`,
+    `amdgpu-power-cap.sh`), the same top clock at a lower voltage, with this manual limit as the
+    script's fallback.
+  - The limit applies to every user of the card, but it does not hold the video engine's voltage:
+    another app's decode lifts the card to 1,150 mV, under the limit and under the OverDrive cap
+    alike (2026-11-28; `worker.md`, "The card's voltage").
   - It is a workaround: the fix is a supply with a native PCIe cable, which this machine's supply
     lacks.
   - Traces: `ml/out/server-capture/runs/` (netconsole, sensors, journal, markers),
@@ -234,7 +240,8 @@ Notes:
   whole protocol came within 0.016 of the stored Q4 scores. Not yet run: the sidecar under the
   compose stack's hardening on the card (the soaks used `docker run` with the same image and
   settings); the first night's logs are the check.
-- **Workaround for power.** The card is held to clock states 0–2 because the original 320 W
+- **Workaround for power.** The card's core is capped (since 2026-11-28 through OverDrive,
+  `gpu-power-cap.md`; before, clock states 0–2) because the original 320 W
   supply, which has no PCIe cable, feeds it through a SATA adapter. A proper supply would allow the
   top states. That is worth little at the card's 85 W maximum, but it would remove the dependency
   on the rule being installed.

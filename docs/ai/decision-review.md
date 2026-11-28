@@ -508,6 +508,10 @@ below).*
   - **Kev:** 1,800 requests, 4.4 s each.
   - **pplx:** 1,800 requests, 4.6 s each.
   - **Both:** within 0.038 of the 3060's scores (`kev-llamacpp.md`).
+  - *Superseded 2026-11-28 (`gpu-power-cap.md`): the card now runs in automatic mode with
+    OverDrive capping every core state at 753 MHz / 824 mV (`99-amdgpu-power-cap.rules`,
+    `amdgpu-power-cap.sh`), this manual rule being the script's fallback; the router's guard and
+    the worker accept either.*
 - **The catch-up.** The switch makes every standing decision's judge stale, so they are re-queued
   at the amended P8 priorities (35 "same", 30 "not same"), after new pairs and the backlog. The
   owner drains them, with wider windows and the desktop (whose workers must now run the

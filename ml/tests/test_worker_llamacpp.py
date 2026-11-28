@@ -652,12 +652,102 @@ def test_the_router_preset_holds_the_soaked_settings():
     assert {"kev", "pplx"} == {judges.LLAMACPP_MODELS[k][1] for k in ("kev", "pplx")}
 
 
+#: The home server's card after amdgpu-power-cap.sh (2026-11-28): states 3-7 at 753 MHz / 824 mV.
+OD_CAPPED = """OD_SCLK:
+0:        300MHz        800mV
+1:        466MHz        818mV
+2:        753MHz        824mV
+3:        753MHz        824mV
+4:        753MHz        824mV
+5:        753MHz        824mV
+6:        753MHz        824mV
+7:        753MHz        824mV
+OD_MCLK:
+0:        300MHz        800mV
+1:       1650MHz        950mV
+OD_RANGE:
+SCLK:     300MHz       2000MHz
+MCLK:     300MHz       2250MHz
+VDDC:     750mV        1150mV
+"""
+OD_STATE_4_AT_1022 = OD_CAPPED.replace(
+    "4:        753MHz        824mV", "4:       1022MHz        943mV"
+)
+OD_HIGH_VOLTAGE = OD_CAPPED.replace(
+    "7:        753MHz        824mV", "7:        753MHz        900mV"
+)
+OD_NO_SCLK = "OD_MCLK:\n0:        300MHz        800mV\n"
+OD_GARBLED = OD_CAPPED.replace("5:        753MHz        824mV", "5:        753MHz")
+
+
+def _card(root, card, spec):
+    """A fake card: spec is a mode ("manual", "auto", ...) or (mode, pp_od_clk_voltage text or
+    None for no table)."""
+    mode, od = (spec, None) if isinstance(spec, str) else spec
+    d = root / "class" / "drm" / card / "device"
+    d.mkdir(parents=True)
+    (d / "power_dpm_force_performance_level").write_text(mode + "\n")
+    if od is not None:
+        (d / "pp_od_clk_voltage").write_text(od)
+    return d
+
+
+#: (cards, accepted): the cases both the router's guard and the worker's check must agree on.
+#: Lines the real table never has; the router's awk and the worker's parser both refuse them.
+OD_INDENTED = OD_CAPPED.replace("4:        753MHz        824mV", "  4:       1022MHz        943mV")
+OD_CRLF = OD_CAPPED.replace("\n", "\r\n")
+
+#: The worker's refusals, by kind.
+UNCAPPED = "is above the cap"
+NO_TABLE = r"reads 'auto' but \S+ cannot be read"
+NO_STATES = r"reads 'auto' but \S+ lists no core states"
+WRONG_MODE = "neither 'auto' with the OverDrive cap nor 'manual'"
+NO_CARD = "no AMD card's clock mode"
+
+#: (cards, the worker's refusal or None when accepted): the cases both the router's guard and the
+#: worker's check must agree on.
+CAP_CASES = [
+    ({"card1": "manual"}, None),  # the host script's fallback
+    ({"card1": ("auto", OD_CAPPED)}, None),  # OverDrive cap, the normal setup
+    ({"card1": "auto"}, NO_TABLE),  # automatic mode with no OverDrive table: uncapped
+    ({"card1": ("auto", OD_STATE_4_AT_1022)}, UNCAPPED),  # one state above 753 MHz
+    ({"card1": ("auto", OD_HIGH_VOLTAGE)}, UNCAPPED),  # 753 MHz but above 824 mV
+    ({"card1": ("auto", OD_NO_SCLK)}, NO_STATES),  # no core states listed
+    ({"card1": ("auto", OD_GARBLED)}, NO_STATES),  # a core state that does not parse
+    ({"card1": ("auto", OD_INDENTED)}, NO_STATES),  # an indented state is not skipped
+    ({"card1": ("auto", OD_CRLF)}, NO_STATES),  # CRLF line ends
+    ({"card1": "high"}, WRONG_MODE),  # neither auto nor manual
+    ({"card1": ("profile_peak", OD_CAPPED)}, WRONG_MODE),
+    ({"card0": "manual", "card1": ("auto", OD_CAPPED)}, None),  # every card capped
+    ({"card0": "manual", "card1": "auto"}, NO_TABLE),  # one card uncapped
+    ({"card0": ("auto", OD_CAPPED), "card1": ("auto", OD_STATE_4_AT_1022)}, UNCAPPED),
+    ({}, NO_CARD),  # no AMD card at all
+]
+
+
+def test_the_guard_and_the_worker_cap_at_the_same_numbers():
+    text = (DEPLOY / "llamacpp-guard.sh").read_text()
+    assert f"MAX_MHZ={judges.OD_SCLK_MAX_MHZ}\n" in text
+    assert f"MAX_MV={judges.OD_SCLK_MAX_MV}\n" in text
+    # and the host script writes exactly that cap
+    host = (DEPLOY / "amdgpu-power-cap.sh").read_text()
+    assert f'"s $s {judges.OD_SCLK_MAX_MHZ} {judges.OD_SCLK_MAX_MV}"' in host
+
+
+def test_od_sclk_states_reads_the_core_table_only():
+    assert judges.od_sclk_states(OD_CAPPED) == [(300, 800), (466, 818)] + [(753, 824)] * 6
+    assert judges.od_sclk_states(OD_NO_SCLK) is None
+    assert judges.od_sclk_states(OD_GARBLED) is None
+    assert judges.od_sclk_states(OD_INDENTED) is None
+    assert judges.od_sclk_states(OD_CRLF) is None
+    # Blank lines in the section are allowed by both parsers; the OD_RANGE lines are not states.
+    assert judges.od_sclk_states(OD_CAPPED.replace("OD_MCLK:", "\nOD_MCLK:")) is not None
+
+
 def _guard(tmp_path, modes):
     sysfs = tmp_path / "sys"
-    for card, mode in modes.items():
-        d = sysfs / "class" / "drm" / card / "device"
-        d.mkdir(parents=True)
-        (d / "power_dpm_force_performance_level").write_text(mode + "\n")
+    for card, spec in modes.items():
+        _card(sysfs, card, spec)
     server = tmp_path / "server.sh"
     server.write_text('#!/bin/sh\necho "served $*"\n')
     server.chmod(0o755)
@@ -668,18 +758,10 @@ def _guard(tmp_path, modes):
                           env=env, capture_output=True, text=True)  # fmt: skip
 
 
-@pytest.mark.parametrize(
-    "modes, ok",
-    [
-        ({"card1": "manual"}, True),
-        ({"card1": "auto"}, False),  # the udev rule is not applied
-        ({"card0": "manual", "card1": "auto"}, False),
-        ({}, False),  # no AMD card at all
-    ],
-)
-def test_the_guard_runs_the_server_only_with_the_clock_limit(tmp_path, modes, ok):
+@pytest.mark.parametrize("modes, refusal", CAP_CASES)
+def test_the_guard_runs_the_server_only_with_the_clock_limit(tmp_path, modes, refusal):
     r = _guard(tmp_path, modes)
-    if ok:
+    if refusal is None:
         assert r.returncode == 0 and r.stdout.strip() == "served --models-max 1"
     else:
         assert r.returncode == 1 and "Refusing to start" in r.stderr and not r.stdout
@@ -945,12 +1027,10 @@ def test_on_a_router_a_load_whose_child_exits_fails_at_once(tmp_path, sidecar):
 
 def _sysfs(tmp_path, modes):
     root = tmp_path / "sysroot"
-    for card, mode in modes.items():
-        d = root / "class" / "drm" / card / "device"
-        d.mkdir(parents=True)
-        (d / "power_dpm_force_performance_level").write_text(mode + "\n")
+    for card, spec in modes.items():
+        d = _card(root, card, spec)
         # The core voltage the session checks before each lease and request (max_vddgfx_mv,
-        # on by default with the clock limit): compute at clock state 2.
+        # on by default with the clock limit): compute under the core cap.
         hw = d / "hwmon" / "hwmon0"
         hw.mkdir(parents=True)
         (hw / "name").write_text("amdgpu\n")
@@ -959,21 +1039,17 @@ def _sysfs(tmp_path, modes):
     return root
 
 
-@pytest.mark.parametrize(
-    "modes, ok",
-    [({"card1": "manual"}, True), ({"card1": "auto"}, False),
-     ({"card0": "manual", "card1": "auto"}, False), ({}, False)],
-)  # fmt: skip
+@pytest.mark.parametrize("modes, refusal", CAP_CASES)
 def test_the_worker_rechecks_the_clock_limit_at_every_load(tmp_path, sidecar, monkeypatch,
-                                                         modes, ok):  # fmt: skip
+                                                         modes, refusal):  # fmt: skip
     gguf = kev_gguf(tmp_path)
     monkeypatch.setattr(judges, "SYSFS", _sysfs(tmp_path, modes))
     side = sidecar(router=ROUTER)
     runtime = dataclasses.replace(rt(side.url, gguf), require_clock_limit=True)
-    if ok:
+    if refusal is None:
         judges._load_llamacpp("kev", runtime, pin_of(gguf))
     else:
-        with pytest.raises(judges.LoadError, match="manual|clock mode"):
+        with pytest.raises(judges.LoadError, match=refusal):
             judges._load_llamacpp("kev", runtime, pin_of(gguf))
         assert side.loads == []  # refused before the card is touched
 

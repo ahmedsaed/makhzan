@@ -3,9 +3,11 @@
 Everything the home server needs to run makhzan's AI-matching workers is one folder:
 `compose.yml`, a `.env`, the two worker TOMLs and their token files, the llama.cpp router's
 preset (`models.ini`) and guard (`llamacpp-guard.sh`), and the two GGUF files. Everything runs in
-containers: no host timers, scripts or firewall rules (owner's rule). The host's one setting is
-the udev rule `99-amdgpu-clock-limit.rules`, which holds the AMD card to its safe clock states:
-kernel settings only the host can make. The reference is `docs/ai/worker.md`.
+containers: no host timers, scripts or firewall rules (owner's rule). The host's one exception
+is the AMD card's core cap: the kernel option `amdgpu.ppfeaturemask=0xfff7ffff` (OverDrive) and
+the udev rule `99-amdgpu-power-cap.rules`, which runs `amdgpu-power-cap.sh` at every boot to cap
+the core at 753 MHz / 824 mV (below): kernel settings only the host can make. The reference is
+`docs/ai/worker.md`; why the cap is needed is `docs/ai/gpu-power-cap.md`.
 
 | Service | What it is |
 |---|---|
@@ -28,7 +30,7 @@ llama.cpp worker, first judge until D25, is the rollback of D25 (below).
    (`WORKER_DIR`), the weights (`WEIGHTS_DIR`, holding the GGUFs below), the user to run as
    (`UID`, `GID`: `id -u`, `id -g`), the card's groups (`RENDER_GID`, `VIDEO_GID`: `getent group
    render video`), and the broker's Tailscale address and port (`BROKER_TARGET`, an IP, never a
-   name). Install the udev rule first (below).
+   name). Install the card's core cap first (below).
 2. Put each worker's broker token in `home-h2o.token` and `home-pplx.token` (`chmod 600`,
    owned by that user). The broker issues them: `./makhzan ai worker add home-h2o --models h2o`.
 3. Check each worker's configuration first. A configuration error makes the worker exit 2,
@@ -56,16 +58,40 @@ compose pull` first, then copy the TOMLs, then `docker compose up -d`.
 
 ## The llama.cpp router on the AMD card
 
-**The clock limit comes first.** The card is held to clock states 0–2 (max 753 MHz) by the udev
-rule `99-amdgpu-clock-limit.rules` (its header has the install commands). At higher states the
-card's SATA-adapter power feed resets the whole server (docs/ai/kev-llamacpp.md). The router's
-entrypoint, `llamacpp-guard.sh`, refuses to start unless every AMD card's
-`/sys/class/drm/card*/device/power_dpm_force_performance_level` reads `manual` (containers see
-the host's `/sys` read-only). A refusal is an exit, which `restart: unless-stopped` repeats: a
-restart loop with the reason in `docker compose logs llamacpp`, never an unlimited card. sysfs
-cannot show the clock-state mask itself, so `manual` is a necessary check, not a sufficient one:
-it relies on the rule setting both together. Only a load shows the mask (the clock never above
-753 MHz).
+**The core cap comes first** (since 2026-11-28; `docs/ai/gpu-power-cap.md`). At higher core
+clocks and voltages the card's SATA-adapter power feed sags on the step from idle to full load and
+resets the whole server. The card runs in automatic power management with its top core states
+rewritten through OverDrive to 753 MHz / 824 mV, so the driver manages everything else as usual.
+On the host (root), once:
+
+1. Add `amdgpu.ppfeaturemask=0xfff7ffff` (the default mask plus OverDrive) to
+   `GRUB_CMDLINE_LINUX_DEFAULT` in `/etc/default/grub`, `update-grub`, reboot. Without it the
+   card has no `pp_od_clk_voltage`.
+2. `cp amdgpu-power-cap.sh /usr/local/sbin/ && chmod 755 /usr/local/sbin/amdgpu-power-cap.sh`,
+   `cp 99-amdgpu-power-cap.rules /etc/udev/rules.d/`, then `udevadm control --reload && udevadm
+   trigger --subsystem-match=drm --action=add`.
+3. Check: `journalctl -t amdgpu-power-cap -b` says "automatic mode; core states 3-7 capped",
+   `power_dpm_force_performance_level` reads `auto`, and every `OD_SCLK` line of
+   `/sys/class/drm/card*/device/pp_od_clk_voltage` is at most `753MHz 824mV`.
+
+The script keeps the card awake (`power/control=on`, through the rule) and, if the OverDrive
+table is missing or the write does not take, **falls back to the old limit** (manual mode, core
+levels 0–2), so the card is never left uncapped. The old rule, `99-amdgpu-clock-limit.rules`, was
+removed from this folder; on the server it is kept as `.disabled`.
+
+**The rule also fires for `card0`.** The boot journal shows a second run for a `simple-framebuffer`
+card0 under the same PCI device (the boot framebuffer amdgpu replaces), which found no OverDrive
+table and logged its manual fallback, harmlessly. Proposed, not installed: add
+`ATTR{device/vendor}=="0x1002"` to the rule's match, so only the AMD card itself runs the script
+(a draft with it sits in the owner's gpu-tune folder).
+
+The router's entrypoint, `llamacpp-guard.sh`, refuses to start unless every AMD card is capped:
+`power_dpm_force_performance_level` reads `auto` and every `OD_SCLK` state of
+`pp_od_clk_voltage` is at most 753 MHz and 824 mV, or it reads `manual` (the host's fallback;
+sysfs cannot show that mask, so `manual` is necessary, not sufficient). A missing, unreadable or
+uncapped table refuses. Both files are world-readable and containers see the host's `/sys`
+read-only, so the check needs no mount. A refusal is an exit, which `restart: unless-stopped`
+repeats: a restart loop with the reason in `docker compose logs llamacpp`, never an uncapped card.
 
 **The GGUFs** go in `WEIGHTS_DIR` (both the router and the workers mount them, read-only; each
 worker hashes its own against the pin before scoring):
@@ -100,15 +126,23 @@ disk under the container's memory limit. Run parity on the desktop. While the ot
 the router answers a load with HTTP 500 "model limit reached"; the worker retries within its
 180 s budget.
 
-**The clock limit at every load.** Each worker also re-reads the card's mode before every load
-(`require_clock_limit = true` in `home-*.toml`) and refuses unless it reads `manual`: the router
-checks only at its own start and may run for weeks.
+**The core cap at every load.** Each worker also re-checks the cap before every load
+(`require_clock_limit = true` in `home-*.toml`), with the guard's rules (`judges.check_clock_limit`):
+the router checks only at its own start and may run for weeks.
 
 **Concurrent use, and the card's voltage.** Plex, Jellyfin and Pitlane can share the card's
 memory with a judge (a 1080p hardware transcode beside pplx left about 665 MB to spare,
-2026-11-27), but not its power: their video engine lifts the card's voltage to the top state's
-1,150 mV whatever the clock limit, and full compute load at that voltage resets the server (it did
-at 05:05 on 2026-11-28, Jellyfin's trickplay task beside pplx). So each worker reads the card's
+2026-11-27), but not its power: under the old manual limit their video engine lifted the card's
+voltage to the top state's 1,150 mV whatever the clock limit, and full compute load at that
+voltage reset the server (at 05:05 on 2026-11-28, Jellyfin's trickplay task beside pplx). **The
+OverDrive cap does not close that path:** it caps the core states, not the video engine's own
+voltage. Measured under the cap on an idle card (2026-11-28): a full-speed VAAPI HEVC decode in
+the Jellyfin container lifted the voltage to 1,150 mV for its ~2 s, and a real-time (`-re`) decode
+held 900 mV for 20 s. Full-speed decodes (trickplay, fast transcodes) can still reach 1,150 mV,
+so the guard below and the windows' timing stay the protection against video-engine overlap.
+Under load the core rail can also read 950 mV with the cap in place (the memory's 1,650 MHz state
+needs 950 mV on the same rail), so the guard's limit stays at 1,000 mV: a real-time decode (900)
+and that memory state (950) stay under it. So each worker reads the card's
 voltage (`max_vddgfx_mv`, 1,000 mV by default with `require_clock_limit`) before every lease and
 every request: above it, it gives back what it holds unscored and waits, reading every 5 s, until
 the card has read low for a minute on end (`vddgfx_clear_s`), so a gap between a trickplay job's
@@ -211,7 +245,8 @@ card with Plex's headroom and nothing resets; otherwise put 512 back.
 
 Production already runs the new policy (deployed 2026-11-27 with #95), so the home server's old
 workers would be refused at hello; they are stopped. **Already done on the server:** the udev rule
-installed and checked (`manual`; under load the clock peaked at 753 MHz); both GGUFs in
+installed and checked (`manual`; under load the clock peaked at 753 MHz; replaced by the OverDrive
+cap on 2026-11-28); both GGUFs in
 `WEIGHTS_DIR` (`/mnt/disk3/makhzan-ml/cache/huggingface/`) with the hashes above verified; the
 torch weights deleted; `RENDER_GID`/`VIDEO_GID` in `.env`; the `worker-llamacpp` image pulled.
 No host timers were installed.
