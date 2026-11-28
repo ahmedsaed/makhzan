@@ -308,7 +308,7 @@ this image can load the model key, and exits.
 | `gguf_path` | none | `backend = "llamacpp"` only, and required there: the GGUF the sidecar serves, mounted read-only into the worker too, which checks it against the pin before scoring |
 | `llamacpp_image` | none | `backend = "llamacpp"` only, informational: the image the sidecar runs (any official image of the pinned build: `server-vulkan`, `server-cuda`, CPU), by digest. Recorded with every score in `extra.serving`, next to the build the worker reads from the sidecar. The backend is not part of the version (D26) |
 | `require_clock_limit` | `true` on a GPU | `backend = "llamacpp"` only: refuse to load unless every AMD card's core is capped: `power_dpm_force_performance_level` reads `auto` with every `OD_SCLK` state of `pp_od_clk_voltage` at most 753 MHz / 824 mV (the home server's OverDrive cap, `gpu-power-cap.md`), or reads `manual` (its fallback), re-checked at every load. Set `false` on a machine whose GPU is not that card (the desktop's NVIDIA card) |
-| `max_vddgfx_mv` | `1000` where `require_clock_limit` is on, else `0` (off) | `backend = "llamacpp"` only: score only while the AMD card's core voltage (the amdgpu hwmon's `in0_input`) is at most this many mV, checked before every lease and every request; above it, another app is using the card's video engine. An unreadable sensor ends the session (exit 2). "The card's voltage" below |
+| `max_vddgfx_mv` | `1050` where `require_clock_limit` is on, else `0` (off) | `backend = "llamacpp"` only: score only while the AMD card's core voltage (the amdgpu hwmon's `in0_input`) is at most this many mV, checked before every lease and every request; above it, another app is using the card's video engine. An unreadable sensor ends the session (exit 2). "The card's voltage" below |
 | `vddgfx_clear_s` | `60` | With `max_vddgfx_mv`: after any reading above it, the card counts as busy until it has read at most the limit for this many seconds on end (0 to 3600) |
 
 With `backend = "llamacpp"`, `dtype` is the pinned GGUF's: `"q4_k_m"` for H2O and Kev, `"q4_k_s"`
@@ -376,7 +376,7 @@ dtype = "q4_k_m"
 llamacpp_url = "http://llamacpp:8080"
 gguf_path = "/models/h2o-lightning-4b-Q4_K_M.gguf"
 require_clock_limit = true
-max_vddgfx_mv = 1000  # the default with the clock limit ("The card's voltage")
+max_vddgfx_mv = 1050  # the default with the clock limit ("The card's voltage")
 nice = 10
 
 [schedule]
@@ -414,7 +414,7 @@ dtype = "q4_k_s"
 llamacpp_url = "http://llamacpp:8080"
 gguf_path = "/models/pplx-flash-v1.3-Q4_K_S.gguf"
 require_clock_limit = true
-max_vddgfx_mv = 1000  # the default with the clock limit ("The card's voltage")
+max_vddgfx_mv = 1050  # the default with the clock limit ("The card's voltage")
 nice = 10
 
 [schedule]
@@ -872,7 +872,7 @@ server: on 2026-11-28 Jellyfin's daily trickplay task took the video engine at 0
 voltage went from 950 to 1,150 mV within a second, h2o's last request (4.5 s) finished there, and
 pplx's window, opening at 05:05 while Jellyfin was still at work, reset the server 54 s in.
 
-So a worker with `max_vddgfx_mv` set (1,000 mV by default wherever `require_clock_limit` is on)
+So a worker with `max_vddgfx_mv` set (1,050 mV by default wherever `require_clock_limit` is on)
 reads the card's voltage from the host's `/sys` (read-only in the container: the amdgpu hwmon's
 `in0_input`, the highest of every amdgpu card: a host with an AMD APU beside the card waits on
 either, since the reading cannot tell them apart; a runtime-suspended card reads 0):

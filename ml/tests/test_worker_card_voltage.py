@@ -284,7 +284,7 @@ def llamacpp(url, tmp_path, **compute):
 @pytest.mark.parametrize(
     "compute, want",
     [
-        ({}, 1000),  # on by default with the clock limit (a GPU)
+        ({}, 1050),  # on by default with the clock limit (a GPU)
         ({"require_clock_limit": False}, 0),  # not the limited card: off
         ({"device": "cpu"}, 0),
         ({"max_vddgfx_mv": 1100}, 1100),
@@ -332,4 +332,4 @@ def test_the_home_servers_configs_take_the_default():
         data = tomllib.loads((DEPLOY / f"{name}.toml").read_text())
         data["worker"]["token"] = "t"
         data["worker"].pop("token_file", None)
-        assert parse(data).max_vddgfx_mv == 1000, name
+        assert parse(data).max_vddgfx_mv == 1050, name

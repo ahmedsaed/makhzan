@@ -42,8 +42,9 @@ MIN_HEARTBEAT_S = 5.0
 MIN_POLL_S = 5.0
 #: The home server's AMD card: compute under the core cap reads up to 950 mV (the memory's
 #: 1,650 MHz state shares the rail); a full-speed decode by another app on its video engine lifts
-#: it to 1,150 mV, under the OverDrive cap too (2026-11-28, docs/ai/gpu-power-cap.md).
-DEFAULT_MAX_VDDGFX_MV = 1000
+#: it to 1,150 mV, under the OverDrive cap too (2026-11-28, docs/ai/gpu-power-cap.md). Single
+#: samples during compute reached 1,018 mV (2026-11-29), so the limit sits at 1,050 (owner).
+DEFAULT_MAX_VDDGFX_MV = 1050
 
 _HHMM = re.compile(r"^([01]\d|2[0-3]):([0-5]\d)$")
 #: A compose service name: one DNS label, no dots, so it can only name a container on the
