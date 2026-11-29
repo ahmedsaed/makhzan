@@ -9,11 +9,35 @@ the udev rule `99-amdgpu-power-cap.rules`, which runs `amdgpu-power-cap.sh` at e
 the core at 753 MHz / 824 mV (below): kernel settings only the host can make. The reference is
 `docs/ai/worker.md`; why the cap is needed is `docs/ai/gpu-power-cap.md`.
 
+**Since 2026-11-29 both judges run on the server's CPU** (owner), a stopgap until the card has a
+proper power supply: the card hung under H2O that morning and the cause is not yet identified
+(`docs/ai/gpu-power-cap.md`). The router runs the same image and GGUFs with no GPU
+(`-dev none`, `n-gpu-layers = 0`, llama-server directly, no `/dev/dri`), the workers run at
+`device = "cpu"`, and the windows are unchanged, so the judges are the same (D26). On the CPU
+H2O takes 30–80 s a request (about 150 pairs a window) and pplx up to 192 s. The card's cap and
+the guard below are the GPU setup, kept for going back.
+
+### Back to the card
+
+When the card has a proper supply (and the swap test has cleared it), revert exactly these:
+
+1. `compose.yml`, service `llamacpp`: `entrypoint: ["/bin/sh", "/cfg/llamacpp-guard.sh"]`;
+   `-dev Vulkan0` in place of `-dev none`; `group_add` with `${RENDER_GID:?…}` and
+   `${VIDEO_GID:?…}`; `devices: [/dev/dri:/dev/dri]`; the mount
+   `${WORKER_DIR}/llamacpp-guard.sh:/cfg/llamacpp-guard.sh:ro`.
+2. `models.ini`: `n-gpu-layers = 99`.
+3. `home-h2o.toml` and `home-pplx.toml`: `device = "gpu"`, `require_clock_limit = true`,
+   `max_vddgfx_mv = 1050`.
+4. The tests that pin these files (`ml/tests`), then the usual PR, `docker compose pull`,
+   copy the files, `docker compose up -d`.
+
+`git show fd1dd81:ml/deploy/home-server/<file>` has each file as it was on the card.
+
 | Service | What it is |
 |---|---|
 | `h2o` | `home-h2o`: H2O-Lightning-4B Q4_K_M, the first judge since D25 (2026-11-27; Kev before), window 06:00–10:00 (Africa/Cairo), judge: the router's `h2o` |
 | `pplx` | `home-pplx`: pplx-decider Q4_K_S, window 10:05–12:00 (Africa/Cairo), judge: the router's `pplx` |
-| `llamacpp` | llama.cpp's router on the AMD card: the judges' GGUFs (and Kev's, for the rollback), one loaded at a time, asleep when idle |
+| `llamacpp` | llama.cpp's router, on the server's CPU since 2026-11-29 (the AMD card before): the judges' GGUFs, one loaded at a time, asleep when idle |
 | `broker-proxy` | our own TCP forwarder (`makhzan_ml.worker.proxy`), the workers' only way out |
 
 The 4 GB card holds one model. The router (`--models-max 1`) loads whichever a worker asks for,

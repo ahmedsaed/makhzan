@@ -592,7 +592,7 @@ def test_the_compose_example_parses():
     data["worker"]["token"] = "example"
     cfg = parse(data)
     assert (cfg.backend, cfg.device, cfg.llamacpp_url) == (
-        "llamacpp", "gpu", "http://llamacpp:8080",
+        "llamacpp", "cpu", "http://llamacpp:8080",
     )  # fmt: skip
     assert cfg.expect_versions == {"h2o": pins.pin_for("h2o", "llamacpp").model_version}
     # Its window is the torch Kev worker's (the rollback config): one replaces the other.
@@ -601,23 +601,24 @@ def test_the_compose_example_parses():
     assert cfg.schedule.windows == cpu.schedule.windows
 
 
-def test_the_router_is_on_by_default_pinned_guarded_and_unreachable():
+def test_the_router_is_on_by_default_pinned_on_the_cpu_and_unreachable():
     """One llama.cpp router for both judges, started by a plain `docker compose up -d` (it sleeps
-    when idle), refusing to start without the card's clock limit."""
+    when idle). On the CPU since 2026-11-29 (owner), until the card has a proper supply: no card,
+    no guard (llamacpp-guard.sh stays in the repo for the way back, README.md)."""
     text = (DEPLOY / "compose.yml").read_text()
     block = text[text.index("\n  llamacpp:\n") : text.index("\nnetworks:")]
     # No profile (plain `up -d` starts it) and no restart override (the anchor's unless-stopped).
     assert "\n    profiles:" not in block and "\n    restart:" not in block
     assert f"    image: {pins.LLAMACPP_IMAGE}\n" in block
-    assert '    entrypoint: ["/bin/sh", "/cfg/llamacpp-guard.sh"]\n' in block
+    assert '    entrypoint: ["/app/llama-server"]\n' in block
     assert "ports" not in block and "0.0.0.0:" not in block
     assert "    networks: [broker-only]\n" in block and "egress" not in block
-    assert "      - /dev/dri:/dev/dri\n" in block
-    # Required now that the service always starts: an unset id fails `docker compose up` loudly.
-    assert "${RENDER_GID:?" in block and "${VIDEO_GID:?" in block
+    # Nothing of the card reaches the router.
+    keys = [ln for ln in block.splitlines() if not ln.lstrip().startswith("#")]
+    assert not any("/dev/dri" in ln or "group_add" in ln or "devices:" in ln for ln in keys)
+    assert not any("llamacpp-guard.sh:/cfg" in ln for ln in keys)
     for mount in (
         "${WORKER_DIR:?set WORKER_DIR in .env}/models.ini:/cfg/models.ini:ro",
-        "${WORKER_DIR:?set WORKER_DIR in .env}/llamacpp-guard.sh:/cfg/llamacpp-guard.sh:ro",
         f":/models/{pins.H2O_GGUF_FILE}:ro",
         f":/models/{pins.PPLX_GGUF_FILE}:ro",
     ):
@@ -627,7 +628,8 @@ def test_the_router_is_on_by_default_pinned_guarded_and_unreachable():
     for flag in (
         '- --models-max\n      - "1"',
         "- --models-preset\n      - /cfg/models.ini",
-        "- -dev\n      - Vulkan0",
+        # No GPU device, not even Mesa's software Vulkan (llvmpipe).
+        "- -dev\n      - none",
         '- --sleep-idle-seconds\n      - "600"',
     ):
         assert flag in block, flag
@@ -643,7 +645,8 @@ def test_the_router_preset_holds_the_soaked_settings():
     # llama.cpp's preset allows global keys before the first section (version = 1).
     ini.read_string("[_top]\n" + (DEPLOY / "models.ini").read_text())
     assert ini["_top"]["version"] == "1"
-    assert ini["*"]["n-gpu-layers"] == "99" and ini["*"]["parallel"] == "1"
+    # On the CPU since 2026-11-29 (owner): 99 on the card.
+    assert ini["*"]["n-gpu-layers"] == "0" and ini["*"]["parallel"] == "1"
     assert "kev" not in ini  # its GGUF is not on the server (README.md, the rollback)
     h2o, pplx = ini["h2o"], ini["pplx"]
     assert h2o["model"] == f"/models/{pins.H2O_GGUF_FILE}"
@@ -949,7 +952,7 @@ def test_the_pplx_compose_example_parses():
     data["worker"]["token"] = "example"
     cfg = parse(data)
     assert (cfg.model, cfg.backend, cfg.device, cfg.dtype, cfg.llamacpp_url) == (
-        "pplx", "llamacpp", "gpu", "q4_k_s", "http://llamacpp:8080",
+        "pplx", "llamacpp", "cpu", "q4_k_s", "http://llamacpp:8080",
     )  # fmt: skip
     assert cfg.expect_versions == {"pplx": pins.pin_for("pplx", "llamacpp").model_version}
 
@@ -1067,9 +1070,10 @@ def test_require_clock_limit_defaults_on_for_a_gpu_and_is_llamacpp_only():
     torch["compute"] = {"device": "cpu", "require_clock_limit": True}
     with pytest.raises(ConfigError, match="only read with"):
         parse(torch)
+    # The home configs run on the CPU since 2026-11-29 (owner) and set none: off by default.
     for name in ("home-h2o", "home-pplx"):
         data = tomllib.loads((DEPLOY / f"{name}.toml").read_text())
-        assert data["compute"]["require_clock_limit"] is True
+        assert "require_clock_limit" not in data["compute"]
 
 
 # --- over-long requests: descriptions cut to fit (owner, 2026-11-27) ------------------------------

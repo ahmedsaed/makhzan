@@ -824,7 +824,15 @@ as its sole egress. Since 2026-11-27 both judges run on the server's 4 GB AMD
 card through one llama.cpp router in the stack (H2O-Lightning Q4_K_M since D25,
 Kev Q4_K_M before it; pplx Q4_K_S; `policy.MODELS`, Kev's llama.cpp version kept
 as `LLAMACPP_KEV` and the torch versions as `TORCH_MODELS`), one model at a
-time: each worker loads its own on its window's first lease. The stack is
+time: each worker loads its own on its window's first lease. **Since
+2026-11-29 the router runs on the server's CPU** (owner), a stopgap until the
+card has a proper power supply: the card hung under H2O that morning with the
+cap applied, and the cause (card or power feed) is not yet identified
+(`docs/ai/gpu-power-cap.md`). Same image and GGUFs with no GPU (`-dev none`,
+`n-gpu-layers = 0`), workers at `device = "cpu"`, same windows, so the same
+judges (D26); H2O takes 30–80 s a request there, pplx up to 192 s. The home
+server README's "Back to the card" lists what to revert. On the card, the
+setup is as follows. The stack is
 containers only (owner's rule: no host timers or scripts); the host's one
 exception is the card's core cap (`docs/ai/gpu-power-cap.md`, since
 2026-11-28): the kernel option `amdgpu.ppfeaturemask=0xfff7ffff` and the udev

@@ -15,7 +15,11 @@ expect_version = "h2o-lightning-4b-Q4_K_M@5ec969c6edba+llama.cpp-b12767-87d189d4
 
 [compute]
 backend = "llamacpp"
-device = "gpu"
+# On the CPU since 2026-11-29 (owner), until the card has a proper power supply
+# (docs/ai/gpu-power-cap.md): the router runs the same image and GGUF with no GPU, so the judge
+# is the same (D26). Back to the card: device = "gpu", require_clock_limit = true and
+# max_vddgfx_mv = 1050, with compose.yml's and models.ini's GPU settings.
+device = "cpu"
 dtype = "q4_k_m"
 llamacpp_url = "http://llamacpp:8080"
 # The same file the router serves, mounted read-only into the worker too: it is checked
@@ -23,11 +27,6 @@ llamacpp_url = "http://llamacpp:8080"
 gguf_path = "/models/h2o-lightning-4b-Q4_K_M.gguf"
 # The image the router runs (compose.yml), recorded with every score (D26).
 llamacpp_image = "ghcr.io/ggml-org/llama.cpp@sha256:87d189d403fda2a612a23c9dcd35c482967f48586e93d812a01e7a1f5e3a1486"
-# Refuse to load unless the card's clock limit is applied (re-read at every load).
-require_clock_limit = true
-# No lease and no request while the card's voltage is above this (another app on its video
-# engine lifts it past the clock limit; docs/ai/worker.md, "The card's voltage"). The default.
-max_vddgfx_mv = 1050
 nice = 10
 
 [schedule]
@@ -37,7 +36,8 @@ outside_window = "wait"
 on_empty = "exit"
 
 [leases]
-# About 4-5 s a request on the card at 512-token batches: 2 jobs (4 requests) take ~20 s.
+# On the CPU about 20 tokens/s: 30-80 s a request (628-1,601 tokens, measured 2026-11-29), so 2
+# jobs (4 requests) take 2-5 min, well inside lease_s with the heartbeat.
 max_jobs = 2
 lease_s = 900
 heartbeat_s = 60
