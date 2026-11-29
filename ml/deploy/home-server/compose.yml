@@ -104,7 +104,7 @@ services:
     <<: *worker
     image: ${PPLX_IMAGE:-ghcr.io/ahmedsaed/makhzan/worker-llamacpp:latest}
     # Above the anchor's 240 s for llama.cpp on this CPU (production since 2026-11-29): its
-    # longest known request took 192 s (measured 2026-11-29, 4 threads) and may run to its 225 s
+    # longest known request took 192.7 s in this stack (2026-11-29, 4 threads) and may run to its 225 s
     # timeout, then 3 x 10 s of last posts and a 10 s join (265 s). On the card a request is at
     # most 60 s.
     stop_grace_period: 300s
@@ -155,8 +155,9 @@ services:
     # The router and at most one model instance on the CPU (since 2026-11-29): 4 CPUs for
     # models.ini's 4 threads, as measured (4 threads, unconstrained container); each GGUF is
     # memory-mapped (~3 GB of page cache the cgroup counts but can reclaim) beside the KV cache and
-    # compute buffers now in RAM (pplx's 4,096-token batch), so 8 GB until the in-stack use is
-    # measured. On the card it was cpus 2, 4g (README.md, "Back to the card").
+    # compute buffers now in RAM (pplx's 4,096-token batch). Measured in the stack (2026-11-29):
+    # about 930 MiB in use during pplx's longest request, so 8 GB is ample headroom. On the card it
+    # was cpus 2, 4g (README.md, "Back to the card").
     cpus: 4
     mem_limit: 8g
     memswap_limit: 8g

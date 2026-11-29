@@ -1,5 +1,8 @@
 # Kev-4B through llama.cpp: quantisation, CPU and AMD GPU (2026-11-26)
 
+*A dated record. Kev was the first judge on llama.cpp from 2026-11-27 until H2O replaced it the
+same day (D25); its setup is the rollback. The card's later history is `gpu-power-cap.md`.*
+
 These experiments asked whether a quantised Kev-4B could do two things:
 
 - run faster than the home server's CPU worker. It reads about 10 tokens/s (94 s for a
@@ -16,7 +19,7 @@ These experiments asked whether a quantised Kev-4B could do two things:
 - On the AMD card, Q4 is about 14–19× faster per token. After servicing, and held to clock states
   0–2 (its power feed resets the server at higher states), it runs 4.4 s a request.
 - **In production since 2026-11-27** (`decision-review.md`, "Production switch"): Kev and pplx on
-  the home server's card, taking turns (`docs/ai/worker.md`, "Kev on a llama.cpp sidecar").
+  the home server's card, taking turns (`docs/ai/worker.md`, "The llama.cpp backend").
 - **Replaced as the first judge later on 2026-11-27** by H2O-Lightning-4B Q4_K_M (D25,
   `docs/ai/decision-models.md`). p1 (Kev ≥ 0.80) stays as the rollback.
 
@@ -26,7 +29,7 @@ These experiments asked whether a quantised Kev-4B could do two things:
   (Kev, Laya, julia-1, lev, openjev) in PR #29818, merged 2026-10-02. ggml-org publishes
   `ggml-org/Kev-4B-GGUF` as Q4_K_M (3.03 GB), Q8_0 (4.48 GB) and BF16 (8.43 GB), and
   `ggml-org/Kev-0.8B-GGUF`. Earlier notes said there was no GGUF and no llama.cpp path, which
-  was out of date (`ml/README.md`, `model-shortlist.md`).
+  was out of date (`ml/experiments/README.md`, `model-shortlist.md`).
 - **The GGUF builds Kev's temperature in.** Its metadata has
   `qwen35.decision.temperature.noul = 2.406`, and the server always applies it. No request
   parameter turns it off. Every validated Kev score is raw (`KEV_TEMPERATURE=1.0`), so llama.cpp
@@ -44,11 +47,11 @@ These experiments asked whether a quantised Kev-4B could do two things:
 ## Method
 
 - **Data:** the 1,800 Phase E requests of the chosen setup (900 pairs, both orders, K2 layout,
-  description capped at 150 words). Payloads came from `ml/models/prompt_grid.py`'s `payload()`,
+  description capped at 150 words). Payloads came from `ml/experiments/models/prompt_grid.py`'s `payload()`,
   the approved renderer.
 - **Reference:** the bf16 GPU scores in `ml/out/prompt-grid/raw/kev-K2-150.jsonl`, from Kev's
   own server on the RTX 3060.
-- **Scorer:** `ml/models/kev_gguf.py` (`score` / `compare`), sending one request at a time.
+- **Scorer:** `ml/experiments/models/kev_gguf.py` (`score` / `compare`), sending one request at a time.
 - **Pair score:** the minimum of the two orders, as in production. Decisions use the
   production rule, policy `p1`: Kev ≥ 0.8 **and** pplx ≥ 0.95, on pairs that pass today's
   vetoes.
@@ -67,7 +70,7 @@ Against the bf16 reference, on all 1,800 requests unless noted.
 | Q8_0 on CUDA (100 pairs) | 0.9988 | 0.090 | 99 / 100 / 100% | |
 | **Q4_K_M** | 0.9955 | 0.481 | 97.6 / 97.3 / 97.6% | **fails** |
 
-D20 (`ml/quant.py`) requires Spearman ≥ 0.99 and agreement ≥ 99% at both 0.5 and 0.9.
+D20 (`ml/experiments/quant.py`) requires Spearman ≥ 0.99 and agreement ≥ 99% at both 0.5 and 0.9.
 
 **Under the production rule**, on pairs that pass the vetoes, against the labels:
 
@@ -223,31 +226,28 @@ Notes:
     script's fallback.
   - The limit applies to every user of the card, but it does not hold the video engine's voltage:
     another app's decode lifts the card to 1,150 mV, under the limit and under the OverDrive cap
-    alike (2026-11-28; `worker.md`, "The card's voltage").
+    alike (2026-11-28; `worker.md`, "The AMD card's guards").
   - It is a workaround: the fix is a supply with a native PCIe cable, which this machine's supply
     lacks.
-  - Traces: `ml/out/server-capture/runs/` (netconsole, sensors, journal, markers),
-    `ml/out/gguf-kev/` and `ml/out/gguf-pplx/` (`*state2-soak*`). The server-side `guard*.log`
-    files are in `/mnt/disk3/makhzan-ml/gguf-test/`.
+  - Traces: `ml/out/gguf-kev/` and `ml/out/gguf-pplx/` (`*state2-soak*`). The live captures
+    (netconsole, sensors, journal) and the server-side guard logs were deleted after the
+    investigation (2026-11-28/29); the findings are recorded here and in `gpu-power-cap.md`.
 
 ## Not done
 
 - **D20 (decided 2026-11-26):** the owner accepted Q4_K_M on the label test
   (`decision-review.md`, "Kev quantisation"). Any other variant still needs the agreement rule,
   or the same label test plus sign-off.
-- **The worker backend is production since 2026-11-27** (`docs/ai/worker.md`, "Kev on a
-  llama.cpp sidecar"). Its parity: against a live sidecar on the 3060, 40 requests through the
-  whole protocol came within 0.016 of the stored Q4 scores. Not yet run: the sidecar under the
-  compose stack's hardening on the card (the soaks used `docker run` with the same image and
-  settings); the first night's logs are the check.
+- **The worker backend was production from 2026-11-27** (`docs/ai/worker.md`, "The llama.cpp
+  backend") until H2O replaced Kev the same day (D25). Its parity: against a live sidecar on the
+  3060, 40 requests through the whole protocol came within 0.016 of the stored Q4 scores.
 - **Workaround for power.** The card's core is capped (since 2026-11-28 through OverDrive,
   `gpu-power-cap.md`; before, clock states 0–2) because the original 320 W
   supply, which has no PCIe cable, feeds it through a SATA adapter. A proper supply would allow the
   top states. That is worth little at the card's 85 W maximum, but it would remove the dependency
   on the rule being installed.
-- **Crash logging on the home server is temporary.** The investigation's capture (netconsole to
-  the desktop, `kernel.panic=10`, journald syncing every second) is a session-only setup
-  (`ml/out/server-capture/`, not in the repository) and goes away at a reboot.
+- **Crash logging on the home server was temporary** (netconsole to the desktop,
+  `kernel.panic=10`, journald syncing every second); it was removed after the investigation.
 - **CPU options not tried:** F32 (about 17 GB; likely close to F16), and Q4_0 (128-bit integer
   maths, not measured). Neither is likely to beat F16 by much (see the ceiling above).
 - **Kev-0.8B was skipped.** Its own card reports a large accuracy drop: 0.697 against 0.838 on
@@ -257,7 +257,7 @@ Notes:
 
 - `docs/ai/decision-models.md`: the follow-up, other decision models against Kev and pplx;
   H2O-Lightning-4B replaced Kev as the first judge on 2026-11-27 (D25).
-- `ml/models/kev_gguf.py`: the scorer and comparison.
+- `ml/experiments/models/kev_gguf.py`: the scorer and comparison.
 - `ml/out/gguf-kev/` (git-ignored): every run's raw scores (`q4km-vulkan-3060.jsonl`,
   `q8-ub2048.jsonl`, `bf16-ub2048.jsonl`, `q4km-ub2048.jsonl`, `q8-cuda-ub2048.jsonl`,
   `home-cpu-*.jsonl`, `home-amd-*.jsonl`) and the AMD sensor traces.

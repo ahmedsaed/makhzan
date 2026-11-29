@@ -19,8 +19,8 @@ apps/api         FastAPI read-only API over Postgres + Meilisearch
 apps/ingestion    Arq worker: source adapters -> normalize -> upsert -> review queue;
                   admin/ is the internal dashboard (Tailscale only, docs/admin.md)
 packages/schemas  SQLAlchemy models, Alembic migrations, taxonomy, grouping, search contract
-ml/               AI matching: the worker (makhzan_ml/worker), its images, experiments;
-                  deploy/home-server/ is the home server's worker compose stack
+ml/               AI matching: the worker (makhzan_ml/worker), its images and tests;
+                  deploy/home-server/ is the home server's stack; experiments/ is research only
 scripts/          Operational scripts (deploy, backup, probes)
 config/           sources.example.toml only; the real configuration is ../makhzan-config (private)
 ```
@@ -830,7 +830,8 @@ card has a proper power supply: the card hung under H2O that morning with the
 cap applied, and the cause (card or power feed) is not yet identified
 (`docs/ai/gpu-power-cap.md`). Same image and GGUFs with no GPU (`-dev none`,
 `n-gpu-layers = 0`), workers at `device = "cpu"`, same windows, so the same
-judges (D26); H2O takes 30–80 s a request there, pplx up to 192 s. The home
+judges (D26); H2O takes 31–80 s a request there (80–82 s at 1,601 tokens in the stack),
+pplx 192.7 s for its longest. The home
 server README's "Back to the card" lists what to revert. On the card, the
 setup is as follows. The stack is
 containers only (owner's rule: no host timers or scripts); the host's one
@@ -880,7 +881,8 @@ another's range is not built (owner's call).
 
 ## AI and model work
 
-Matching with local models (`ml/`, `docs/ai/`) is design work the owner decides.
+Matching with local models (`ml/`, `docs/ai/`, indexed in `docs/ai/README.md`) is design work the
+owner decides.
 An agent or a session recommends; it does not choose.
 
 - **Show before running.** Before any experiment, put the full prompt in front of

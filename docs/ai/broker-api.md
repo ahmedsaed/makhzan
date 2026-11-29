@@ -633,43 +633,16 @@ both listings are in electronics; `decisions.load_ai_same`).
   recorded, nothing decided. Status counts those below 0.8 and below 0.05.
 - **rescore**: above.
 
-## 6. Worker configuration (phase 3)
+## 6. Worker configuration
 
-**The worker's own documentation is `docs/ai/worker.md`, and its TOML format
-(`[compute]`, `[schedule]`, ...) is defined there.** The sketch below shows
-only what the broker relies on: a worker serves model keys, has a token, and
-decides its own window and lease size.
-
-Each worker's TOML decides everything the broker does not: which model keys it
-serves, its window, threads, memory, `max_jobs` per lease, `lease_s`, device
-(cpu or gpu), dtype, `on_empty` (`exit` or `wait`), the broker URL and its
-token file. Two workers may serve two models on one machine at once if their
-configurations say so; the broker does not arbitrate. Scores are one request
-per forward call (pplx is bit-stable only that way); "batch" means jobs per
-lease, never batched inference.
-
-```toml
-[worker]
-name       = "cpu-h2o"            # = ai_workers.name
-models     = ["h2o"]              # model keys from policy.MODELS
-broker_url = "https://<broker host>/ai/v1"
-token_file = "/run/secrets/makhzan-ai-token"
-
-[model.h2o]
-expect_version = "h2o-lightning-4b-Q4_K_M@5ec969c6edba+llama.cpp-b12767-87d189d403fd+T1.0"
-device = "gpu"
-dtype  = "q4_k_m"                 # served by llama.cpp; the real file's keys: worker.md
-
-[window]
-start = "00:30"
-end   = "04:30"
-on_empty = "exit"
-
-[leases]
-max_jobs = 2
-lease_s  = 900
-heartbeat_s = 60
-```
+**The worker's documentation is `docs/ai/worker.md`; its TOML format and real example
+configurations are there.** What the broker relies on: a worker serves one model key per session
+(a machine serves two models by running two workers), has its own token, and decides its own
+window and lease size (`max_jobs`, `lease_s`, `heartbeat_s`). Each worker's TOML decides
+everything the broker does not: the model key, the backend and device, the window, `on_empty`,
+the broker URL and the token file. Two workers may serve two models on one machine at once if
+their configurations say so; the broker does not arbitrate. Scores are one request per forward
+call; "batch" means jobs per lease, never batched inference.
 
 ## 6.1 Importing a locally scored backlog
 

@@ -109,7 +109,7 @@ LLAMACPP_IMAGE = (
 LLAMACPP_BUILD = "b12767"
 
 #: The llama.cpp alternative for pplx (docs/ai/pplx-llamacpp.md, measured 2026-11-26): our own
-#: conversion of the pinned checkpoint (ml/models/convert_pplx_v13.py, llama.cpp a8ad690ca),
+#: conversion of the pinned checkpoint (ml/experiments/models/convert_pplx_v13.py, llama.cpp a8ad690ca),
 #: Q4_K_S with an importance matrix from 300 backlog pairs outside the Phase E set.
 PPLX_GGUF_FILE = "pplx-flash-v1.3-Q4_K_S.gguf"
 PPLX_GGUF_SHA256 = "819a9ad0f8f4aacb055f6d1783a155e3bd0bf33afb9c2f33749ef25350c61ab3"
@@ -194,8 +194,8 @@ ALTERNATIVES: dict[tuple[str, str], Pin] = {
         router_model="pplx",
         dtype="q4_k_s",
         # Non-causal, its K1 prompt with the full description, so longer: the longest Phase E
-        # request (3,574 tokens) took 48.9 s on the desktop's CPU, about 193 s scaled to the home
-        # server (not measured there). 225 s keeps the whole stop (request, 3 x 10 s of last
+        # request (3,574 tokens) took 48.9 s on the desktop's CPU and 192.7 s on the home server's
+        # (measured in its stack, 2026-11-29). 225 s keeps the whole stop (request, 3 x 10 s of last
         # posts, 10 s join: 265 s) under supervisor.KILL_AFTER_S (270 s) and its 300 s
         # stop_grace_period.
         request_s_gpu=60.0,

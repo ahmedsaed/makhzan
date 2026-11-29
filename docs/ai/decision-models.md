@@ -312,22 +312,22 @@ session, confirmed by the owner.
 
 Scripts (in this repository):
 
-- `ml/models/compare_models.py`: `render` writes the K2/K2c requests; `score` sends them to a
+- `ml/experiments/models/compare_models.py`: `render` writes the K2/K2c requests; `score` sends them to a
   llama.cpp `/v1/systemone` server; `analyse` produces section 4's first two tables for the
   BF16 judges, H2O Q8, string-state Intern and d1 (`analysis.json`; only those runs).
-- `ml/models/intern_runner.py`: scores the requests with Intern's own reference code, inside
+- `ml/experiments/models/intern_runner.py`: scores the requests with Intern's own reference code, inside
   its container.
-- `ml/models/intern_struct_requests.py`, `intern_struct_draft.py`, `intern_struct_analyse.py`:
+- `ml/experiments/models/intern_struct_requests.py`, `intern_struct_draft.py`, `intern_struct_analyse.py`:
   section 8's structured state: the requests, the two-pair draft, and the comparison
   (`intern-struct-analysis.json`, which also covers H2O Q4, the 0.578 rule and the
   structured rows with pplx BF16 and Q4).
-- `ml/models/decision_models_errors.py`: section 5's error analysis and the first-stage →
+- `ml/experiments/models/decision_models_errors.py`: section 5's error analysis and the first-stage →
   pplx table of section 4 (Kev, H2O, OR, AND; pplx BF16 and Q4).
-- `ml/models/decision_models_cv.py`: section 6, in sample and the cross-validation.
-- `ml/models/d1_prefilter_sample.py`, `d1_prefilter_score.py`, `d1_prefilter_analyse.py`:
+- `ml/experiments/models/decision_models_cv.py`: section 6, in sample and the cross-validation.
+- `ml/experiments/models/d1_prefilter_sample.py`, `d1_prefilter_score.py`, `d1_prefilter_analyse.py`:
   section 7: draw the two backlog samples and render their requests, score them, analyse
   (both backlog tables and the Phase E table).
-- `ml/models/decision_models_floor.py`: section 9's floor table.
+- `ml/experiments/models/decision_models_floor.py`: section 9's floor table.
 
 Each script's docstring gives its command. They read the answer key from the private
 configuration beside this repository and write to git-ignored `ml/out/models-compare/`, which

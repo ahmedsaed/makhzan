@@ -1,4 +1,9 @@
-# The home server's AMD card: the core cap (2026-11-28)
+# The home server's AMD card: its power, the core cap and the 2026-11-29 hang
+
+**Status (2026-11-29):** the card is out of the AI workload. Both judges run on the server's CPU
+until the card has a proper power supply and a swap test has told a faulty card from its power
+feed (last section). The cap and the guards below are the card setup, kept for going back
+(home-server README, "Back to the card").
 
 The home server's RX 470/570 4 GB gets its extra power through a SATA adapter on the original
 320 W supply, which has no PCIe cable. Under full load the card draws about 85–90 W, its own
@@ -55,7 +60,7 @@ cap on an idle card: a full-speed VAAPI HEVC decode in the Jellyfin container li
 rail to **1,150 mV** for its ~2 s, and a real-time (`-re`) decode held 900 mV for 20 s. Full-speed
 decodes (Jellyfin's trickplay, fast transcodes) can still reach 1,150 mV, the voltage at which
 full compute reset the server at 05:05 on 2026-11-28. So the worker's voltage guard
-(`max_vddgfx_mv` = 1,050 mV, `worker.md`, "The card's voltage") and the windows' timing stay the
+(`max_vddgfx_mv` = 1,050 mV, `worker.md`, "The AMD card's guards") and the windows' timing stay the
 protection against video-engine overlap. A real-time decode (900 mV) and the memory's 1,650 MHz
 state, which needs 950 mV on the same rail under load, stay under the limit. It was 1,000 mV until
 2026-11-29, when the validation runs on the card showed single 0.2 s samples during our own compute
@@ -107,8 +112,8 @@ at the card, a clean run at the server's power feed.
 **Meanwhile, inference runs on the server's CPU** (owner, 2026-11-29), a stopgap until the card
 has a proper supply: the same router, image and GGUFs with no GPU (`-dev none`,
 `n-gpu-layers = 0`), workers at `device = "cpu"`, the same windows, so the judges are the same
-(D26); the router gets 4 CPUs, 4 threads and 8 GB. Measured on the i7-3770 with 4 threads in an
-unconstrained container (in-stack figures follow the deploy): H2O about 20 tokens/s (31–80 s a request, about 150
-pairs a window), pplx up to 192 s for its longest known request (3,574 tokens), inside its 225 s
-CPU timeout; scores within 0.005 (H2O) and 0.002 (pplx) of the card's. New pairs (about 50 a day)
+(D26, D28); the router gets 4 CPUs, 4 threads and 8 GB. Measured on the i7-3770 at 4 threads: H2O about 20
+tokens/s, 31–80 s a request (628–1,601 tokens) in an unconstrained container and 80–82 s at 1,601
+tokens in the stack (about 150 pairs a window); pplx 192 s for its longest known request (3,574
+tokens) unconstrained and 192.7 s in the stack, inside its 225 s CPU timeout; scores within 0.005 (H2O) and 0.002 (pplx) of the card's. New pairs (about 50 a day)
 fit; the re-score backlog barely moves until the card is back (accepted by the owner).

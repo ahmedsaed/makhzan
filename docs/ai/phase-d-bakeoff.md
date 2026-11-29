@@ -5,7 +5,7 @@ the one-sentence question and is marked confounded in `docs/ai/decision-review.m
 which records the setup production runs. Everything ran
 locally on the RTX 3060 desktop: no hosted API, no crawling, nothing on production. The data
 was the Phase C labelled pairs and a local copy of the production database (the same snapshot
-Phase C used: 61,134 active listings). Scripts are in `ml/bakeoff/` (written on branch `feat/ml-bakeoff`, now on main).
+Phase C used: 61,134 active listings). Scripts are in `ml/experiments/bakeoff/` (written on branch `feat/ml-bakeoff`, now on main).
 Per-pair scores, keyed by pair id only, are in `ml/out/bakeoff/` (git-ignored).
 
 ## Summary
@@ -184,7 +184,7 @@ should win is under-represented by construction (Phase C README).
 | rr-qwen3-4b | Qwen/Qwen3-Reranker-4B | vLLM `v0.32.0`, the repo's fixed template | bf16 |
 | kev-4b | jaredpalmer/kev-4b | `kev.serve` (`makhzan-ml/kev:1.0`), `noul`, raw P(yes) (T = 1) | bf16 |
 
-The image digests are those pinned in `ml/docker-compose.yml`. The only serving change was for
+The image digests are those pinned in `ml/experiments/docker-compose.yml`. The only serving change was for
 the Qwen3 rerankers: `--max-model-len 4096` instead of the stock 2,048, so that full
 descriptions fit. No pair needed truncating at that length. Every pair was scored in both
 orders, and the minimum was kept.
@@ -529,7 +529,7 @@ by default, which is legitimate for a shared instruction prefix).
 
 ## Files
 
-- **Scripts (`ml/bakeoff/`):**
+- **Scripts (`ml/experiments/bakeoff/`):**
   - `catalogue.py`: dumps the catalogue from the local database.
   - `rules.py`: today's rules via makhzan_schemas.
   - `contexts.py`: the context ladder and coverage.

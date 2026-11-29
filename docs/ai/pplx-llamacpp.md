@@ -13,7 +13,7 @@ on its 4 GB card.
 - **In production since 2026-11-27** (`decision-review.md`, "Production switch"): on the home
   server's AMD card at clock states 0–2 (since 2026-11-28 the same 753 MHz top clock through an
   OverDrive cap, `gpu-power-cap.md`), taking turns with Kev's sidecar, 4.6 s a request
-  (`docs/ai/worker.md`, "pplx on a llama.cpp sidecar").
+  (`docs/ai/worker.md`, "The llama.cpp backend").
 
 ## How pplx differs from Kev
 
@@ -31,7 +31,7 @@ on its 4 GB card.
 
 ## Conversion
 
-`ml/models/convert_pplx_v13.py` wraps upstream llama.cpp's converter at a8ad690ca (build b12767,
+`ml/experiments/models/convert_pplx_v13.py` wraps upstream llama.cpp's converter at a8ad690ca (build b12767,
 the pinned server image's commit). It reimplements, without running, the changes in fxoz's
 `convert_v13.py`:
 
@@ -100,7 +100,7 @@ pplx's upward lean mostly recovers true matches that Kev's Q4 lowers below 0.8.
 To reproduce a row, combine a pplx file with a Kev file. For example, Q4 + Q4_K_S, where the
 llama.cpp Kev scores are calibrated, so undo 2.406:
 
-    python3 ml/models/pplx_gguf.py decisions ml/out/gguf-pplx/Q4_K_S.jsonl \
+    python3 ml/experiments/models/pplx_gguf.py decisions ml/out/gguf-pplx/Q4_K_S.jsonl \
         --kev ml/out/gguf-kev/q4km-vulkan-3060.jsonl --kev-temperature 2.406049966812134
 
 It prints the variant (217 merges, 216 "same", 1 "not") beside pplx bf16 with the same Kev file
@@ -113,9 +113,9 @@ It prints the variant (217 merges, 216 "same", 1 "not") beside pplx bf16 with th
   the card's 4 GB. At clock states 0–2 (`kev-llamacpp.md`) it ran 1,800 requests with no
   reset: 4.6 s each (242 tokens/s), within 0.038 of the 3060's scores. Kev's model is unloaded
   first: the stack's llama.cpp router holds one at a time and loads pplx when its worker asks at
-  10:05 (`docs/ai/worker.md`, "The llama.cpp router"). At stock clocks its first large job reset the server (the card's power feed), which
+  10:05 (`docs/ai/worker.md`, "Running on the home server"). At stock clocks its first large job reset the server (the card's power feed), which
   is what the clock limit prevents.
-- **The CPU fallback** (not set up in the home stack: it would need its own llama.cpp server without `-dev Vulkan0`, `n-gpu-layers = 0`, `device = "cpu"`), the same model version:
+- **The CPU** (the home stack's setup since 2026-11-29, D28: the same router with `-dev none`, `n-gpu-layers = 0`, `device = "cpu"`), the same model version:
 - **CPU, measured on the desktop** (4 threads, Q4_K_S):
 
   | Request | Tokens | Time | Tokens/s | Score vs the 3060's |
@@ -123,9 +123,10 @@ It prints the variant (217 merges, 216 "same", 1 "not") beside pplx bf16 with th
   | E0193 ab (median length) | 1,052 | 13.2 s | 79.7 | 0.0099 vs 0.0089 |
   | E0639 ba (longest) | 3,574 | 48.9 s | 73.1 | 0.9909 vs 0.9915 |
 
-- **CPU, estimated for the i7-3770, not measured.**
-  - Method: Kev Q4's measured ratio, i7-3770 / desktop at pp512 (17.1 / 67.5 tokens/s).
-  - Result: about 55 s for a median request and about 193 s for the longest.
+- **CPU, on the i7-3770** (estimated 2026-11-26 from Kev Q4's ratio, i7-3770 / desktop at pp512,
+  17.1 / 67.5 tokens/s: about 55 s for a median request and 193 s for the longest). **Measured
+  2026-11-29** at 4 threads: 51–56 s at about 1,050 tokens, 151 s at 2,857, and for the longest
+  (3,574 tokens) 192 s in an unconstrained container and 192.7 s in the stack.
   - For comparison, today's torch pplx worker takes about 2 minutes a request.
 - **Timeouts.** A pplx request on the CPU therefore gets a 225 s timeout
   (`judges.LLAMACPP_REQUEST_S`). With its last posts and the join, a stop takes at most 265 s:
@@ -138,7 +139,7 @@ It prints the variant (217 merges, 216 "same", 1 "not") beside pplx bf16 with th
 
 ## Not done
 
-- **The CPU fallback's speed on the i7-3770 itself:** the 55 s and 193 s above are estimates.
+- ~~The CPU fallback's speed on the i7-3770 itself~~: measured 2026-11-29 (above).
 - ~~Requests over 4,096 tokens~~ (about 1 pair in 3,000 of the real backlog): **resolved
   2026-11-27** by the owner's decision to cut their descriptions to fit, in the worker, rather
   than fail the job (`worker.md`, "Requests too long for the context"). No CPU route at 8,192.
@@ -148,8 +149,8 @@ It prints the variant (217 merges, 216 "same", 1 "not") beside pplx bf16 with th
 
 ## Files
 
-- `ml/models/convert_pplx_v13.py`: the converter.
-- `ml/models/pplx_gguf.py`: the scorer (score / compare / decisions).
+- `ml/experiments/models/convert_pplx_v13.py`: the converter.
+- `ml/experiments/models/pplx_gguf.py`: the scorer (score / compare / decisions).
 - `ml/out/gguf-pplx/` (git-ignored, about 23 GB):
   - the GGUFs, BF16 and every quantisation, and the imatrix;
   - per-variant scores;

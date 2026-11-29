@@ -49,6 +49,24 @@ honest slot. It is filled by crosswalk only (see CLAUDE.md, "Domains").
 
 The site calls them **departments** (`/departments/{department}`).
 
+### AI matching, 2026-11-20 to 2026-11-29
+
+- **The judges moved to llama.cpp** (build b12767, quantised: pplx Q4_K_S, Kev Q4_K_M,
+  each accepted by the owner on the label test, D20 as amended; #90–#97), and
+  **H2O-Lightning-4B Q4_K_M replaced Kev as the first judge** (D25, policy p2:
+  H2O ≥ 0.578 then pplx ≥ 0.95; group-check floor 0.19; `docs/ai/decision-models.md`).
+- Over-long requests are cut to fit (#98); the backend is recorded, not
+  versioned (D26, #101); a judge-version catch-up runs behind new pairs.
+- **The home server**: both judges ran on its AMD card from 2026-11-27, then on
+  its CPU since 2026-11-29, a stopgap until the card has a proper power supply
+  (#100, #102–#104; `docs/ai/gpu-power-cap.md`). Windows 06:00–10:00 and
+  10:05–12:00 Cairo.
+- Research moved to `ml/experiments/`; the production worker stays in
+  `ml/makhzan_ml/worker`.
+- **Not done:** the card's swap test (the card in the desktop on a proper power
+  cable, under a reproducer of the failing workloads) to tell a faulty card from
+  the power feed; the "not same" re-scores trickle through the home server (D29).
+
 ### Shipped 2026-11-13 to 2026-11-19
 
 - **AI matching, live since 2026-11-19** (`docs/ai/`). Local models judge
@@ -184,7 +202,8 @@ emails went out.
   private configuration's crosswalk tests, which `make test` runs when it finds
   the private checkout; public CI runs the public ones only. CI runs lint, the
   Python suites, and web lint, typecheck, build and tests, and builds, smoke-tests
-  and publishes the CPU AI worker images.
+  and publishes the AI worker images (the llama.cpp worker and the torch rollback
+  images).
 - Each test session gets a database of its own, so suites can run in parallel.
 - Sweeps are resumable and checkpointed per page; archiving is cycle-gated.
 - A cycle spans about a week: the cron stays daily and each run takes a slice.
@@ -226,6 +245,9 @@ Kept short; `git log` has the detail.
    mocked first. Tracked; not started.
 4. **T1 short-page stop to "live"**, per source, once a full shadow cycle shows
    zero disagreements (`make status`).
+5. **The home server's AMD card**: the swap test to tell a faulty card from its
+   power feed; the judges run on the server's CPU meanwhile (D28,
+   `docs/ai/gpu-power-cap.md`).
 
 ### 2. Open, not yet ordered
 

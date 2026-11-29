@@ -37,7 +37,8 @@ outside_window = "wait"
 on_empty = "exit"
 
 [leases]
-# On the CPU about 20 tokens/s: 30-80 s a request (628-1,601 tokens, measured 2026-11-29), so 2
+# On the CPU about 20 tokens/s: 31-80 s a request (628-1,601 tokens), 80-82 s at 1,601 in the
+# stack (measured 2026-11-29), so 2
 # jobs (4 requests) take 2-5 min, well inside lease_s with the heartbeat.
 max_jobs = 2
 lease_s = 900
