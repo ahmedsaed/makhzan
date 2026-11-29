@@ -13,7 +13,7 @@ prompts are ml/experiments/models/grid_payloads.py, run by prompt_grid.py.
         --edges ml/out/models/edges1.jsonl --texts ml/out/models/edge-texts.json --tag edges1 \
         --two-pass
 
-Judges (each needs its service running alone on the GPU, ml/README.md):
+Judges (each needs its service running alone on the GPU, ml/experiments/README.md):
 
 - kev-rules: Kev-4B (kev-4b), the Phase E setup (title as contexts.clean, raw P(yes), 8 in
   flight) with RULES_QUESTION instead of I2: the same question plus the error classes found in

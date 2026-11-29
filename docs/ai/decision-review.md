@@ -1,4 +1,4 @@
-# AI matching: decision review (2026-11-16, updated 2026-11-19)
+# AI matching: decision review
 
 Every design decision in the AI matching work so far, who made it, what rests on
 it, and what the owner needs to decide. Written after the owner found that the
@@ -8,6 +8,25 @@ are marked **confounded** where it applies.
 
 "Owner" = decided by the owner. "Session" = chosen by Claude or an agent and not
 put to the owner. Results that rest on a session choice are not settled.
+
+This is the record: decisions are never removed or reworded in meaning. Superseded ones are
+marked where they stand, and later decisions are added at the end with their dates. Written from
+2026-11-16; last updated 2026-11-29.
+
+## Where things stand (2026-11-29)
+
+| What | Now | Decided in |
+|---|---|---|
+| Matching mode | `live` since 2026-11-19 | Go-live |
+| Policy | **p2**: H2O-Lightning-4B Q4_K_M ≥ 0.578 (raw) AND pplx-decider-flash-v1.3 Q4_K_S ≥ 0.95, both reading orders, the lower score counts, behind today's vetoes | D25, P11, D10 |
+| Prompts | H2O: K2, description capped at 150 words (`K2-150`); pplx: K1, full description (`K1-full`); the owner's rules; labelled fields; "not stated"; no price | §4, §5, D25 |
+| Group check | AI joins last; mutual best per other shop; a first-judge score below its floor between any two members blocks the join: H2O 0.19, Kev 0.05 for decisions not yet re-scored | P14, D25 |
+| Serving | llama.cpp build b12767; the backend is recorded, not versioned | D24, D26 |
+| Home server | windows 06:00–10:00 (H2O) and 10:05–12:00 (pplx), Africa/Cairo; **on its CPU since 2026-11-29**, a stopgap until the AMD card has a proper power supply | D24, D27, D28 |
+| Desktop | burst workers on the 3060 (Vulkan), when the owner wants a backlog drained | P10, D26, D29 |
+| Re-scores | new pairs 60, backlog 40, judge-changed "same" 35 and "not same" 30, text-changed "same" 100, audit 10; the judge switch's "same" re-scores were drained on the desktop (2026-11-28), the "not same" ones trickle through the home server | P8 as amended, D29 |
+| Over-long requests | descriptions cut to fit the context, recorded in `extra.truncated` | "Over-long requests" |
+| Quantisation | only variants accepted on the agreement rule, or on the label test with the owner's sign-off | D20 as amended |
 
 ## Labelling rules in force (summary)
 
@@ -132,24 +151,27 @@ is the decision that should have come back to the owner.
 | D4 | Labels | Rulings: brand alone doesn't matter; silence compatible; drop-in revisions same; stated contradiction different; families differ | Owner | all labels | settled |
 | D5 | Labels | Final label: owner's answer, except 9 part-number cases deferred to ruling 3; else Opus+Sonnet consensus; else Sonnet | Session | all phase E metrics | **confirm** |
 | D6 | Labels | Opus+Sonnet consensus trusted where they agree (matched the owner ~94% on general-spec pairs) | Session, owner agreed in practice | 103 review pairs | confirm |
-| D7 | Prompt | Judge question = I2, one sentence, no rules (one exception, the kev-rules run: see the correction in section 1) | Session (bake-off rule, then carried) | model choice, thresholds, context verdict, gain | **confounded, reopen** |
-| D8 | Prompt | Listing injection: `Listing A: …\nListing B: …`, unlabelled, missing fields omitted | Session | all judge results | **reopen** |
-| D9 | Context | Full context = title + category/brand/part number/price + specs + description, price included, boilerplate kept | Session | context verdict ("titles only") | **confounded, reopen** |
+| D7 | Prompt | Judge question = I2, one sentence, no rules (one exception, the kev-rules run: see the correction in section 1) | Session (bake-off rule, then carried) | model choice, thresholds, context verdict, gain | **confounded, reopen** → resolved: the rules prompt, §4–§5 (2026-11-16) |
+| D8 | Prompt | Listing injection: `Listing A: …\nListing B: …`, unlabelled, missing fields omitted | Session | all judge results | **reopen** → resolved: labelled fields, "not stated", §4 |
+| D9 | Context | Full context = title + category/brand/part number/price + specs + description, price included, boilerplate kept | Session | context verdict ("titles only") | **confounded, reopen** → resolved: product fields only, no price, §4 |
 | D10 | Scoring | Each pair scored A→B and B→A; the lower score counts | Session | thresholds | confirm |
 | D11 | Scoring | Kev: raw P(yes). pplx: P(true) at the checkpoint's own temperature | Session | thresholds | confirm |
-| D12 | Models | Kev-4B best; rerankers, Qwen3.5-4B, pplx alone worse | Session-run bake-offs | judge choice | **confounded** (all prompted with I2-style text) |
+| D12 | Models | Kev-4B best; rerankers, Qwen3.5-4B, pplx alone worse | Session-run bake-offs | judge choice | **confounded** (all prompted with I2-style text) → Kev re-tested with the rules (§5); replaced as first judge by H2O (D25) |
 | D13 | Models | pplx kept as second judge | Owner | pipeline | settled, may change after re-test |
-| D14 | Rule | Merge if Kev ≥ 0.9 AND pplx ≥ 0.5 | Session thresholds, owner approved | gain, pipeline | **re-derive after prompt work** |
+| D14 | Rule | Merge if Kev ≥ 0.9 AND pplx ≥ 0.5 | Session thresholds, owner approved | gain, pipeline | **re-derive after prompt work** → superseded: p1 (§5, 2026-11-16), then p2 (D25) |
 | D15 | Gate | One-sided 95% CP ≥ 0.98, then dropped for option B (auto-merge with safety nets) | Owner | rollout | settled |
 | D16 | Candidates | Identifier key + top-10 title-token Jaccard, other shops, within one department | Session (bake-off recommendation) | recall, bearings case | **confirm** |
 | D17 | Pre-filter | ~~Today's vetoes for rules; relaxed price/form vetoes only in front of the AI~~ Superseded by P13 (2026-11-17): today's vetoes for merges *and* for AI candidates; the relaxed set is parked | Owner | AI candidates | superseded |
-| D18 | Group check | Complete-link; one best match per other shop; Kev < 0.05 inside a group blocks it | Session, concept approved | gain (2,336 merges) | confirm thresholds |
+| D18 | Group check | Complete-link; one best match per other shop; Kev < 0.05 inside a group blocks it | Session, concept approved | gain (2,336 merges) | confirm thresholds → P14; floors per model in `policy.JUDGE_FLOORS` (D25) |
 | D19 | Sampling | 900 pairs: 400 Kev-positive, 120 borderline, 120 confident-no, 260 veto strata, inclusion-weighted | Session | precision estimates | confirm |
 | D20 | Quantisation | Rejected unless proven harmless. Amended 2026-11-26: Kev-4B Q4_K_M and pplx-decider-flash-v1.3 Q4_K_S (llama.cpp) accepted on the label test (see "Kev quantisation" and "pplx quantisation" below) | Owner | serving | settled |
-| D24 | Serving | Production switch 2026-11-27: both judges served by llama.cpp (Kev-4B Q4_K_M, pplx Q4_K_S) on the home server's AMD card, taking turns (Kev 01:00–05:00, pplx 05:05–07:00), the card held to clock states 0–2; the judge-version catch-up drained by the owner (see "Production switch" below) | Owner | serving | settled |
+| D24 | Serving | Production switch 2026-11-27: both judges served by llama.cpp (Kev-4B Q4_K_M, pplx Q4_K_S) on the home server's AMD card, taking turns (Kev 01:00–05:00, pplx 05:05–07:00), the card held to clock states 0–2; the judge-version catch-up drained by the owner (see "Production switch" below). Windows moved on 2026-11-28 (D27); the clock-state rule replaced by the OverDrive cap the same day; on the CPU since 2026-11-29 (D28) | Owner | serving | settled |
 | D25 | Models | First judge: H2O-Lightning-4B Q4_K_M (llama.cpp) replaces Kev, at 0.578 on its raw scale; pplx Q4_K_S ≥ 0.95 stays second, same K2 payload; policy p2. Its group-check floor (P14's role) is 0.19, proposed by the session and confirmed by the owner, 2026-11-27 (see "H2O first" below) | Owner | pipeline, group check, audit | settled |
 | D26 | Serving | A llama.cpp judge is the GGUF (sha256), the llama.cpp build (b12767) and the temperature. Any official image of that build (Vulkan, CUDA, CPU) serves the same judge; the serving image is recorded with every score (`extra.serving`), as device and dtype are (P8). The image digest in the version strings stays as a historical label, byte-identical, so nothing re-scores. Owner, 2026-11-28 (see "The backend is not the judge" below) | Owner | worker, desktop backlog | settled |
-| D21 | Serving | Workers on CPU servers (the CPU worker 03:00–06:00, 6 threads, Kev phase then pplx phase, no mmap, 20 GB); desktop for backlogs. Refined 2026-11-17 (§6, Global, P9, P10): one worker per model if wanted, each worker's own config sets its window, threads and models; no broker rule against two models on one machine | Owner | pipeline | settled |
+| D27 | Serving | Home windows moved 5 hours later, to 06:00–10:00 (first judge) and 10:05–12:00 (pplx); each worker waits while the AMD card's voltage shows another app's video work (`max_vddgfx_mv`, raised from 1,000 to 1,050 mV by the owner on 2026-11-29). Owner, 2026-11-28 (see "The home server, 2026-11-28 to 29" below) | Owner | home server | settled |
+| D28 | Serving | Both judges on the home server's CPU until the AMD card has a proper power supply; same windows, same judges (D26). A stopgap: the card hung on 2026-11-29 and the cause is not identified. Owner, 2026-11-29 | Owner | home server | settled (stopgap) |
+| D29 | Operations | The desktop drains only the judge switch's "same" re-scores; the "not same" ones trickle through the home server at their priority, since the next judge or prompt change re-queues the catalogue anyway. CUDA not adopted on the desktop. Owner, 2026-11-28 | Owner | desktop runs | settled |
+| D21 | Serving | Workers on CPU servers (the CPU worker 03:00–06:00, 6 threads, Kev phase then pplx phase, no mmap, 20 GB); desktop for backlogs. Refined 2026-11-17 (§6, Global, P9, P10): one worker per model if wanted, each worker's own config sets its window, threads and models; no broker rule against two models on one machine. Windows since: D24, D27 | Owner | pipeline | settled |
 | D22 | Data | Labels kept in git-ignored `ml/out/labels/`; now in the private configuration's `labels/` (versioned) | Owner rule, after loss | — | settled |
 | D23 | Benchmark | CPU benchmark of the chosen setup (`ml/experiments/models/bench_cpu.py`): 60 pairs drawn (`N_PAIRS`); CPU/GPU parity holds when every request is within 0.05 (`--tolerance`) and no pair flips at its threshold | Session | the CPU-worker parity verdict | **owner review** (measurement parameters, not merge rules) |
 
@@ -498,7 +520,7 @@ below).*
   - **The concurrency bug does not apply here:** the windows never overlap, so the router never
     serves both at once.
   - **Tested on the desktop:** Kev within 0.016, pplx bit-identical, swaps in 6–9 s
-    (`docs/ai/worker.md`, "The llama.cpp router").
+    (`docs/ai/worker.md`, "Running on the home server").
   - **The host keeps one setting:** the udev clock-limit rule (kernel settings only the host can
     make). The router refuses to start without it.
 - **The clock limit:** the card is held to clock states 0–2 by a udev rule
@@ -633,3 +655,34 @@ with P8 ("GPU and CPU are the same version, device and dtype recorded on each ro
 - **Scope:** any machine. Today that is the desktop's backlog runs; the home server's AMD card
   stays on the Vulkan image (CUDA does not run there).
 
+### The home server, 2026-11-28 to 29 (owner; D27, D28, D29)
+
+- **2026-11-28 05:05 Cairo, a reset.** Jellyfin's daily trickplay job took the card's video
+  engine at 05:00 and lifted its voltage from 950 to 1,150 mV whatever the clock limit; pplx's
+  window opened at 05:05 and full compute at that voltage reset the server 54 s in (captured live).
+  **Owner decisions:** move both windows 5 hours later (D27), and have each worker wait while the
+  card's voltage shows another app's video work (`max_vddgfx_mv`, 1,000 mV, with a 60 s hold so
+  the gaps between a trickplay job's items do not end the wait; `worker.md`, "The AMD card's
+  guards"). Reset notifications by ntfy were set up on the server, outside this repository.
+- **2026-11-28, the cap changes.** The owner, with another session, replaced the manual
+  clock-state rule with automatic mode and an OverDrive cap at 753 MHz / 824 mV (the card's own
+  stock values for that clock), the manual rule kept as its fallback; the router's guard and the
+  workers accept either (`gpu-power-cap.md`). The video engine still reaches 1,150 mV under it.
+- **2026-11-28, the backlog.** With the desktop running (two H2O workers on one sidecar beside a
+  pplx worker, about 3,240 pairs an hour; a third added nothing), the owner judged a fast re-score
+  of the whole catalogue pointless while the platform is still changing: **D29**, the desktop
+  drains the "same" re-scores (about 3,800 left that day; done at 20:05 Cairo), and the 77,353
+  "not same" ones trickle through the home server. CUDA was not adopted ("no need to switch to
+  cuda").
+- **2026-11-29, the voltage limit.** Validation runs on the card showed single 0.2 s samples of
+  our own compute up to 1,018 mV; the owner raised the limit to 1,050 mV.
+- **2026-11-29 06:01 Cairo, the card hung** under H2O (the compute ring timed out, the GPU reset
+  failed, and the server needed a cold power cycle). A replay of that window's exact requests
+  (50, the hung one 31 times) did not hang and gave identical scores; `memtest_vulkan` found no
+  memory errors in 97 minutes; kernel logs show GPU hangs under manual mode too (from ffmpeg) and
+  under a benchmark (clpeak). **The cause, the card or its power feed, is not identified.**
+  **Owner decision (D28):** run both judges on the server's CPU until the card has a proper power
+  supply; same windows, same judges. Measured in the stack: H2O 30–80 s a request (about 150
+  pairs a window), pplx up to 192 s against its 225 s timeout. Planned: the card in the desktop on
+  a proper power cable, under a reproducer of the failing workloads, to tell the card from the
+  feed (`gpu-power-cap.md`).

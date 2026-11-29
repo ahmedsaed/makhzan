@@ -18,7 +18,7 @@ ml/experiments/models/grid_payloads.py, run by prompt_grid.py.
     docker run --rm --user "$(id -u):$(id -g)" --entrypoint python3 -e HF_HUB_OFFLINE=1 \
       -v "$PWD/ml/.cache/huggingface:/hf:z" -v "$PWD/ml:/ml:ro" -v "$PWD/ml/out/context:/out:z" \
       makhzan-ml/kev:1.0 /ml/experiments/models/context.py fit --out /out --hub /hf/hub
-    # 3. score, one service running alone on the GPU (ml/README.md), then the other:
+    # 3. score, one service running alone on the GPU (ml/experiments/README.md), then the other:
     python3 ml/experiments/models/context.py score --improve ml/out/improve --judge kev --out ml/out/context
     python3 ml/experiments/models/context.py score --improve ml/out/improve --judge pplx --out ml/out/context
     # 4. compare (stdlib):

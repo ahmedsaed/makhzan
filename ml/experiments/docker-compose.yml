@@ -1,4 +1,4 @@
-# Local model serving for the Phase D product-matching bake-off. See ml/README.md.
+# Local model serving for the Phase D product-matching bake-off. See ml/experiments/README.md.
 #
 # Every service is behind a profile, so `docker compose up` alone starts nothing: start the one
 # you need by name (`docker compose -f ml/experiments/docker-compose.yml up -d rr-qwen3-0.6b`). Ports bind to

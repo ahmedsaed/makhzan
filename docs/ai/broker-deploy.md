@@ -74,7 +74,7 @@ search key or report salt.
 
 ## Tokens
 
-- **A worker:** `./makhzan ai worker add <name> --models kev` (or `pplx`)
+- **A worker:** `./makhzan ai worker add <name> --models h2o` (or `pplx`)
   prints its token **once**; only the sha256 is stored. Put the token in the
   worker's `token_file`. A worker process serves one model per session; a
   machine serving two models runs two workers. `./makhzan ai worker list`

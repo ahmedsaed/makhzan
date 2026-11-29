@@ -12,7 +12,7 @@
       -v "$PWD/ml/.cache/huggingface:/hf:z" -v "$PWD/ml:/ml:ro" -v "$PWD/ml/out:/o:z" \
       makhzan-ml/kev:1.0 /ml/experiments/models/prompt_grid.py tokens --out /o/prompt-grid --hub /hf/hub \
       --key /o/labels/answer-key-v2.jsonl --improve /o/improve
-    # 4. score, one service alone on the GPU (ml/README.md), one request per call:
+    # 4. score, one service alone on the GPU (ml/experiments/README.md), one request per call:
     python3 ml/experiments/models/prompt_grid.py score --model kev --cap 150 --out ml/out/prompt-grid \
         --key ml/out/labels/answer-key-v2.jsonl
     # 5. compare (stdlib):

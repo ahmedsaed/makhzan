@@ -30,7 +30,7 @@ def build(args: argparse.Namespace) -> Decider:
     if args.device == "cpu" and args.dtype == "bf16":
         # The card's code picks bf16 on CUDA and fp32 elsewhere (Decider.__init__). bf16 on CPU is
         # our choice, not the card's: load the backbone in bf16 directly (fp32 first would need
-        # ~18 GB) and cast the 255-row readout after. Parity vs the GPU scores is in ml/README.md.
+        # ~18 GB) and cast the 255-row readout after. Parity vs the GPU scores is in ml/experiments/README.md.
         backbone = pplx_model._backbone
         pplx_model._backbone = lambda ckpt, cfg, _dtype: backbone(ckpt, cfg, torch.bfloat16)
     threads = int(os.environ.get("OMP_NUM_THREADS") or len(os.sched_getaffinity(0)))

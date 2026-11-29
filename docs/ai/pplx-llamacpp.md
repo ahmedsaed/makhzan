@@ -13,7 +13,7 @@ on its 4 GB card.
 - **In production since 2026-11-27** (`decision-review.md`, "Production switch"): on the home
   server's AMD card at clock states 0–2 (since 2026-11-28 the same 753 MHz top clock through an
   OverDrive cap, `gpu-power-cap.md`), taking turns with Kev's sidecar, 4.6 s a request
-  (`docs/ai/worker.md`, "pplx on a llama.cpp sidecar").
+  (`docs/ai/worker.md`, "The llama.cpp backend").
 
 ## How pplx differs from Kev
 
@@ -113,7 +113,7 @@ It prints the variant (217 merges, 216 "same", 1 "not") beside pplx bf16 with th
   the card's 4 GB. At clock states 0–2 (`kev-llamacpp.md`) it ran 1,800 requests with no
   reset: 4.6 s each (242 tokens/s), within 0.038 of the 3060's scores. Kev's model is unloaded
   first: the stack's llama.cpp router holds one at a time and loads pplx when its worker asks at
-  10:05 (`docs/ai/worker.md`, "The llama.cpp router"). At stock clocks its first large job reset the server (the card's power feed), which
+  10:05 (`docs/ai/worker.md`, "Running on the home server"). At stock clocks its first large job reset the server (the card's power feed), which
   is what the clock limit prevents.
 - **The CPU fallback** (not set up in the home stack: it would need its own llama.cpp server without `-dev Vulkan0`, `n-gpu-layers = 0`, `device = "cpu"`), the same model version:
 - **CPU, measured on the desktop** (4 threads, Q4_K_S):

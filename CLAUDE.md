@@ -19,8 +19,8 @@ apps/api         FastAPI read-only API over Postgres + Meilisearch
 apps/ingestion    Arq worker: source adapters -> normalize -> upsert -> review queue;
                   admin/ is the internal dashboard (Tailscale only, docs/admin.md)
 packages/schemas  SQLAlchemy models, Alembic migrations, taxonomy, grouping, search contract
-ml/               AI matching: the worker (makhzan_ml/worker), its images, experiments;
-                  deploy/home-server/ is the home server's worker compose stack
+ml/               AI matching: the worker (makhzan_ml/worker), its images and tests;
+                  deploy/home-server/ is the home server's stack; experiments/ is research only
 scripts/          Operational scripts (deploy, backup, probes)
 config/           sources.example.toml only; the real configuration is ../makhzan-config (private)
 ```
@@ -880,7 +880,8 @@ another's range is not built (owner's call).
 
 ## AI and model work
 
-Matching with local models (`ml/`, `docs/ai/`) is design work the owner decides.
+Matching with local models (`ml/`, `docs/ai/`, indexed in `docs/ai/README.md`) is design work the
+owner decides.
 An agent or a session recommends; it does not choose.
 
 - **Show before running.** Before any experiment, put the full prompt in front of
