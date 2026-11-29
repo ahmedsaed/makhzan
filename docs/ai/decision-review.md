@@ -24,7 +24,7 @@ marked where they stand, and later decisions are added at the end with their dat
 | Serving | llama.cpp build b12767; the backend is recorded, not versioned | D24, D26 |
 | Home server | windows 06:00–10:00 (H2O) and 10:05–12:00 (pplx), Africa/Cairo; **on its CPU since 2026-11-29**, a stopgap until the AMD card has a proper power supply | D24, D27, D28 |
 | Desktop | burst workers on the 3060 (Vulkan), when the owner wants a backlog drained | P10, D26, D29 |
-| Re-scores | new pairs 60, backlog 40, judge-changed "same" 35 and "not same" 30, text-changed "same" 100, audit 10; the judge switch's "same" re-scores were drained on the desktop (2026-11-28), the "not same" ones trickle through the home server | P8 as amended, D29 |
+| Priorities | a text-changed "same" 100, the next stage of a scored pair 80, new pairs 60, a text-changed "not same" 60, the backlog 40, a judge-changed "same" 35 and "not same" 30, the rules-merged audit 10 (`triggers.py`); the judge switch's "same" re-scores were drained on the desktop (2026-11-28), the "not same" ones trickle through the home server | P8 as amended, D29 |
 | Over-long requests | descriptions cut to fit the context, recorded in `extra.truncated` | "Over-long requests" |
 | Quantisation | only variants accepted on the agreement rule, or on the label test with the owner's sign-off | D20 as amended |
 
@@ -663,7 +663,7 @@ with P8 ("GPU and CPU are the same version, device and dtype recorded on each ro
   **Owner decisions:** move both windows 5 hours later (D27), and have each worker wait while the
   card's voltage shows another app's video work (`max_vddgfx_mv`, 1,000 mV, with a 60 s hold so
   the gaps between a trickplay job's items do not end the wait; `worker.md`, "The AMD card's
-  guards"). Reset notifications by ntfy were set up on the server, outside this repository.
+  guards").
 - **2026-11-28, the cap changes.** The owner, with another session, replaced the manual
   clock-state rule with automatic mode and an OverDrive cap at 753 MHz / 824 mV (the card's own
   stock values for that clock), the manual rule kept as its fallback; the router's guard and the
@@ -682,7 +682,9 @@ with P8 ("GPU and CPU are the same version, device and dtype recorded on each ro
   memory errors in 97 minutes; kernel logs show GPU hangs under manual mode too (from ffmpeg) and
   under a benchmark (clpeak). **The cause, the card or its power feed, is not identified.**
   **Owner decision (D28):** run both judges on the server's CPU until the card has a proper power
-  supply; same windows, same judges. Measured in the stack: H2O 30–80 s a request (about 150
-  pairs a window), pplx up to 192 s against its 225 s timeout. Planned: the card in the desktop on
+  supply; same windows, same judges. Measured on the i7-3770 at 4 threads: H2O 31–80 s a request
+  (628–1,601 tokens) unconstrained and 80–82 s at 1,601 tokens in the stack (about 150 pairs a
+  window); pplx 192 s for its longest request unconstrained and 192.7 s in the stack, against its
+  225 s timeout. Planned: the card in the desktop on
   a proper power cable, under a reproducer of the failing workloads, to tell the card from the
   feed (`gpu-power-cap.md`).

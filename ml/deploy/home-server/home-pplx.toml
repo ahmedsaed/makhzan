@@ -30,7 +30,7 @@ llamacpp_image = "ghcr.io/ggml-org/llama.cpp@sha256:87d189d403fda2a612a23c9dcd35
 nice = 10
 
 [schedule]
-# After Kev's window: the card holds one model, and the router swaps pplx in when this one asks.
+# After h2o's window: the router holds one model, and swaps pplx in when this one asks.
 windows = ["10:05-12:00"]
 timezone = "Africa/Cairo"
 outside_window = "wait"

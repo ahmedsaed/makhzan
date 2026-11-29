@@ -197,7 +197,7 @@ class Config:
     #: llamacpp: score only while the AMD card's core voltage (amdgpu hwmon in0_input) is at most
     #: this many mV; above it another app is using the card's video engine, which raises the
     #: voltage past the clock limit (docs/ai/worker.md, "The AMD card's guards"). 0 is off. On by
-    #: default (1000) wherever require_clock_limit is.
+    #: default (DEFAULT_MAX_VDDGFX_MV, 1050) wherever require_clock_limit is.
     max_vddgfx_mv: int = 0
     #: With max_vddgfx_mv: after any reading above it, the card counts as busy until it has read
     #: at most the limit for this many seconds on end.

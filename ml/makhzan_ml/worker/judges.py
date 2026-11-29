@@ -1,7 +1,8 @@
 """Load a judge once and score one request per forward call, exactly as validated.
 
 The scoring paths are the ones every validated score went through
-(`ml/experiments/models/bench_cpu.py` on the ml-improve branch, and the compose services before it):
+(the CPU benchmark, `ml/models/bench_cpu.py` on the ml-improve branch, now
+`ml/experiments/models/bench_cpu.py`, and the compose services before it):
 
 - **Kev**: kev-1.0's own `kev.serve.Server.answer`, which is what `POST /v1/systemone`
   calls, with `KEV_PREFIX_CACHE=0`, `KEV_TEMPERATURE=1.0` (raw P(yes)) and

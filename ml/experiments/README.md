@@ -21,7 +21,7 @@ Services run offline by default, so on a fresh clone download the weights first
 (["Downloading weights, then offline"](#downloading-weights-then-offline)). Then:
 
 ```bash
-cd ml
+cd ml/experiments
 # Small GPU services fit together (~9.5 GB). Start vLLM services ONE AT A TIME (--wait): vLLM
 # profiles free GPU memory at start-up, so two starting at once break each other's profiling
 # ("Error in memory profiling" / "No available memory for the cache blocks").
@@ -31,8 +31,8 @@ docker compose up -d --wait rr-qwen3-4b      # OR kev-4b: one 4B model at a time
 ```
 
 ```python
-import sys; sys.path.insert(0, "ml")
-from client import connect, SAME_PRODUCT   # with ml/experiments on sys.path
+import sys; sys.path.insert(0, "ml/experiments")
+from client import connect, SAME_PRODUCT
 vecs = connect("emb-qwen3").embed(["ESP32 dev board 30 pin"], instruction=SAME_PRODUCT)
 p = connect("rr-qwen3-4b").score([("SG90 servo", "Tower Pro SG90 micro servo 9g")])
 ```
@@ -56,11 +56,11 @@ has its own profile. There are also four group profiles:
 | `rr-bge` | BAAI/bge-reranker-v2-m3 | TEI `86-1.9.4`, fp16 | 8103 |
 | `rr-qwen3-0.6b` | Qwen/Qwen3-Reranker-0.6B | vLLM `v0.32.0`, bf16 | 8104 |
 | `rr-qwen3-4b` | Qwen/Qwen3-Reranker-4B | vLLM `v0.32.0`, bf16 | 8105 |
-| `kev-4b` | jaredpalmer/kev-4b | `kev.serve`, built here (`kev/Dockerfile`), bf16 | 8106 |
-| `pplx-decider` | perplexity-ai/pplx-decider-flash-v1.3 @ `d06fb3f` | `pplx_decider`, built here (`pplx/Dockerfile`), bf16 | 8108 |
+| `kev-4b` | jaredpalmer/kev-4b | `kev.serve`, built here (`../kev/Dockerfile`), bf16 | 8106 |
+| `pplx-decider` | perplexity-ai/pplx-decider-flash-v1.3 @ `d06fb3f` | `pplx_decider`, built here (`../pplx/Dockerfile`), bf16 | 8108 |
 | `gen-qwen3.5-4b` | Qwen/Qwen3.5-4B @ `851bf6e` (text only) | vLLM `v0.32.0`, bf16 | 8109 |
 | `gen-qwen3-4b` | Qwen/Qwen3-4B-Instruct-2507 (generative, attribute extraction) | vLLM `v0.32.0`, bf16 | 8107 |
-| `kev-4b-cpu` / `pplx-decider-cpu` | the two merge judges on CPU (`*/Dockerfile.cpu`), fp32; `JUDGE_CPU_DTYPE=bf16` where AVX-512 has it ("CPU serving") | 8116 / 8118 |
+| `kev-4b-cpu` / `pplx-decider-cpu` | the two merge judges on CPU (`../kev/Dockerfile.cpu`, `../pplx/Dockerfile.cpu`), fp32; `JUDGE_CPU_DTYPE=bf16` where AVX-512 has it ("CPU serving") | 8116 / 8118 |
 | `*-cpu` | the four small models | vLLM CPU `vllm-openai-cpu:v0.32.0-x86_64`, bf16 | 8111–8114 |
 | `compare` | the engine that lost for each model | TEI or vLLM | 8121–8133 |
 
@@ -75,7 +75,7 @@ downloaded without one (its release-manifest.json also says `"private": true`, f
 Everything stays inside the workspace, and all of it is git-ignored:
 
 - **Weights** go to `ml/.cache/huggingface`, bind-mounted into each container. The mount source
-  is `${ML_CACHE_DIR:-./.cache}`, relative to this directory. When you run from another checkout,
+  is `${ML_CACHE_DIR:-../.cache}`, relative to this directory (so `ml/.cache`). When you run from another checkout,
   such as an agent worktree, set `ML_CACHE_DIR=<main checkout>/ml/.cache`
   so the weights are not downloaded twice. The weights take about 29 GB.
 - **Compile caches** go to `ml/.cache/vllm` (vLLM's torch.compile cache) and `ml/.cache/triton`
@@ -99,12 +99,12 @@ weights must already be in `ml/.cache`. To download them, start each service onc
 Hub allowed. It downloads, turns healthy, and can then be stopped:
 
 ```bash
-cd ml
+cd ml/experiments
 # kev-4b runs as your uid; the vLLM and TEI images run as root. So: create the cache
 # directories yourself (a directory Docker creates is root-owned), let kev-4b download FIRST
 # (it then owns hub/, .locks/ and xet/, which root can still write into), and give anything
 # root left behind back to you at the end.
-C="${ML_CACHE_DIR:-.cache}"
+C="${ML_CACHE_DIR:-../.cache}"
 mkdir -p "$C/huggingface" "$C/vllm" "$C/triton"
 export UID GID="$(id -g)"   # kev-4b runs as ${UID}:${GID} (compose default 1000:1000)
 for s in kev-4b emb-qwen3 emb-harrier rr-bge rr-qwen3-0.6b rr-qwen3-4b; do
@@ -349,8 +349,8 @@ description, scores ≥ 0.95. Each pair is scored in both reading orders, and ea
 score is the min of the two. It runs behind today's vetoes, with no two-stage screening.
 Payloads come from `models/grid_payloads.py`, the approved renderer. The earlier title-only
 rule (Kev ≥ 0.9 and pplx ≥ 0.5 on the one-sentence I2 question) is superseded. The measurements
-in the table below are of that earlier setup. For the chosen setup's CPU numbers, see "Lean CPU
-images" below.
+in the table below are of that earlier setup. For the chosen setup's CPU numbers, see "The CPU benchmark of the chosen setup"
+below; its images are in `ml/README.md`, "The torch images".
 
 The rule is to run on a CPU-only worker, an i7-3770: Ivy Bridge, 4 cores / 8 threads, AVX only (no AVX2, no AVX-512, no bf16),
 about 22 GB of free RAM. Services `kev-4b-cpu` and `pplx-decider-cpu` (profile `judges-cpu`) are
@@ -407,51 +407,10 @@ one pair is two requests, or about 1.3 with the two-pass rule in `models/judge.p
   nights on the worker, or about an hour on the GPU.
 - **int8 was not measured.** fp32 fits that load, so it was not needed.
 
-### Lean CPU images and the benchmark of the chosen setup
+### The CPU benchmark of the chosen setup
 
-`kev/Dockerfile.cpu-lean` (`makhzan-ml/kev-cpu-lean:1.0`, about 2.6 GB) and
-`pplx/Dockerfile.cpu-lean` (`makhzan-ml/pplx-decider-cpu-lean:1.3`, about 1.8 GB) replace the
-26 GB and 19.6 GB GPU-derived CPU images on a worker with little disk. Each is python-slim plus
-the CPU-only torch wheel. The other packages are the GPU image's `uv pip freeze`
-(`requirements-cpu.txt`) minus nvidia-*, triton and flash-linear-attention. Build either
-directly, for example `docker build -f ml/kev/Dockerfile.cpu-lean -t makhzan-ml/kev-cpu-lean:1.0 ml/kev`.
-
-The workers built on them, `kev-worker-cpu` and `pplx-worker-cpu`, are built by CI
-(`.github/workflows/ai-worker-images.yml`) and published to GHCR. Each is one chain from
-`docker-bake.hcl`: the lean base, then `worker.Dockerfile` on exactly that build through a
-named context. On `main` only, the one build is loaded on the runner and pushed by digest,
-untagged, in the same step, so before it is checked. The loaded copy is then smoke-tested
-without weights or network (`python -m makhzan_ml.worker.smoke`, plus a scan for any file over
-100 MB that is not a shared library). Only if both pass does the run tag that digest
-(`sha-<commit>` and, on `main`, `latest`) and print it in its summary. A run that fails leaves an untagged image in GHCR (docs/ai/worker.md,
-"Images").
-Each image records the commit it was built from (`MAKHZAN_IMAGE_REVISION`, passed into the
-bake by CI) and names itself at hello as `<repo>:sha-<commit>`, since a container cannot see
-its own digest. The home server runs both workers and the broker proxy as one compose stack,
-`deploy/home-server/` (`docker compose up -d`; updates with `docker compose pull && docker
-compose up -d`): no systemd timers, no host firewall rules. Each worker stays up and waits
-for its own window (`outside_window = "wait"`), running each window's session in a child
-process that exits at the window's end, and reaches the broker only through the proxy on an
-internal Docker network (docs/ai/worker.md, "Running on the home server").
-A build whose pins changed is refused by the worker's `expect_version` check; rolling back
-means running an older `sha-<commit>` tag (docs/ai/worker.md, "Images"). The same chain builds
-locally with `docker buildx bake -f ml/docker-bake.hcl kev-worker-cpu --load`. The GPU images stay local
-builds. No image holds weights. Kev's `LICENSE` ships with its source in `/opt/kev`, and the
-pplx-decider card's `LICENSE` and `NOTICE` (Apache-2.0, from the pinned revision,
-sha256-checked) are in `/opt/pplx`.
-
-- **Pinned:** both base images by digest, the Kev source by commit and tarball checksum (and
-  recorded in the image as `MAKHZAN_KEV_COMMIT`, which the worker checks against its pin), the
-  pplx_decider source files by sha256, the pplx checkpoint by revision (`d06fb3f…`), and the Kev
-  checkpoint by revision (`jaredpalmer/kev-4b@6cfce5c…`). Kev's `head.pt` pins its base,
-  Qwen/Qwen3.5-4B-Base@1001bb4…. Change the Kev revision in both the Dockerfile's CMD and
-  `models/bench_cpu.py`'s `KEV_REVISION`.
-- **Offline:** `HF_HUB_OFFLINE=1`, `TRANSFORMERS_OFFLINE=1` and `HF_HUB_DISABLE_TELEMETRY=1` are
-  set in the images, so the weights must already be in the mounted cache. Run with
-  `--network none` as well.
-- **Not done: hash-pinned wheels.** Packages are pinned by version (`==`), not by hash. A wheel
-  re-uploaded under the same version would be taken. The full fix is
-  `uv pip install --require-hashes` with a hashed requirements file, torch's CPU wheel included.
+The lean CPU images it runs in, and the torch worker images built on them, are maintained as the
+rollback images: `ml/README.md`, "The torch images".
 
 `models/bench_cpu.py` benchmarks the chosen setup on a CPU worker, in three steps:
 
@@ -497,7 +456,7 @@ parameters, not merge rules.
     the approved file's), `tokens`, `score`, `report`.
   - `combos.py`: offline analysis of the grid's scores, with two-judge combinations, a two-stage
     cascade, and held-out checks. It runs no model. Its analysis led to the chosen setup.
-  - `bench_cpu.py`: the CPU benchmark of the chosen setup ("Lean CPU images" above).
+  - `bench_cpu.py`: the CPU benchmark of the chosen setup ("The CPU benchmark of the chosen setup" above).
   - `kev_gguf.py`: Kev-4B through a llama.cpp server. It scores the Phase E requests, then
     compares them with the bf16 scores (D20's numbers, and the production rule against the
     labels). Results are in `docs/ai/kev-llamacpp.md`.

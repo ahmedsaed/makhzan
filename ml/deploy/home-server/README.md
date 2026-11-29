@@ -19,9 +19,11 @@ no GPU, so the judges are the same (D26); the windows are unchanged.
 | `llamacpp` | llama.cpp's router, build b12767: serves both GGUFs, one loaded at a time, asleep when idle |
 | `broker-proxy` | our TCP forwarder (`makhzan_ml.worker.proxy`), the workers' only way out |
 
-On the CPU (measured 2026-11-29 on the i7-3770, inside this stack: 4 CPUs, 4 threads, 8 GB for the
-router): H2O takes 30–80 s a request (628–1,601 tokens), about 150 pairs a window; pplx takes up to
-192 s (its longest known request, 3,574 tokens) against its 225 s CPU timeout. Scores match the
+On the CPU (measured 2026-11-29 on the i7-3770 at 4 threads; the router gets 4 CPUs, 4 threads and
+8 GB): H2O takes 31–80 s a request (628–1,601 tokens) in an unconstrained container and 80–82 s at
+1,601 tokens in this stack, about 150 pairs a window; pplx takes 192 s for its longest known request
+(3,574 tokens) unconstrained and 192.7 s in this stack, against its 225 s CPU timeout. The router
+used about 930 MiB during that request. Scores match the
 card's within 0.005 (H2O) and 0.002 (pplx).
 
 ### Back to the card

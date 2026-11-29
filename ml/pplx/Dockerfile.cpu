@@ -6,7 +6,7 @@
 # path, which needs CUDA. But with fla importable, transformers' Qwen3.5 layers take fla's Triton
 # kernels even on CPU, and Triton has no CPU driver, so it is removed here. serve.py takes
 # --device cpu / DEVICE=cpu; the card's code then runs fp32, DTYPE=bf16 loads bf16 instead.
-# Parity and speed: ml/README.md, "CPU serving".
+# Parity and speed: ml/experiments/README.md, "CPU serving of the merge judges".
 ARG BASE=makhzan-ml/pplx-decider:1.3
 FROM ${BASE}
 USER root

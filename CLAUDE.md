@@ -830,7 +830,8 @@ card has a proper power supply: the card hung under H2O that morning with the
 cap applied, and the cause (card or power feed) is not yet identified
 (`docs/ai/gpu-power-cap.md`). Same image and GGUFs with no GPU (`-dev none`,
 `n-gpu-layers = 0`), workers at `device = "cpu"`, same windows, so the same
-judges (D26); H2O takes 30–80 s a request there, pplx up to 192 s. The home
+judges (D26); H2O takes 31–80 s a request there (80–82 s at 1,601 tokens in the stack),
+pplx 192.7 s for its longest. The home
 server README's "Back to the card" lists what to revert. On the card, the
 setup is as follows. The stack is
 containers only (owner's rule: no host timers or scripts); the host's one

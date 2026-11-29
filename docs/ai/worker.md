@@ -57,7 +57,8 @@ slim `worker-llamacpp` image.
 - **The answer is checked.** A missing or malformed `answers.same.noul`, or a value that is not a
   real number in [0, 1] (NaN, infinite, a bool, a string), is an error on that job, never a score.
 - **Timeouts per request:** 60 s on a GPU sidecar; on a CPU one 120 s for H2O (and Kev) and 225 s
-  for pplx (its longest known request took 192 s on the home server's i7-3770, 2026-11-29).
+  for pplx (its longest known request, 3,574 tokens, took 192 s unconstrained and 192.7 s in the
+  stack on the home server's i7-3770, 2026-11-29).
 - **Before anything is scored** (a mismatch is a load error, exit 2): the worker's own read-only
   copy of the GGUF (name, sha256, decision type and temperature, read with the standard library);
   the sidecar's `/health`; on a router, `GET /models` listing the model with the pinned file in
@@ -517,9 +518,30 @@ docker run -d --name desk-pplx-llamacpp --gpus all -e NVIDIA_DRIVER_CAPABILITIES
   --host 0.0.0.0 --port 8080
 ```
 
-Then the workers (`desk-h2o.toml`, `desk-pplx.toml` above) from `worker-llamacpp`, with `--network
-host` (so `127.0.0.1:8130` is the sidecar) and the same models directory at `/models`. pplx's
-queue is fed by H2O's, so its worker can use `on_empty = "wait"`.
+Then each worker (`desk-h2o.toml`, `desk-pplx.toml` above), as the 2026-11-28 runs started them:
+
+```bash
+NAME=desk-h2o GGUF=h2o-lightning-4b-Q4_K_M.gguf   # then NAME=desk-pplx GGUF=pplx-flash-v1.3-Q4_K_S.gguf
+IMAGE=ghcr.io/ahmedsaed/makhzan/worker-llamacpp:latest
+docker run -d --name "makhzan-ai-$NAME" --init --stop-timeout 120 --network host \
+  --user "$(id -u):$(id -g)" --tmpfs /tmp -e HOME=/tmp \
+  -e MAKHZAN_IMAGE="$(docker image inspect -f '{{index .RepoDigests 0}}' "$IMAGE")" \
+  -v "<models dir>/$GGUF:/models/$GGUF:ro" \
+  -v "<config dir>/$NAME.toml:/etc/makhzan-ai/worker.toml:ro" \
+  -v "<config dir>/$NAME.token:/run/secrets/makhzan-ai-token:ro" \
+  "$IMAGE" --config /etc/makhzan-ai/worker.toml
+```
+
+- `--network host` makes `127.0.0.1:8130` / `8131` the sidecars; the worker mounts the GGUF its
+  sidecar serves and hashes it against the pin.
+- `--stop-timeout 120`: Docker's default of 10 s would kill a worker mid-request, before it posts
+  its finished orders and releases the rest. 120 s covers the GPU stop bound (about 100 s: the
+  60 s of retries outlast any GPU request, then 3 × 10 s of last posts and the heartbeat join),
+  so `docker stop` hands the leased jobs back gracefully, with no attempt counted.
+- No restart policy: a burst runs while the desktop is on. The H2O worker exits when its queue is
+  empty (`on_empty = "exit"`); pplx's queue is fed by H2O's, so its worker can use
+  `on_empty = "wait"`. A second H2O worker (its own registration and token) on the same sidecar
+  fills the gaps while the first posts results.
 
 - **Measured on the 3060 (2026-11-28, `ml/out/desktop-speed`):** H2O Q4 at batch 2048 runs 3.1
   requests/s on Vulkan (two of five runs fell to 0.95, unexplained; scores identical) and 3.5 on

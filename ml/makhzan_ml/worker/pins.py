@@ -194,8 +194,8 @@ ALTERNATIVES: dict[tuple[str, str], Pin] = {
         router_model="pplx",
         dtype="q4_k_s",
         # Non-causal, its K1 prompt with the full description, so longer: the longest Phase E
-        # request (3,574 tokens) took 48.9 s on the desktop's CPU, about 193 s scaled to the home
-        # server (not measured there). 225 s keeps the whole stop (request, 3 x 10 s of last
+        # request (3,574 tokens) took 48.9 s on the desktop's CPU and 192.7 s on the home server's
+        # (measured in its stack, 2026-11-29). 225 s keeps the whole stop (request, 3 x 10 s of last
         # posts, 10 s join: 265 s) under supervisor.KILL_AFTER_S (270 s) and its 300 s
         # stop_grace_period.
         request_s_gpu=60.0,
