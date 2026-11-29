@@ -179,9 +179,11 @@ _TAG = re.compile(r"<[^>]+>")
 _WS = re.compile(r"\s+")
 
 
+# The docstring below is part of the prompt version's hash (_renderer_sha8), so it keeps the
+# path as it was: `ml/bakeoff` is `ml/experiments/bakeoff` since 2026-11-29.
 def clean(text: object) -> str:
     """Markup out, entities decoded, whitespace collapsed: how the approved
-    prompt grid read a description (`ml/experiments/bakeoff/contexts.clean`, verbatim)."""
+    prompt grid read a description (`ml/bakeoff/contexts.clean`, verbatim)."""
     if text is None:
         return ""
     s = str(text)
