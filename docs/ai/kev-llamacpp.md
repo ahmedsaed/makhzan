@@ -44,11 +44,11 @@ These experiments asked whether a quantised Kev-4B could do two things:
 ## Method
 
 - **Data:** the 1,800 Phase E requests of the chosen setup (900 pairs, both orders, K2 layout,
-  description capped at 150 words). Payloads came from `ml/models/prompt_grid.py`'s `payload()`,
+  description capped at 150 words). Payloads came from `ml/experiments/models/prompt_grid.py`'s `payload()`,
   the approved renderer.
 - **Reference:** the bf16 GPU scores in `ml/out/prompt-grid/raw/kev-K2-150.jsonl`, from Kev's
   own server on the RTX 3060.
-- **Scorer:** `ml/models/kev_gguf.py` (`score` / `compare`), sending one request at a time.
+- **Scorer:** `ml/experiments/models/kev_gguf.py` (`score` / `compare`), sending one request at a time.
 - **Pair score:** the minimum of the two orders, as in production. Decisions use the
   production rule, policy `p1`: Kev ≥ 0.8 **and** pplx ≥ 0.95, on pairs that pass today's
   vetoes.
@@ -67,7 +67,7 @@ Against the bf16 reference, on all 1,800 requests unless noted.
 | Q8_0 on CUDA (100 pairs) | 0.9988 | 0.090 | 99 / 100 / 100% | |
 | **Q4_K_M** | 0.9955 | 0.481 | 97.6 / 97.3 / 97.6% | **fails** |
 
-D20 (`ml/quant.py`) requires Spearman ≥ 0.99 and agreement ≥ 99% at both 0.5 and 0.9.
+D20 (`ml/experiments/quant.py`) requires Spearman ≥ 0.99 and agreement ≥ 99% at both 0.5 and 0.9.
 
 **Under the production rule**, on pairs that pass the vetoes, against the labels:
 
@@ -257,7 +257,7 @@ Notes:
 
 - `docs/ai/decision-models.md`: the follow-up, other decision models against Kev and pplx;
   H2O-Lightning-4B replaced Kev as the first judge on 2026-11-27 (D25).
-- `ml/models/kev_gguf.py`: the scorer and comparison.
+- `ml/experiments/models/kev_gguf.py`: the scorer and comparison.
 - `ml/out/gguf-kev/` (git-ignored): every run's raw scores (`q4km-vulkan-3060.jsonl`,
   `q8-ub2048.jsonl`, `bf16-ub2048.jsonl`, `q4km-ub2048.jsonl`, `q8-cuda-ub2048.jsonl`,
   `home-cpu-*.jsonl`, `home-amd-*.jsonl`) and the AMD sensor traces.

@@ -47,7 +47,7 @@ used this request. Nothing else was sent: no instructions, no rules, no examples
 ```
 
 **Correction (2026-11-17).** "Nothing else was sent" is wrong for one run. On
-2026-11-14 the Phase E bake-off (`ml/models/judge.py --judge kev-rules`) scored
+2026-11-14 the Phase E bake-off (`ml/experiments/models/judge.py --judge kev-rules`) scored
 Kev-4B on the 900 Phase E pairs (answer key v1), titles only, both orders (1,800
 requests), with I2 plus a list of rules a session wrote from the error classes
 it had found in those same labelled pairs (`RULES_QUESTION`):
@@ -103,7 +103,7 @@ What is wrong with it, all session choices:
 
 ### What the bake-off tested (it was not nothing)
 
-The bake-off's prompt grid (`ml/bakeoff/common.py`) had four instructions,
+The bake-off's prompt grid (`ml/experiments/bakeoff/common.py`) had four instructions,
 fixed before scoring. The richest, I4, stated the then-current Phase C policy:
 
 ```text
@@ -151,7 +151,7 @@ is the decision that should have come back to the owner.
 | D26 | Serving | A llama.cpp judge is the GGUF (sha256), the llama.cpp build (b12767) and the temperature. Any official image of that build (Vulkan, CUDA, CPU) serves the same judge; the serving image is recorded with every score (`extra.serving`), as device and dtype are (P8). The image digest in the version strings stays as a historical label, byte-identical, so nothing re-scores. Owner, 2026-11-28 (see "The backend is not the judge" below) | Owner | worker, desktop backlog | settled |
 | D21 | Serving | Workers on CPU servers (the CPU worker 03:00–06:00, 6 threads, Kev phase then pplx phase, no mmap, 20 GB); desktop for backlogs. Refined 2026-11-17 (§6, Global, P9, P10): one worker per model if wanted, each worker's own config sets its window, threads and models; no broker rule against two models on one machine | Owner | pipeline | settled |
 | D22 | Data | Labels kept in git-ignored `ml/out/labels/`; now in the private configuration's `labels/` (versioned) | Owner rule, after loss | — | settled |
-| D23 | Benchmark | CPU benchmark of the chosen setup (`ml/models/bench_cpu.py`): 60 pairs drawn (`N_PAIRS`); CPU/GPU parity holds when every request is within 0.05 (`--tolerance`) and no pair flips at its threshold | Session | the CPU-worker parity verdict | **owner review** (measurement parameters, not merge rules) |
+| D23 | Benchmark | CPU benchmark of the chosen setup (`ml/experiments/models/bench_cpu.py`): 60 pairs drawn (`N_PAIRS`); CPU/GPU parity holds when every request is within 0.05 (`--tolerance`) and no pair flips at its threshold | Session | the CPU-worker parity verdict | **owner review** (measurement parameters, not merge rules) |
 
 ### What still holds, whatever the prompt
 
@@ -554,7 +554,7 @@ first judge's minimum between any two members is below a floor. Kev's was 0.05. 
 scores are compressed (none go below about 0.10), so 0.05 would block nothing. The proposal
 keeps P14's strength rather than its number, matching how many labelled "not same" pairs the
 floor catches (all 882 labelled Phase E pairs, vetoed ones included, H2O Q4 against Kev BF16;
-`ml/models/decision_models_floor.py`):
+`ml/experiments/models/decision_models_floor.py`):
 
 | Floor | "Not same" blocked (of 463) | "Same" wrongly blocked |
 |---|---|---|

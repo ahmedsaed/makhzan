@@ -2,7 +2,7 @@
 
 The text and the renderer are ported unchanged from the file the owner approved
 (`render_payloads.py`, kept with the labels outside the repository, and its copy
-`ml/models/grid_payloads.py`). What a judge sees is therefore fixed here, and a
+`ml/experiments/models/grid_payloads.py`). What a judge sees is therefore fixed here, and a
 change to any of it is a new prompt version (`PROMPT_VERSIONS`), which the
 pipeline treats as a reason to score again (decision P8 of 2026-11-17).
 
@@ -181,7 +181,7 @@ _WS = re.compile(r"\s+")
 
 def clean(text: object) -> str:
     """Markup out, entities decoded, whitespace collapsed: how the approved
-    prompt grid read a description (`ml/bakeoff/contexts.clean`, verbatim)."""
+    prompt grid read a description (`ml/experiments/bakeoff/contexts.clean`, verbatim)."""
     if text is None:
         return ""
     s = str(text)

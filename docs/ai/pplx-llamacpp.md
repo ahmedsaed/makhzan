@@ -31,7 +31,7 @@ on its 4 GB card.
 
 ## Conversion
 
-`ml/models/convert_pplx_v13.py` wraps upstream llama.cpp's converter at a8ad690ca (build b12767,
+`ml/experiments/models/convert_pplx_v13.py` wraps upstream llama.cpp's converter at a8ad690ca (build b12767,
 the pinned server image's commit). It reimplements, without running, the changes in fxoz's
 `convert_v13.py`:
 
@@ -100,7 +100,7 @@ pplx's upward lean mostly recovers true matches that Kev's Q4 lowers below 0.8.
 To reproduce a row, combine a pplx file with a Kev file. For example, Q4 + Q4_K_S, where the
 llama.cpp Kev scores are calibrated, so undo 2.406:
 
-    python3 ml/models/pplx_gguf.py decisions ml/out/gguf-pplx/Q4_K_S.jsonl \
+    python3 ml/experiments/models/pplx_gguf.py decisions ml/out/gguf-pplx/Q4_K_S.jsonl \
         --kev ml/out/gguf-kev/q4km-vulkan-3060.jsonl --kev-temperature 2.406049966812134
 
 It prints the variant (217 merges, 216 "same", 1 "not") beside pplx bf16 with the same Kev file
@@ -148,8 +148,8 @@ It prints the variant (217 merges, 216 "same", 1 "not") beside pplx bf16 with th
 
 ## Files
 
-- `ml/models/convert_pplx_v13.py`: the converter.
-- `ml/models/pplx_gguf.py`: the scorer (score / compare / decisions).
+- `ml/experiments/models/convert_pplx_v13.py`: the converter.
+- `ml/experiments/models/pplx_gguf.py`: the scorer (score / compare / decisions).
 - `ml/out/gguf-pplx/` (git-ignored, about 23 GB):
   - the GGUFs, BF16 and every quantisation, and the imatrix;
   - per-variant scores;

@@ -127,7 +127,7 @@ worker hashes its own against the pin before scoring):
 |---|---|
 | `h2o-lightning-4b-Q4_K_M.gguf` (`h2oai/h2o-lightning-4b-gguf@61f8d8b…`) | `5ec969c6edbad5f1750141742f635cc7f01576bf9432151f730f0a6c30042768` |
 | `Kev-4B-Q4_K_M.gguf` (`ggml-org/Kev-4B-GGUF@f4624b6…`; not on the server since 2026-11-28: a rollback to Kev downloads it and re-adds its mount in `compose.yml` and its `[kev]` section in `models.ini`) | `33ae6b18926502b2209a1bf7d3b61a350d65938441515c686bb87d226a19eff9` |
-| `pplx-flash-v1.3-Q4_K_S.gguf` (our conversion, `ml/models/convert_pplx_v13.py`) | `819a9ad0f8f4aacb055f6d1783a155e3bd0bf33afb9c2f33749ef25350c61ab3` |
+| `pplx-flash-v1.3-Q4_K_S.gguf` (our conversion, `ml/experiments/models/convert_pplx_v13.py`) | `819a9ad0f8f4aacb055f6d1783a155e3bd0bf33afb9c2f33749ef25350c61ab3` |
 
 **`models.ini`** is the router's preset: one section per model, named as the workers ask for it
 (`h2o`, `pplx`, and `kev` for the rollback), with the settings soaked on the card (Kev: 512-token

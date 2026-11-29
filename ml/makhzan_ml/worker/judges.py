@@ -1,7 +1,7 @@
 """Load a judge once and score one request per forward call, exactly as validated.
 
 The scoring paths are the ones every validated score went through
-(`ml/models/bench_cpu.py` on the ml-improve branch, and the compose services before it):
+(`ml/experiments/models/bench_cpu.py` on the ml-improve branch, and the compose services before it):
 
 - **Kev**: kev-1.0's own `kev.serve.Server.answer`, which is what `POST /v1/systemone`
   calls, with `KEV_PREFIX_CACHE=0`, `KEV_TEMPERATURE=1.0` (raw P(yes)) and
@@ -62,7 +62,7 @@ from makhzan_ml.worker.pins import Pin, llamacpp_pins, pin_for
 log = logging.getLogger("makhzan_ml.worker.judges")
 
 WEIGHT_SUFFIXES = (".safetensors", ".bin", ".pt", ".pth", ".gguf")
-#: What Kev's server is asked for (makhzan_ml.client's "kev-4b" service).
+#: What Kev's server is asked for (the "kev-4b" service of ml/experiments/client.py).
 KEV_MODEL_NAME = "kev-latest"
 #: Where the pplx images keep the shim (pplx/Dockerfile*: COPY serve.py /opt/pplx/serve.py).
 PPLX_SHIM_DIR = os.environ.get("MAKHZAN_PPLX_SHIM", "/opt/pplx")

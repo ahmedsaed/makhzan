@@ -10,7 +10,7 @@ electronics listing's content hash (`hashing.listing_hash`) is compared with
 `ai_listing_state`: one whose hash differs from the hash its candidates were
 last found for is new or changed. For each, its K = 10 nearest listings from
 other shops by title-token Jaccard, the method of the experiments
-(`ml/bakeoff/rules.py` and `retrieval.py`, rebuilt for the gain-v2 run):
+(`ml/experiments/bakeoff/rules.py` and `retrieval.py`, rebuilt for the gain-v2 run):
 
 - tokens are the alphanumeric words of the lower-cased title (English, else
   Arabic), the department's noise words and 1-character tokens dropped, the

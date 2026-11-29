@@ -31,7 +31,7 @@ docker compose up -d --wait rr-qwen3-4b      # OR kev-4b: one 4B model at a time
 
 ```python
 import sys; sys.path.insert(0, "ml")
-from makhzan_ml.client import connect, SAME_PRODUCT
+from client import connect, SAME_PRODUCT   # with ml/experiments on sys.path
 vecs = connect("emb-qwen3").embed(["ESP32 dev board 30 pin"], instruction=SAME_PRODUCT)
 p = connect("rr-qwen3-4b").score([("SG90 servo", "Tower Pro SG90 micro servo 9g")])
 ```
@@ -285,7 +285,7 @@ torch and transformers:
 docker run --rm --gpus all --entrypoint python3 -w / -e HF_HUB_OFFLINE=1 \
   -v "$PWD/ml/.cache/huggingface:/root/.cache/huggingface:z" -v "$PWD/ml:/ml:ro" \
   -v <dir with validation.jsonl>:/data:ro -v "$PWD/ml/out:/out:z" vllm/vllm-openai:v0.32.0 \
-  /ml/parity_qwen3_reranker.py --model Qwen/Qwen3-Reranker-0.6B --data /data/validation.jsonl \
+  /ml/experiments/parity_qwen3_reranker.py --model Qwen/Qwen3-Reranker-0.6B --data /data/validation.jsonl \
   --served /out/scores-rr-qwen3-0.6b.json --dtype float32
 ```
 
@@ -477,9 +477,9 @@ parameters, not merge rules.
 
 ## Scripts
 
-- `makhzan_ml/client.py`: the uniform client. `SERVICES` maps each name to its engine and port.
+- `experiments/client.py`: the uniform client. `SERVICES` maps each name to its engine and port.
 - `bench.py`: lifecycle, memory and throughput, and it saves validation scores. Example:
-  `python3 ml/bench.py --services rr-qwen3-4b --data <validation.jsonl> --out ml/out`. Options:
+  `python3 ml/experiments/bench.py --services rr-qwen3-4b --data <validation.jsonl> --out ml/out`. Options:
   - `QUANT_ARGS="--quantization fp8"` with `--tag=-fp8` benches a variant.
   - `--n` and `--batch-sizes` set the workload.
   - `--cpu-set 0-3` pins the CPU services to fewer cores.

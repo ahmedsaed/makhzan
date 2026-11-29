@@ -69,7 +69,7 @@ KEV_REVISION = "6cfce5c2fa4b4bd64026336ab649c5ca78857d52"
 #: The Kev serving code the images are built from.
 KEV_CODE = "6b719c3c3f367295f6ef336f4f751cf5ff970abc"
 
-#: pplx-decider's weights on the Hub, pinned (`ml/models/bench_cpu.py`'s PPLX_REVISION).
+#: pplx-decider's weights on the Hub, pinned (`ml/experiments/models/bench_cpu.py`'s PPLX_REVISION).
 PPLX_REPO = "perplexity-ai/pplx-decider-flash-v1.3"
 PPLX_REVISION = "d06fb3f2d97e0a52325a0d463c450cf0338f44fe"
 #: The checkpoint's own temperature, which pplx's score is read at (decision-review §4).
@@ -86,7 +86,7 @@ LLAMACPP_IMAGE_DIGEST = "87d189d403fda2a612a23c9dcd35c482967f48586e93d812a01e7a1
 KEV_GGUF_REPO = "ggml-org/Kev-4B-GGUF"
 KEV_GGUF_REVISION = "f4624b6bb7072f1bab726a622c1cad3f96030b9e"
 KEV_GGUF_SHA256 = "33ae6b18926502b2209a1bf7d3b61a350d65938441515c686bb87d226a19eff9"
-#: pplx Q4_K_S: our own conversion of PPLX_REPO@PPLX_REVISION (ml/models/convert_pplx_v13.py).
+#: pplx Q4_K_S: our own conversion of PPLX_REPO@PPLX_REVISION (ml/experiments/models/convert_pplx_v13.py).
 PPLX_GGUF_SHA256 = "819a9ad0f8f4aacb055f6d1783a155e3bd0bf33afb9c2f33749ef25350c61ab3"
 #: H2O-Lightning-4B Q4_K_M, the publisher's own GGUF (decision type `h2o-lightning`, noul
 #: temperature 0.8 built in; the worker undoes it: raw P(yes)).

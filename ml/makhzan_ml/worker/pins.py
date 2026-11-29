@@ -109,7 +109,7 @@ LLAMACPP_IMAGE = (
 LLAMACPP_BUILD = "b12767"
 
 #: The llama.cpp alternative for pplx (docs/ai/pplx-llamacpp.md, measured 2026-11-26): our own
-#: conversion of the pinned checkpoint (ml/models/convert_pplx_v13.py, llama.cpp a8ad690ca),
+#: conversion of the pinned checkpoint (ml/experiments/models/convert_pplx_v13.py, llama.cpp a8ad690ca),
 #: Q4_K_S with an importance matrix from 300 backlog pairs outside the Phase E set.
 PPLX_GGUF_FILE = "pplx-flash-v1.3-Q4_K_S.gguf"
 PPLX_GGUF_SHA256 = "819a9ad0f8f4aacb055f6d1783a155e3bd0bf33afb9c2f33749ef25350c61ab3"

@@ -40,7 +40,7 @@ The worker images build on the lean CPU images and the pplx shim from PR #57
 
 The worker's job is to score exactly as the validated setup scored. The images that hold each
 model's code and pinned packages already exist (`ml/kev`, `ml/pplx`). The CPU benchmark
-(`ml/models/bench_cpu.py`) already scores in-process in those images, through each server's
+(`ml/experiments/models/bench_cpu.py`) already scores in-process in those images, through each server's
 own scoring function. So the worker is a thin standard-library layer
 (`ml/worker.Dockerfile`) on those images, next to the other `makhzan_ml` code. It needs
 neither SQLAlchemy nor the schema package.
@@ -791,7 +791,7 @@ steps below are the torch ones, kept for a rollback. Under torch (bf16) only one
 on the 12 GB card, so run Kev first, then pplx:
 
 1. Make sure nothing else holds the card: `docker ps` and `nvidia-smi`. Stop any
-   `ml/docker-compose.yml` model services.
+   `ml/experiments/docker-compose.yml` model services.
 2. Start `desk-kev`. It exits by itself when the Kev queue is empty (`on_empty = "exit"`):
 
    ```bash
@@ -1027,7 +1027,7 @@ pplx-decider-flash-v1.3 **Q4_K_S**, accepted by the owner under D20's label test
 the same way as Kev above, with these differences.
 
 - **What is pinned** (`pins.ALTERNATIVES[("pplx", "llamacpp")]`):
-  - **The GGUF:** our own conversion of the pinned checkpoint (`ml/models/convert_pplx_v13.py`),
+  - **The GGUF:** our own conversion of the pinned checkpoint (`ml/experiments/models/convert_pplx_v13.py`),
     `pplx-flash-v1.3-Q4_K_S.gguf`, sha256 `819a9ad0f8f4…`, decision type `pplx-decider`,
     temperature 1.3302961587905884.
   - **The build:** llama.cpp b12767, as Kev's; any official image of it (D26).
