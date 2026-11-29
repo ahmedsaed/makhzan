@@ -1,12 +1,8 @@
-# home-pplx: pplx-decider-flash-v1.3 Q4_K_S on the home server's AMD card through llama.cpp,
-# 10:05-12:00 Cairo time, waiting between windows. Production since 2026-11-27
-# (docs/ai/decision-review.md, "Production switch"). Its judge is the "pplx" model of the
-# stack's llama.cpp router (compose.yml, service "llamacpp"), which this worker loads on its
-# window's first lease with jobs: the 4 GB card holds one model, and the router swaps Kev's out.
-#
-# No CPU fallback is set up: the router runs only on the card (-dev Vulkan0, its guard requires
-# the clock limit), so a CPU run of the same GGUF would need its own llama.cpp server
-# (docs/ai/worker.md, "pplx on a llama.cpp sidecar").
+# home-pplx: pplx-decider-flash-v1.3 Q4_K_S through llama.cpp, on the home server's CPU since
+# 2026-11-29 (the AMD card before), 10:05-12:00 Cairo time, waiting between windows. Production
+# since 2026-11-27 (docs/ai/decision-review.md, "Production switch"). Its judge is the "pplx"
+# model of the stack's llama.cpp router (compose.yml, service "llamacpp"), which this worker loads
+# on its window's first lease with jobs: the router holds one model, and swaps H2O's out.
 [worker]
 name = "home-pplx"
 broker_url = "http://broker-proxy:8100/ai/v1"
@@ -19,7 +15,11 @@ expect_version = "pplx-decider-flash-v1.3-Q4_K_S@819a9ad0f8f4+llama.cpp-b12767-8
 
 [compute]
 backend = "llamacpp"
-device = "gpu"
+# On the CPU since 2026-11-29 (owner), until the card has a proper power supply
+# (docs/ai/gpu-power-cap.md): the router runs the same image and GGUF with no GPU, so the judge
+# is the same (D26). Back to the card: device = "gpu", require_clock_limit = true and
+# max_vddgfx_mv = 1050, with compose.yml's and models.ini's GPU settings.
+device = "cpu"
 dtype = "q4_k_s"
 llamacpp_url = "http://llamacpp:8080"
 # The same file the router serves, mounted read-only into the worker too: it is checked
@@ -27,11 +27,6 @@ llamacpp_url = "http://llamacpp:8080"
 gguf_path = "/models/pplx-flash-v1.3-Q4_K_S.gguf"
 # The image the router runs (compose.yml), recorded with every score (D26).
 llamacpp_image = "ghcr.io/ggml-org/llama.cpp@sha256:87d189d403fda2a612a23c9dcd35c482967f48586e93d812a01e7a1f5e3a1486"
-# Refuse to load unless the card's clock limit is applied (re-read at every load).
-require_clock_limit = true
-# No lease and no request while the card's voltage is above this (another app on its video
-# engine lifts it past the clock limit; docs/ai/worker.md, "The card's voltage"). The default.
-max_vddgfx_mv = 1050
 nice = 10
 
 [schedule]

@@ -16,7 +16,8 @@ DEPLOY = Path(__file__).resolve().parents[1] / "deploy" / "home-server"
 
 @pytest.mark.parametrize("name, model", [("home-h2o", "h2o"), ("home-pplx", "pplx")])
 def test_the_compose_examples_parse_and_wait_for_their_windows(tmp_path, name, model):
-    # Production since 2026-11-27: both on the card through the stack's llama.cpp router.
+    # Production since 2026-11-27 through the stack's llama.cpp router; on its CPU since
+    # 2026-11-29 (owner), until the card has a proper supply.
     data = tomllib.loads((DEPLOY / f"{name}.toml").read_text())
     data["worker"].pop("token_file")
     data["worker"]["token"] = "example"
@@ -25,7 +26,7 @@ def test_the_compose_examples_parse_and_wait_for_their_windows(tmp_path, name, m
     assert cfg.broker_url == "http://broker-proxy:8100/ai/v1" and cfg.broker_via_proxy
     assert cfg.schedule.outside_window == "wait"
     assert cfg.expect_versions == {model: production_pin(model).model_version}
-    assert (cfg.backend, cfg.device) == ("llamacpp", "gpu")
+    assert (cfg.backend, cfg.device) == ("llamacpp", "cpu")
     assert cfg.llamacpp_url == "http://llamacpp:8080"
 
 

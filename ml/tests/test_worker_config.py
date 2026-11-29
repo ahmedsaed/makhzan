@@ -349,7 +349,8 @@ def test_every_documented_example_parses(name, body):
     # Production since 2026-11-27: every example serves the version the policy names.
     assert cfg.expect_versions == {cfg.model: production_pin(cfg.model).model_version}
     if name.startswith("home-"):
-        assert (cfg.backend, cfg.device) == ("llamacpp", "gpu")
+        # On the CPU since 2026-11-29 (owner), until the card has a proper supply.
+        assert (cfg.backend, cfg.device) == ("llamacpp", "cpu")
         assert cfg.schedule.outside_window == "wait"
         # The documented example is the compose stack's file, minus its comments.
         deployed = parse({**tomllib.loads((DEPLOY / f"{name}.toml").read_text()),

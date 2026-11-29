@@ -64,3 +64,51 @@ the 1,150 mV of a full-speed decode.
 
 The tests, their scripts and 0.1 s power samples were run by the owner with another session on
 the server (outside this repository).
+
+## 2026-11-29: a GPU hang under the cap; inference moved to the CPU
+
+**What happened.** At 06:00 Cairo the h2o window opened with the card in automatic mode and the
+OverDrive cap applied. H2O loaded and scored 19 requests normally (2.6–6.9 s each). The 20th,
+job 1721358 in its "ba" order (1,601 tokens), started at 06:01:42; at 06:01:47 the kernel logged
+`Fence fallback timer expired on ring comp_1.2.0` (the card stopped signalling completed work),
+at 06:02:50 the ring timed out on llama-server's job, and the GPU reset that followed failed
+(`asic atom init failed`, then a failed BACO reset, `GPU Recovery Failed`). The server stayed up;
+the card did not come back, every amdgpu sysfs read returned "Operation not permitted" (which is
+why the host's monitoring showed no GPU), and the worker stopped as designed when it could no
+longer read the voltage. A reboot did not recover it (the journal records no boot until a cold
+power cycle, about 35 minutes later).
+
+**What was ruled out.**
+
+- **The request.** The 20 requests of that window were rebuilt from production (request hashes
+  matching what the worker sent) and replayed in the same order on the card under the same
+  setting, from a fresh model load, then job 1721358's "ba" 11 more times and both orders
+  alternating 10 times each: 50 requests, no kernel GPU error, and every score identical to the
+  morning's. The card computed correctly up to the hang, and that request does not trigger it.
+- **The card's video memory.** `memtest_vulkan` v0.5.0 ran 97 minutes (122,298 passes, about
+  2 TB written and checked per 30 s) with no error and no kernel GPU error, at 753 MHz, at most
+  950 mV and 70 °C.
+
+**What the boots' kernel logs show** (every recent boot): the card has also hung outside our
+work and outside this setting. Under the old manual rule (core levels 0–2) ffmpeg hung it twice
+on 2026-11-28 (the video decode and encode rings, 18:11 and 18:24 UTC, recovered); during the
+owner's tests the benchmark clpeak hung it at 1,022 MHz; a whole-system stress at stock did not.
+The manual rule's h2o night (3,344 requests, 2026-11-27/28) logged no GPU error, and about 450
+requests under the automatic-mode cap on 2026-11-28/29 logged none. So the fault is intermittent,
+not tied to llama.cpp or to one request, and **its cause is not identified**: neither the power
+feed nor the card is proven or cleared. The memory test leaves the card's core and power circuits
+untested, and the card's power sensor reports averages, which cannot show a brief drop.
+
+**What comes next.** A reproducer (real H2O and pplx requests with idle gaps, occasional ffmpeg
+hardware decodes, sensor and kernel logs) run on the server to measure a failure rate, then the
+same reproducer with the card in the desktop on a native PCIe power cable: a failure there points
+at the card, a clean run at the server's power feed.
+
+**Meanwhile, inference runs on the server's CPU** (owner, 2026-11-29), a stopgap until the card
+has a proper supply: the same router, image and GGUFs with no GPU (`-dev none`,
+`n-gpu-layers = 0`), workers at `device = "cpu"`, the same windows, so the judges are the same
+(D26); the router gets 4 CPUs, 4 threads and 8 GB. Measured on the i7-3770 with 4 threads in an
+unconstrained container (in-stack figures follow the deploy): H2O about 20 tokens/s (31–80 s a request, about 150
+pairs a window), pplx up to 192 s for its longest known request (3,574 tokens), inside its 225 s
+CPU timeout; scores within 0.005 (H2O) and 0.002 (pplx) of the card's. New pairs (about 50 a day)
+fit; the re-score backlog barely moves until the card is back (accepted by the owner).

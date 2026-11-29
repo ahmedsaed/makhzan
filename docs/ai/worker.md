@@ -203,7 +203,7 @@ the worker exits within:
 
 | Part | At most |
 |---|---|
-| what is in flight at the stop, which cannot be interrupted: a request | 86 to 104 s on the home server's CPU, under 1 s on the GPU; on a llama.cpp sidecar at most its timeout, 60 s on a GPU (measured 0.5 s on the 3060, 4.4–6.1 s on the AMD card), 120 s for Kev on a CPU, 225 s for pplx on a CPU (its longest request estimated at about 193 s on the home server) |
+| what is in flight at the stop, which cannot be interrupted: a request | 86 to 104 s on the home server's CPU, under 1 s on the GPU; on a llama.cpp sidecar at most its timeout, 60 s on a GPU (measured 0.5 s on the 3060, 4.4–6.1 s on the AMD card), 120 s for Kev on a CPU, 225 s for pplx on a CPU (its longest request measured at 192 s on the home server, 2026-11-29) |
 | or a model load | about 150 s on the home server's CPU (Kev 130 s, pplx 73 to 95 s measured), under 10 s on the GPU; on a llama.cpp sidecar the load (hashing the GGUF, then up to 180 s waiting for the sidecar and, on a router, for its model to load) checks the stop between steps, so it ends within about 2 s |
 | or, on the GPU, a first request that compiles Kev's Triton kernels | about 60 s, unless the Triton cache is mounted (it must be, see below) |
 | retries (`STOP_GRACE_S`) | only within 60 s of the stop, so they overlap what is in flight |
@@ -340,7 +340,17 @@ weights).
 These four are examples, as production runs them since the owner's switch of 2026-11-27: both
 judges through llama.cpp (H2O-Lightning-4B Q4_K_M since D25, Kev-4B Q4_K_M before it, pplx
 Q4_K_S; "Kev on a llama.cpp sidecar", "pplx on a llama.cpp sidecar" below). The home server's
-windows are the owner's (first judge 06:00–10:00, pplx 10:05–12:00, Cairo time); the desktop's run until their queue is empty. Hosts
+windows are the owner's (first judge 06:00–10:00, pplx 10:05–12:00, Cairo time); the desktop's run until their queue is empty.
+**Since 2026-11-29 the home server runs both judges on its CPU** (owner), a stopgap until the AMD
+card has a proper power supply (`gpu-power-cap.md`): the same router, image and GGUFs with no GPU
+(`-dev none`, `n-gpu-layers = 0`), the workers at `device = "cpu"`, so the judges are the same
+(D26). The router gets 4 CPUs, `threads = 4` and 8 GB. Measured on the server's i7-3770 with 4
+threads in an unconstrained container (in-stack figures follow the deploy): H2O about 20 tokens/s, 31 s at 628 tokens to
+80 s at 1,601 (about 150 pairs a 4-hour window); pplx 51–56 s at about 1,050 tokens, 151 s at
+2,857 and 192 s at 3,574, inside its 225 s CPU timeout; scores within 0.005 (H2O) and 0.002
+(pplx) of the card's. The card settings below (clock limit, voltage guard) are the GPU setup,
+for going back. The `threads` a score records is the worker container's own CPU quota, not the
+router's: on llama.cpp the router's threads do the compute. Hosts
 and tokens are placeholders. The worker's tests parse every block below, and the compose stack's
 files. The torch configurations production ran until then are kept as
 `ml/deploy/home-server/torch-kev.toml` and `torch-pplx.toml`, the rollback (the broker refuses
@@ -348,7 +358,7 @@ them while the policy names the llama.cpp versions).
 
 The home server's first-judge worker, H2O-Lightning since D25 (2026-11-27; Kev before it), as
 `ml/deploy/home-server/home-h2o.toml` has it: through the compose stack's broker proxy, waiting
-for its window, its judge the `h2o` model of the stack's llama.cpp router on the AMD card (service
+for its window, its judge the `h2o` model of the stack's llama.cpp router (on its CPU since 2026-11-29, the AMD card before; service
 `llamacpp`; the worker loads its model on its window's first lease with jobs, "The llama.cpp
 router" below). H2O's GGUF bakes in a temperature of 0.8, which the worker undoes (raw P(yes), the
 scale of the policy's 0.578), as it undoes Kev's 2.406. Parity on the 3060 (2026-11-27), the
@@ -371,12 +381,10 @@ expect_version = "h2o-lightning-4b-Q4_K_M@5ec969c6edba+llama.cpp-b12767-87d189d4
 
 [compute]
 backend = "llamacpp"
-device = "gpu"
+device = "cpu"  # on the CPU since 2026-11-29, until the card has a proper supply
 dtype = "q4_k_m"
 llamacpp_url = "http://llamacpp:8080"
 gguf_path = "/models/h2o-lightning-4b-Q4_K_M.gguf"
-require_clock_limit = true
-max_vddgfx_mv = 1050  # the default with the clock limit ("The card's voltage")
 nice = 10
 
 [schedule]
@@ -409,12 +417,10 @@ expect_version = "pplx-decider-flash-v1.3-Q4_K_S@819a9ad0f8f4+llama.cpp-b12767-8
 
 [compute]
 backend = "llamacpp"
-device = "gpu"
+device = "cpu"  # on the CPU since 2026-11-29, until the card has a proper supply
 dtype = "q4_k_s"
 llamacpp_url = "http://llamacpp:8080"
 gguf_path = "/models/pplx-flash-v1.3-Q4_K_S.gguf"
-require_clock_limit = true
-max_vddgfx_mv = 1050  # the default with the clock limit ("The card's voltage")
 nice = 10
 
 [schedule]
@@ -1041,12 +1047,12 @@ the same way as Kev above, with these differences.
     for the context" below).
   - The worker configuration is `home-pplx.toml` (device `gpu`; the torch one is
     `torch-pplx.toml`, the rollback), window 10:05–12:00.
-  - **No CPU fallback is set up.** The same GGUF on the CPU would be the same model version (P8),
-    but the router runs only on the card (`-dev Vulkan0`, and its guard needs the clock limit): a
-    CPU run needs its own llama.cpp server (no `-dev`, `n-gpu-layers = 0`) and `device = "cpu"`
-    in `home-pplx.toml`. Not built.
+  - **On the CPU since 2026-11-29** (owner, until the card has a proper supply): the same router
+    with `-dev none` and `n-gpu-layers = 0`, and `device = "cpu"` in `home-pplx.toml`; the same
+    model version (P8, D26).
 - **Its request timeout is 60 s on the card, 225 s on a CPU (the fallback).** The longest Phase E request took 48.9 s on the
-  desktop's CPU (4 threads) and is estimated at about 193 s on the i7-3770 (not measured there).
+  desktop's CPU (4 threads) and 192 s on the i7-3770 (measured 2026-11-29, 4 threads, an
+  unconstrained container; in-stack figures follow the deploy).
   With 3 × 10 s of last posts and the 10 s join, the stop bound is 265 s: under the supervisor's
   270 s window-end kill, and covered by the pplx worker's `stop_grace_period` of 300 s.
 - **Parity tool:** `python -m makhzan_ml.worker.parity --model pplx --backend llamacpp --device

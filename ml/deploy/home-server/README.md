@@ -9,11 +9,38 @@ the udev rule `99-amdgpu-power-cap.rules`, which runs `amdgpu-power-cap.sh` at e
 the core at 753 MHz / 824 mV (below): kernel settings only the host can make. The reference is
 `docs/ai/worker.md`; why the cap is needed is `docs/ai/gpu-power-cap.md`.
 
+**Since 2026-11-29 both judges run on the server's CPU** (owner), a stopgap until the card has a
+proper power supply: the card hung under H2O that morning and the cause is not yet identified
+(`docs/ai/gpu-power-cap.md`). The router runs the same image and GGUFs with no GPU
+(`-dev none`, `n-gpu-layers = 0`, llama-server directly, no `/dev/dri`), the workers run at
+`device = "cpu"`, and the windows are unchanged, so the judges are the same (D26). The router gets
+4 CPUs, 4 threads and 8 GB. Measured with 4 threads in an unconstrained container (in-stack
+figures follow the deploy): H2O takes 30–80 s a request (about 150 pairs a window) and pplx up to
+192 s. The card's cap and
+the guard below are the GPU setup, kept for going back.
+
+### Back to the card
+
+When the card has a proper supply (and the swap test has cleared it), revert exactly these:
+
+1. `compose.yml`, service `llamacpp`: `entrypoint: ["/bin/sh", "/cfg/llamacpp-guard.sh"]`;
+   `-dev Vulkan0` in place of `-dev none`; `group_add` with `${RENDER_GID:?…}` and
+   `${VIDEO_GID:?…}`; `devices: [/dev/dri:/dev/dri]`; the mount
+   `${WORKER_DIR}/llamacpp-guard.sh:/cfg/llamacpp-guard.sh:ro`; `cpus: 2`, `mem_limit: 4g`,
+   `memswap_limit: 4g`.
+2. `models.ini`: `n-gpu-layers = 99`, and no `threads` line.
+3. `home-h2o.toml` and `home-pplx.toml`: `device = "gpu"`, `require_clock_limit = true`,
+   `max_vddgfx_mv = 1050`.
+4. The tests that pin these files (`ml/tests`), then the usual PR, `docker compose pull`,
+   copy the files, `docker compose up -d`.
+
+`git show fd1dd81:ml/deploy/home-server/<file>` has each file as it was on the card.
+
 | Service | What it is |
 |---|---|
 | `h2o` | `home-h2o`: H2O-Lightning-4B Q4_K_M, the first judge since D25 (2026-11-27; Kev before), window 06:00–10:00 (Africa/Cairo), judge: the router's `h2o` |
 | `pplx` | `home-pplx`: pplx-decider Q4_K_S, window 10:05–12:00 (Africa/Cairo), judge: the router's `pplx` |
-| `llamacpp` | llama.cpp's router on the AMD card: the judges' GGUFs (and Kev's, for the rollback), one loaded at a time, asleep when idle |
+| `llamacpp` | llama.cpp's router, on the server's CPU since 2026-11-29 (the AMD card before): the judges' GGUFs, one loaded at a time, asleep when idle |
 | `broker-proxy` | our own TCP forwarder (`makhzan_ml.worker.proxy`), the workers' only way out |
 
 The 4 GB card holds one model. The router (`--models-max 1`) loads whichever a worker asks for,
@@ -99,7 +126,7 @@ worker hashes its own against the pin before scoring):
 | File | sha256 |
 |---|---|
 | `h2o-lightning-4b-Q4_K_M.gguf` (`h2oai/h2o-lightning-4b-gguf@61f8d8b…`) | `5ec969c6edbad5f1750141742f635cc7f01576bf9432151f730f0a6c30042768` |
-| `Kev-4B-Q4_K_M.gguf` (`ggml-org/Kev-4B-GGUF@f4624b6…`; the rollback of D25 only) | `33ae6b18926502b2209a1bf7d3b61a350d65938441515c686bb87d226a19eff9` |
+| `Kev-4B-Q4_K_M.gguf` (`ggml-org/Kev-4B-GGUF@f4624b6…`; not on the server since 2026-11-28: a rollback to Kev downloads it and re-adds its mount in `compose.yml` and its `[kev]` section in `models.ini`) | `33ae6b18926502b2209a1bf7d3b61a350d65938441515c686bb87d226a19eff9` |
 | `pplx-flash-v1.3-Q4_K_S.gguf` (our conversion, `ml/models/convert_pplx_v13.py`) | `819a9ad0f8f4aacb055f6d1783a155e3bd0bf33afb9c2f33749ef25350c61ab3` |
 
 **`models.ini`** is the router's preset: one section per model, named as the workers ask for it
@@ -179,8 +206,9 @@ the deploy. Nothing breaks in between; that night's first window is simply lost.
       # must print 5ec969c6edbad5f1750141742f635cc7f01576bf9432151f730f0a6c30042768
       ```
 
-      Readable by the stack's `UID`. Keep `Kev-4B-Q4_K_M.gguf` there: it is the rollback, and
-      the router mounts it.
+      Readable by the stack's `UID`. The router mounts each file by name, so every file
+      `compose.yml` names must exist: Docker refuses to start the router over a missing one (it
+      did on 2026-11-29, after Kev's GGUF was removed while its mount stayed).
 2. **Merge** the PR. CI republishes `worker-llamacpp` from `main`; the smoke builds an `h2o`
    worker too.
 3. **Deploy production** (`./makhzan deploy`, the owner's step). No migration. At the first

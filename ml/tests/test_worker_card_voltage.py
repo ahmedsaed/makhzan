@@ -323,7 +323,9 @@ def test_the_limit_is_only_read_with_llamacpp():
         parse(data)
 
 
-def test_the_home_servers_configs_take_the_default():
+def test_the_home_servers_cpu_configs_read_no_card():
+    """On the CPU since 2026-11-29 (owner), until the card has a proper supply: no card, so no
+    voltage guard and no clock limit (both default off off the GPU)."""
     from test_worker_deploy import DEPLOY
 
     import tomllib
@@ -332,4 +334,5 @@ def test_the_home_servers_configs_take_the_default():
         data = tomllib.loads((DEPLOY / f"{name}.toml").read_text())
         data["worker"]["token"] = "t"
         data["worker"].pop("token_file", None)
-        assert parse(data).max_vddgfx_mv == 1050, name
+        cfg = parse(data)
+        assert (cfg.device, cfg.max_vddgfx_mv, cfg.require_clock_limit) == ("cpu", 0, False), name
