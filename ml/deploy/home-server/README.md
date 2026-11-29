@@ -13,8 +13,10 @@ the core at 753 MHz / 824 mV (below): kernel settings only the host can make. Th
 proper power supply: the card hung under H2O that morning and the cause is not yet identified
 (`docs/ai/gpu-power-cap.md`). The router runs the same image and GGUFs with no GPU
 (`-dev none`, `n-gpu-layers = 0`, llama-server directly, no `/dev/dri`), the workers run at
-`device = "cpu"`, and the windows are unchanged, so the judges are the same (D26). On the CPU
-H2O takes 30–80 s a request (about 150 pairs a window) and pplx up to 192 s. The card's cap and
+`device = "cpu"`, and the windows are unchanged, so the judges are the same (D26). The router gets
+4 CPUs, 4 threads and 8 GB. Measured with 4 threads in an unconstrained container (in-stack
+figures follow the deploy): H2O takes 30–80 s a request (about 150 pairs a window) and pplx up to
+192 s. The card's cap and
 the guard below are the GPU setup, kept for going back.
 
 ### Back to the card
@@ -24,8 +26,9 @@ When the card has a proper supply (and the swap test has cleared it), revert exa
 1. `compose.yml`, service `llamacpp`: `entrypoint: ["/bin/sh", "/cfg/llamacpp-guard.sh"]`;
    `-dev Vulkan0` in place of `-dev none`; `group_add` with `${RENDER_GID:?…}` and
    `${VIDEO_GID:?…}`; `devices: [/dev/dri:/dev/dri]`; the mount
-   `${WORKER_DIR}/llamacpp-guard.sh:/cfg/llamacpp-guard.sh:ro`.
-2. `models.ini`: `n-gpu-layers = 99`.
+   `${WORKER_DIR}/llamacpp-guard.sh:/cfg/llamacpp-guard.sh:ro`; `cpus: 2`, `mem_limit: 4g`,
+   `memswap_limit: 4g`.
+2. `models.ini`: `n-gpu-layers = 99`, and no `threads` line.
 3. `home-h2o.toml` and `home-pplx.toml`: `device = "gpu"`, `require_clock_limit = true`,
    `max_vddgfx_mv = 1050`.
 4. The tests that pin these files (`ml/tests`), then the usual PR, `docker compose pull`,

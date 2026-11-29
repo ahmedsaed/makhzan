@@ -617,6 +617,9 @@ def test_the_router_is_on_by_default_pinned_on_the_cpu_and_unreachable():
     keys = [ln for ln in block.splitlines() if not ln.lstrip().startswith("#")]
     assert not any("/dev/dri" in ln or "group_add" in ln or "devices:" in ln for ln in keys)
     assert not any("llamacpp-guard.sh:/cfg" in ln for ln in keys)
+    # Room for models.ini's 4 threads (as measured) and the KV cache in RAM.
+    assert "    cpus: 4\n" in block and "    mem_limit: 8g\n" in block
+    assert "    memswap_limit: 8g\n" in block
     for mount in (
         "${WORKER_DIR:?set WORKER_DIR in .env}/models.ini:/cfg/models.ini:ro",
         f":/models/{pins.H2O_GGUF_FILE}:ro",
@@ -647,6 +650,7 @@ def test_the_router_preset_holds_the_soaked_settings():
     assert ini["_top"]["version"] == "1"
     # On the CPU since 2026-11-29 (owner): 99 on the card.
     assert ini["*"]["n-gpu-layers"] == "0" and ini["*"]["parallel"] == "1"
+    assert ini["*"]["threads"] == "4"  # as measured, inside the router's 4 CPUs
     assert "kev" not in ini  # its GGUF is not on the server (README.md, the rollback)
     h2o, pplx = ini["h2o"], ini["pplx"]
     assert h2o["model"] == f"/models/{pins.H2O_GGUF_FILE}"

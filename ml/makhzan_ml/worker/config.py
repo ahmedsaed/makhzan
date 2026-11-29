@@ -319,8 +319,9 @@ def _service_name(host: str) -> bool:
 
 DEFAULT_PROXY_HOSTS = ("broker-proxy",)
 #: The default no_new_lease_s per device: a CPU load takes about 150 s and a request up to
-#: about 104 s on the home server, so nothing new starts in a window's last 5 minutes. A GPU
-#: loads in seconds.
+#: about 104 s on the home server under torch, and up to 192 s for pplx's longest under llama.cpp
+#: (measured 2026-11-29), so nothing new starts in a window's last 5 minutes. A GPU loads in
+#: seconds.
 NO_NEW_LEASE_S = {"cpu": 300.0, "gpu": 0.0}
 
 

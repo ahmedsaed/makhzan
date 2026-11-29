@@ -107,7 +107,8 @@ at the card, a clean run at the server's power feed.
 **Meanwhile, inference runs on the server's CPU** (owner, 2026-11-29), a stopgap until the card
 has a proper supply: the same router, image and GGUFs with no GPU (`-dev none`,
 `n-gpu-layers = 0`), workers at `device = "cpu"`, the same windows, so the judges are the same
-(D26). Measured on the i7-3770 (4 threads): H2O about 20 tokens/s (31–80 s a request, about 150
+(D26); the router gets 4 CPUs, 4 threads and 8 GB. Measured on the i7-3770 with 4 threads in an
+unconstrained container (in-stack figures follow the deploy): H2O about 20 tokens/s (31–80 s a request, about 150
 pairs a window), pplx up to 192 s for its longest known request (3,574 tokens), inside its 225 s
 CPU timeout; scores within 0.005 (H2O) and 0.002 (pplx) of the card's. New pairs (about 50 a day)
 fit; the re-score backlog barely moves until the card is back (accepted by the owner).

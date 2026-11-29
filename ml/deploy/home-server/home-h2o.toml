@@ -1,8 +1,9 @@
 # home-h2o: H2O-Lightning-4B Q4_K_M, the match pipeline's first judge since D25 (owner,
-# 2026-11-27; docs/ai/decision-review.md), on the home server's AMD card through llama.cpp,
-# 06:00-10:00 Cairo time, waiting between windows. Its judge is the "h2o" model of the stack's
-# llama.cpp router (compose.yml, service "llamacpp"), which this worker loads on its window's first
-# lease with jobs: the 4 GB card holds one model, and pplx's worker swaps it out at 10:05.
+# 2026-11-27; docs/ai/decision-review.md), through llama.cpp on the home server's CPU since
+# 2026-11-29 (the AMD card before), 06:00-10:00 Cairo time, waiting between windows. Its judge is
+# the "h2o" model of the stack's llama.cpp router (compose.yml, service "llamacpp"), which this
+# worker loads on its window's first lease with jobs: the router holds one model, and pplx's
+# worker swaps it out at 10:05.
 [worker]
 name = "home-h2o"
 broker_url = "http://broker-proxy:8100/ai/v1"
