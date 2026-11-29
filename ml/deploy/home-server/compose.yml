@@ -7,8 +7,9 @@
 #
 # Production (owner, 2026-11-27): both judges run on the AMD card through one llama.cpp router
 # (service "llamacpp"), which serves both models and holds one at a time (the 4 GB card fits one).
-# Since D25 (2026-11-27) the first judge is H2O-Lightning (service "h2o"), replacing Kev; the
-# router still lists Kev for the rollback, and nothing asks for it.
+# Since D25 (2026-11-27) the first judge is H2O-Lightning (service "h2o"), replacing Kev. Kev's
+# GGUF was removed from the server on 2026-11-28 (owner); a rollback to it re-adds the file, its
+# mount here and its [kev] section in models.ini (README.md).
 # Each worker asks for its own model on its window's first lease with jobs and the router swaps it
 # in; idle, the
 # model sleeps and the card is free for other users. The router refuses to start unless the
@@ -151,8 +152,6 @@ services:
       - ${WORKER_DIR:?set WORKER_DIR in .env}/llamacpp-guard.sh:/cfg/llamacpp-guard.sh:ro
       # The files in WEIGHTS_DIR, the workers' own /models mount, so each pair reads one file.
       - ${WEIGHTS_DIR:?set WEIGHTS_DIR in .env}/h2o-lightning-4b-Q4_K_M.gguf:/models/h2o-lightning-4b-Q4_K_M.gguf:ro
-      # Kev's, for the rollback of D25 only (README.md): the router lists it, nothing asks for it.
-      - ${WEIGHTS_DIR:?set WEIGHTS_DIR in .env}/Kev-4B-Q4_K_M.gguf:/models/Kev-4B-Q4_K_M.gguf:ro
       - ${WEIGHTS_DIR:?set WEIGHTS_DIR in .env}/pplx-flash-v1.3-Q4_K_S.gguf:/models/pplx-flash-v1.3-Q4_K_S.gguf:ro
     tmpfs:
       - /tmp:size=64m

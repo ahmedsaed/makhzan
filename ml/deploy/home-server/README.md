@@ -99,7 +99,7 @@ worker hashes its own against the pin before scoring):
 | File | sha256 |
 |---|---|
 | `h2o-lightning-4b-Q4_K_M.gguf` (`h2oai/h2o-lightning-4b-gguf@61f8d8b…`) | `5ec969c6edbad5f1750141742f635cc7f01576bf9432151f730f0a6c30042768` |
-| `Kev-4B-Q4_K_M.gguf` (`ggml-org/Kev-4B-GGUF@f4624b6…`; the rollback of D25 only) | `33ae6b18926502b2209a1bf7d3b61a350d65938441515c686bb87d226a19eff9` |
+| `Kev-4B-Q4_K_M.gguf` (`ggml-org/Kev-4B-GGUF@f4624b6…`; not on the server since 2026-11-28: a rollback to Kev downloads it and re-adds its mount in `compose.yml` and its `[kev]` section in `models.ini`) | `33ae6b18926502b2209a1bf7d3b61a350d65938441515c686bb87d226a19eff9` |
 | `pplx-flash-v1.3-Q4_K_S.gguf` (our conversion, `ml/models/convert_pplx_v13.py`) | `819a9ad0f8f4aacb055f6d1783a155e3bd0bf33afb9c2f33749ef25350c61ab3` |
 
 **`models.ini`** is the router's preset: one section per model, named as the workers ask for it
@@ -179,8 +179,9 @@ the deploy. Nothing breaks in between; that night's first window is simply lost.
       # must print 5ec969c6edbad5f1750141742f635cc7f01576bf9432151f730f0a6c30042768
       ```
 
-      Readable by the stack's `UID`. Keep `Kev-4B-Q4_K_M.gguf` there: it is the rollback, and
-      the router mounts it.
+      Readable by the stack's `UID`. The router mounts each file by name, so every file
+      `compose.yml` names must exist: Docker refuses to start the router over a missing one (it
+      did on 2026-11-29, after Kev's GGUF was removed while its mount stayed).
 2. **Merge** the PR. CI republishes `worker-llamacpp` from `main`; the smoke builds an `h2o`
    worker too.
 3. **Deploy production** (`./makhzan deploy`, the owner's step). No migration. At the first

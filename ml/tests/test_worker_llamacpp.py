@@ -618,10 +618,12 @@ def test_the_router_is_on_by_default_pinned_guarded_and_unreachable():
     for mount in (
         "${WORKER_DIR:?set WORKER_DIR in .env}/models.ini:/cfg/models.ini:ro",
         "${WORKER_DIR:?set WORKER_DIR in .env}/llamacpp-guard.sh:/cfg/llamacpp-guard.sh:ro",
-        f":/models/{pins.KEV_GGUF_FILE}:ro",
+        f":/models/{pins.H2O_GGUF_FILE}:ro",
         f":/models/{pins.PPLX_GGUF_FILE}:ro",
     ):
         assert mount in block, mount
+    # Kev's GGUF left the server on 2026-11-28; a mount of a missing file stops the router starting.
+    assert pins.KEV_GGUF_FILE not in block
     for flag in (
         '- --models-max\n      - "1"',
         "- --models-preset\n      - /cfg/models.ini",
@@ -642,14 +644,15 @@ def test_the_router_preset_holds_the_soaked_settings():
     ini.read_string("[_top]\n" + (DEPLOY / "models.ini").read_text())
     assert ini["_top"]["version"] == "1"
     assert ini["*"]["n-gpu-layers"] == "99" and ini["*"]["parallel"] == "1"
-    kev, pplx = ini["kev"], ini["pplx"]
-    assert kev["model"] == f"/models/{pins.KEV_GGUF_FILE}"
-    assert (kev["c"], kev["b"], kev["ub"]) == ("4096", "512", "512")
+    assert "kev" not in ini  # its GGUF is not on the server (README.md, the rollback)
+    h2o, pplx = ini["h2o"], ini["pplx"]
+    assert h2o["model"] == f"/models/{pins.H2O_GGUF_FILE}"
+    assert (h2o["c"], h2o["b"], h2o["ub"]) == ("4096", "512", "512")
     assert pplx["model"] == f"/models/{pins.PPLX_GGUF_FILE}"
     # Non-causal: the whole request in one batch (the longest Phase E request: 3,574 tokens).
     assert (pplx["c"], pplx["b"], pplx["ub"], pplx["flash-attn"]) == ("4096", "4096", "4096", "on")
     # The names the workers ask for.
-    assert {"kev", "pplx"} == {judges.LLAMACPP_MODELS[k][1] for k in ("kev", "pplx")}
+    assert {"h2o", "pplx"} == {judges.LLAMACPP_MODELS[k][1] for k in ("h2o", "pplx")}
 
 
 #: The home server's card after amdgpu-power-cap.sh (2026-11-28): states 3-7 at 753 MHz / 824 mV.
