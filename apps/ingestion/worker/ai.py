@@ -268,8 +268,13 @@ async def _backlog(mutual: bool) -> int:
 
 
 async def _candidates(mutual: bool) -> int:
+    # The per-field maps (D30) in their own short transaction, as the worker's run does.
     async with SessionLocal() as session:
-        result = await producers.daily(session, mutual=mutual)
+        fields_step = await producers.record_current_fields(session)
+        await session.commit()
+    async with SessionLocal() as session:
+        result = [{"trigger": "content fields", **fields_step}]
+        result += await producers.daily(session, mutual=mutual)
         await session.commit()
     print(json.dumps(result, indent=1, default=str))
     return 0
