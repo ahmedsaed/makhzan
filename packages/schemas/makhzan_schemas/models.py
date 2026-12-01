@@ -1032,6 +1032,29 @@ class AiListingState(Base):
     candidates_sha256: Mapped[bytes | None] = mapped_column(LargeBinary(32))
 
 
+class AiContentFields(Base):
+    """Per-field fingerprints of one listing text, by its content hash (D30, owner 2026-12-01).
+
+    `fields` is `ai.fields.field_map` of the text whose `hashing.listing_hash` is
+    `content_sha256`: each field a judge could be shown (title, Arabic title, category,
+    brand, part number, description) and each spec key, as a short sha256 of its value,
+    absent when not stated. With the map of the text a decision was about and the map of
+    the text now, the re-score trigger can tell a change that only *added* information
+    from any other (`fields.only_added`). Written for every listing's current text by the
+    candidates trigger and for both sides of every decision written; rows no current text
+    or standing decision names are pruned."""
+
+    __tablename__ = "ai_content_fields"
+
+    content_sha256: Mapped[bytes] = mapped_column(LargeBinary(32), primary_key=True)
+    #: `fields.FIELDS_VERSION`: maps of another version are not compared.
+    fields_version: Mapped[int] = mapped_column(SmallInteger, nullable=False)
+    fields: Mapped[dict] = mapped_column(JSONB, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+
+
 class AiJob(Base):
     """One pair to score at one stage of one pipeline, both reading orders (P11).
 

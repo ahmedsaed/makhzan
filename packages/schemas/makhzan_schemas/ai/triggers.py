@@ -47,8 +47,11 @@ from makhzan_schemas.overrides import pair
 RESCORE_SAME = 100
 NEXT_STAGE = 80
 CANDIDATE = 60
-#: A standing "not same" whose text changed: as urgent as a new candidate.
-RESCORE_CHANGED = 60
+#: A standing "not same" whose text changed: just below a new candidate (owner, 2026-12-01,
+#: D30, amending P8's "as urgent as a new candidate"). At 60 they shared the candidates'
+#: priority and, leased oldest first, a wave of them queued earlier kept every new pair waiting.
+#: A "not same" whose change only added information is not re-scored at all (`ai.fields`).
+RESCORE_CHANGED = 55
 BACKLOG = 40
 #: A standing "same" whose judge changed and whose text did not: after new pairs and the
 #: backlog, ahead of the "not same" ones (owner, 2026-11-26, amending P8). A new judge

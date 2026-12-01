@@ -58,19 +58,26 @@ from collections.abc import Iterable
 from dataclasses import dataclass, field
 from datetime import datetime
 
-from sqlalchemy import case, delete, func, select
+from sqlalchemy import case, delete, exists, func, or_, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from makhzan_schemas import grouping as g
-from makhzan_schemas.ai import flow, policy, triggers
+from makhzan_schemas.ai import fields, flow, policy, triggers
 from makhzan_schemas.ai.broker import sweep_judges
 from makhzan_schemas.ai.decisions import REVOKED, STANDING
 from makhzan_schemas.ai.pipelines import PIPELINES, SAME
 from makhzan_schemas.ai.render import Shown, render, shown
 from makhzan_schemas.domains import get_profile
 from makhzan_schemas.enums import ListingStatus
-from makhzan_schemas.models import AiDecision, AiJob, AiListingState, Category, Listing
+from makhzan_schemas.models import (
+    AiContentFields,
+    AiDecision,
+    AiJob,
+    AiListingState,
+    Category,
+    Listing,
+)
 from makhzan_schemas.overrides import Overrides, load_overrides, pair
 from makhzan_schemas.values import value_tokens, values_conflict
 
@@ -381,6 +388,7 @@ async def record_hashes(session: AsyncSession, catalogue: Catalogue, now: dateti
                 },
             )
         )
+    await record_fields(session, catalogue)
     wanted = {x.id for x in catalogue.listings}
     states = {
         row.listing_id: row
@@ -392,6 +400,50 @@ async def record_hashes(session: AsyncSession, catalogue: Catalogue, now: dateti
         if row.listing_id in wanted
     }
     return states
+
+
+async def record_fields(session: AsyncSession, catalogue: Catalogue) -> None:
+    """Store the per-field map (`fields.field_map`, D30) of every current listing text not
+    yet stored, then prune maps that neither a current text nor a standing decision names.
+
+    A listing unchanged since its decisions thereby gets the map of the very text those
+    decisions were about, so its next change can be checked by the "only added" rule."""
+    missing = {
+        bytes(h)
+        for h in await session.scalars(
+            select(AiListingState.content_sha256)
+            .outerjoin(
+                AiContentFields,
+                AiContentFields.content_sha256 == AiListingState.content_sha256,
+            )
+            .where(
+                or_(
+                    AiContentFields.content_sha256.is_(None),
+                    AiContentFields.fields_version != fields.FIELDS_VERSION,
+                )
+            )
+        )
+    }
+    await fields.store(
+        session,
+        (
+            (view.content_sha256, fields.field_map(view.record, view.listing.title_ar))
+            for view in catalogue.shown.values()
+            if view.content_sha256 in missing
+        ),
+    )
+    await session.execute(
+        delete(AiContentFields).where(
+            ~exists().where(AiListingState.content_sha256 == AiContentFields.content_sha256),
+            ~exists().where(
+                AiDecision.state == STANDING,
+                or_(
+                    AiDecision.content_sha256_a == AiContentFields.content_sha256,
+                    AiDecision.content_sha256_b == AiContentFields.content_sha256,
+                ),
+            ),
+        )
+    )
 
 
 # --- the triggers -----------------------------------------------------------------------------
@@ -568,6 +620,17 @@ class RescoreTrigger:
             .where(AiDecision.state == STANDING, Listing.from_listed_source())
         )
         side_b = {i: (h, s) for i, h, s in rows_b}
+        # D30: the maps of the texts standing "not same" decisions were about and of the
+        # texts now, for the "only added" rule.
+        wanted: set[bytes] = set()
+        for decision_id, (decision, hash_a, _) in side_a.items():
+            if decision.outcome != SAME and decision_id in side_b:
+                hash_b = side_b[decision_id][0]
+                if decision.content_sha256_a != hash_a:
+                    wanted.update((decision.content_sha256_a, hash_a))
+                if decision.content_sha256_b != hash_b:
+                    wanted.update((decision.content_sha256_b, hash_b))
+        maps = await fields.load(session, wanted)
         self.counts = Counter()
         requests = []
         for decision_id, (decision, hash_a, status_a) in side_a.items():
@@ -577,6 +640,19 @@ class RescoreTrigger:
             if status_a != ListingStatus.ACTIVE or status_b != ListingStatus.ACTIVE:
                 continue
             changed = decision.content_sha256_a != hash_a or decision.content_sha256_b != hash_b
+            if (
+                changed
+                and decision.outcome != SAME
+                and fields.kept_by_rule(
+                    ((decision.content_sha256_a, hash_a), (decision.content_sha256_b, hash_b)),
+                    maps,
+                )
+            ):
+                # Text only added since this "not same": under the rules it stays "not same"
+                # (D30). The decision keeps the hashes it was about, so a later change is
+                # still compared with what the judge saw.
+                changed = False
+                self.counts["kept_by_rule"] += 1
             judged = any(
                 judges.get((decision.pipeline, name)) != entry.get("model_version_id")
                 for name, entry in (decision.scores or {}).items()

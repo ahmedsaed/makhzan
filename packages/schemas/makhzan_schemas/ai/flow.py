@@ -31,6 +31,7 @@ from sqlalchemy import func, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from makhzan_schemas.ai import fields as content_fields
 from makhzan_schemas.ai import triggers
 from makhzan_schemas.ai.decisions import REVOKED, STALE, STANDING
 from makhzan_schemas.ai.pipelines import DECIDE, PIPELINES, SCORE, Step, pipeline, transition
@@ -372,6 +373,18 @@ async def write_decision(
     if await _revocation_stands(session, pipeline_name, a, b, evidence):
         log.info("decision for %s %s %s blocked by a revocation", pipeline_name, a, b)
         return BLOCKED
+    # D30: the per-field maps of the two texts this decision is about, so a later change to
+    # either can be checked by the "only added" rule (`ai.fields`).
+    await content_fields.store(
+        session,
+        (
+            (
+                shown[x].content_sha256,
+                content_fields.field_map(shown[x].record, shown[x].listing.title_ar),
+            )
+            for x in (a, b)
+        ),
+    )
     fields = {
         "outcome": step.outcome,
         "decided_by": step.decided_by,

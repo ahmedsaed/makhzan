@@ -43,8 +43,10 @@ from makhzan_schemas.ai.decisions import (
     STANDING,
     effects_checked_at,
 )
+from makhzan_schemas.ai import fields as content_fields
 from makhzan_schemas.ai.mode import ai_mode
 from makhzan_schemas.ai.pipelines import PIPELINES
+from makhzan_schemas.ai.pipelines import SAME as SAME_OUTCOME
 from makhzan_schemas.ai.policy import ACTIVE, JUDGE_FLOORS, MODELS, POLICIES, thresholds
 from makhzan_schemas.enums import ListingStatus
 from makhzan_schemas.models import (
@@ -348,6 +350,11 @@ async def _rescore_due(session: AsyncSession, judges: dict) -> dict:
                 AiDecision.listing_b,
                 AiDecision.scores,
                 changed,
+                AiDecision.outcome,
+                AiDecision.content_sha256_a,
+                sa.content_sha256,
+                AiDecision.content_sha256_b,
+                sb.content_sha256,
             )
             .join(sa, sa.listing_id == AiDecision.listing_a)
             .join(sb, sb.listing_id == AiDecision.listing_b)
@@ -356,16 +363,36 @@ async def _rescore_due(session: AsyncSession, judges: dict) -> dict:
             .where(AiDecision.state == STANDING)
         )
     ).all()
+    # D30: a "not same" whose text changes only added information is not due for its text.
+    maps = await content_fields.load(
+        session,
+        (
+            h
+            for row in rows
+            if row[4] and row[5] != SAME_OUTCOME
+            for h in (row[6], row[7], row[8], row[9])
+        ),
+    )
     due = []
-    for pipeline_name, a, b, scores, changed in rows:
+    kept = 0
+    for pipeline_name, a, b, scores, changed, outcome, da, na, db, nb in rows:
         judged = any(
             judges.get((pipeline_name, name)) != (entry or {}).get("model_version_id")
             for name, entry in (scores or {}).items()
         )
+        if (
+            changed
+            and outcome != SAME_OUTCOME
+            and content_fields.kept_by_rule(
+                ((da and bytes(da), na and bytes(na)), (db and bytes(db), nb and bytes(nb))), maps
+            )
+        ):
+            changed = False
+            kept += 1
         if changed or judged:
             due.append((pipeline_name, a, b))
     if not due:
-        return {"due": 0, "open_job": 0, "dead_job": 0, "no_job": 0}
+        return {"due": 0, "open_job": 0, "dead_job": 0, "no_job": 0, "kept_by_rule": kept}
     jobs = await session.execute(
         select(AiJob.pipeline, AiJob.listing_a, AiJob.listing_b, AiJob.status).where(
             AiJob.status.in_(("queued", "leased", "dead"))
@@ -374,7 +401,7 @@ async def _rescore_due(session: AsyncSession, judges: dict) -> dict:
     status_of: dict[tuple, set[str]] = {}
     for pipeline_name, a, b, status in jobs:
         status_of.setdefault((pipeline_name, a, b), set()).add(status)
-    out = {"due": len(due), "open_job": 0, "dead_job": 0, "no_job": 0}
+    out = {"due": len(due), "open_job": 0, "dead_job": 0, "no_job": 0, "kept_by_rule": kept}
     for key in due:
         seen = status_of.get(key, set())
         if seen & {"queued", "leased"}:
@@ -527,6 +554,11 @@ def format_text(data: dict) -> str:
         )
     else:
         lines.append("  re-score due none")
+    if r.get("kept_by_rule"):
+        lines.append(
+            f'  kept by rule {r["kept_by_rule"]} "not same" whose text only gained information'
+            " since (D30): not re-scored"
+        )
     a = data["audit"]
     if not a["by_model"]:
         lines.append("  audit        0 rules-merged pairs scored")
