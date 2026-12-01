@@ -97,9 +97,11 @@ async def store(session: AsyncSession, rows: Iterable[tuple[bytes, dict[str, str
     """Record maps by content hash. One already stored at this version is left as it is
     (same input, same map); one of an older version is replaced. Not committed."""
     unique = {h: m for h, m in rows}
+    # In hash order, so two writers (the producers' map step, the broker's decisions) take
+    # the rows' locks in one order and cannot deadlock on them.
     batch = [
         {"content_sha256": h, "fields_version": FIELDS_VERSION, "fields": m}
-        for h, m in unique.items()
+        for h, m in sorted(unique.items())
     ]
     for start in range(0, len(batch), 2000):
         stmt = insert(AiContentFields).values(batch[start : start + 2000])

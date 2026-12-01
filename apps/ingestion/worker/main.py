@@ -373,8 +373,15 @@ async def ai_candidates(ctx: dict) -> list[dict]:
     runs no model; this only queues pairs for the broker's workers.
     """
     try:
+        # The per-field maps (D30) first, in their own short committed transaction: the
+        # producers then hold one transaction for minutes, and map rows written inside it
+        # would make the broker's decisions wait on the same keys.
         async with SessionLocal() as session:
-            summary = await ai_producers.daily(session)
+            fields_step = await ai_producers.record_current_fields(session)
+            await session.commit()
+        async with SessionLocal() as session:
+            summary = [{"trigger": "content fields", **fields_step}]
+            summary += await ai_producers.daily(session)
             await session.commit()
     finally:
         _release_freed_memory()

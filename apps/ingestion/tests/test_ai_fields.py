@@ -13,6 +13,7 @@ import pytest
 from decimal import Decimal
 from pathlib import Path
 
+from makhzan_schemas.ai import candidates as producers
 from makhzan_schemas.ai import fields, triggers
 from makhzan_schemas.ai.pipelines import SAME
 from makhzan_schemas.ai.prompt import PROMPT_VERSIONS
@@ -23,7 +24,8 @@ from makhzan_schemas.enums import SourceType
 from makhzan_schemas.models import AiContentFields, AiDecision, Listing
 from makhzan_schemas.overrides import pair
 from sqlalchemy import delete, select, text, update
-from test_ai_triggers import _daily, _decide, _jobs, _score_all, _shop
+from test_ai_triggers import _daily as _producers_only
+from test_ai_triggers import _decide, _jobs, _score_all, _shop
 
 SPECS = {"Resistance": "270000Ω", "Tolerance": "1%"}
 
@@ -117,6 +119,15 @@ async def _pair(*, outcome, description=None) -> tuple:
     return x, y
 
 
+async def _daily() -> list[dict]:
+    """As the worker runs them: the maps in their own committed transaction, then the
+    producers in theirs."""
+    async with SessionLocal() as session:
+        step = await producers.record_current_fields(session)
+        await session.commit()
+    return [{"trigger": "content fields", **step}, *await _producers_only()]
+
+
 def _rescore(out: list[dict]) -> dict:
     return next(r for r in out if r.get("trigger") == "rescore")
 
@@ -199,6 +210,9 @@ async def test_maps_nobody_names_are_pruned():
     await _daily()
     await _set(y, attributes={"specs": {**SPECS, "Power": "0.5W"}})
     await _daily()
+    # Pruning runs before the producers record the new text, so the 0.25W map, still the
+    # last recorded text then, goes one run later.
+    await _daily()
     async with SessionLocal() as session:
         stored = set(await session.scalars(select(AiContentFields.content_sha256)))
     # The judged texts and the current ones; the intermediate 0.25W text is gone.
@@ -206,16 +220,38 @@ async def test_maps_nobody_names_are_pruned():
 
 
 async def test_a_judge_switch_not_same_raised_by_a_text_change_goes_to_55():
+    """A "not same" queued at 30 for a new judge is raised to 55, not 60, when its text then
+    changes; a new candidate (60) still comes first."""
     a, b = await _shop("shop-a"), await _shop("shop-b")
     x = await _listing(a, "carbon film resistor 10k", {})
     y = await _listing(b, "carbon film resistor 10k 1/4w", {})
+    v = await _listing(b, "ceramic capacitor 100nf", {})
     async with SessionLocal() as session:
         await enqueue(session, [PairRequest(x, y, "match", triggers.RESCORE_VERSION, "rescore")])
-        await enqueue(session, [PairRequest(x, y, "match", triggers.RESCORE_CHANGED, "rescore")])
-        await enqueue(session, [PairRequest(y, x, "match", triggers.CANDIDATE, "candidates")])
+        await enqueue(session, [PairRequest(x, v, "match", triggers.CANDIDATE, "candidates")])
         await session.commit()
-    [job] = await _jobs()
-    assert job.priority == 60  # raised by the candidate offer, never lowered by enqueue
+    async with SessionLocal() as session:
+        await enqueue(session, [PairRequest(y, x, "match", triggers.RESCORE_CHANGED, "rescore")])
+        await session.commit()
+    got = {(j.listing_a, j.listing_b): (j.priority, j.reason) for j in await _jobs()}
+    assert got == {pair(x, y): (55, "rescore"), pair(x, v): (60, "candidates")}
+
+
+async def test_the_map_step_commits_on_its_own_and_the_producers_write_no_maps():
+    """The producers' long transaction must not hold map rows the broker's decisions also
+    write (review, 2026-12-01): only `record_current_fields` stores current texts' maps."""
+    x, y = await _pair(outcome="not_same")
+    await _set(y, attributes={"specs": {**SPECS, "Power": "0.25W"}})
+    async with SessionLocal() as session:
+        before = set(await session.scalars(select(AiContentFields.content_sha256)))
+    await _producers_only()
+    async with SessionLocal() as session:
+        assert set(await session.scalars(select(AiContentFields.content_sha256))) == before
+        step = await producers.record_current_fields(session)
+        await session.commit()
+    assert step["stored"] == 1
+    async with SessionLocal() as other:  # visible to another transaction at once
+        assert len(set(await other.scalars(select(AiContentFields.content_sha256)))) == 3
 
 
 async def test_the_migration_lowers_queued_not_same_rescores_from_60_to_55():

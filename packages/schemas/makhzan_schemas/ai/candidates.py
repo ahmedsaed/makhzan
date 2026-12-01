@@ -58,7 +58,7 @@ from collections.abc import Iterable
 from dataclasses import dataclass, field
 from datetime import datetime
 
-from sqlalchemy import case, delete, exists, func, or_, select
+from sqlalchemy import case, delete, exists, func, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -388,7 +388,6 @@ async def record_hashes(session: AsyncSession, catalogue: Catalogue, now: dateti
                 },
             )
         )
-    await record_fields(session, catalogue)
     wanted = {x.id for x in catalogue.listings}
     states = {
         row.listing_id: row
@@ -402,48 +401,41 @@ async def record_hashes(session: AsyncSession, catalogue: Catalogue, now: dateti
     return states
 
 
-async def record_fields(session: AsyncSession, catalogue: Catalogue) -> None:
-    """Store the per-field map (`fields.field_map`, D30) of every current listing text not
-    yet stored, then prune maps that neither a current text nor a standing decision names.
+async def record_current_fields(session: AsyncSession) -> dict:
+    """Prune per-field maps (D30) that neither a listing's last recorded text nor a standing
+    decision names, then store the map of every current listing text not yet stored.
 
-    A listing unchanged since its decisions thereby gets the map of the very text those
-    decisions were about, so its next change can be checked by the "only added" rule."""
-    missing = {
-        bytes(h)
-        for h in await session.scalars(
-            select(AiListingState.content_sha256)
-            .outerjoin(
-                AiContentFields,
-                AiContentFields.content_sha256 == AiListingState.content_sha256,
-            )
-            .where(
-                or_(
-                    AiContentFields.content_sha256.is_(None),
-                    AiContentFields.fields_version != fields.FIELDS_VERSION,
-                )
-            )
-        )
-    }
-    await fields.store(
-        session,
-        (
-            (view.content_sha256, fields.field_map(view.record, view.listing.title_ar))
-            for view in catalogue.shown.values()
-            if view.content_sha256 in missing
-        ),
-    )
-    await session.execute(
+    Run in its **own short transaction**, committed before the producers (`daily`): the
+    producers hold one transaction for minutes, and map rows written inside it would make the
+    broker's `write_decision`, which stores the maps of the two texts it decides on, wait on
+    the same keys. A listing unchanged since its decisions thereby gets the map of the very
+    text those decisions were about, so its next change can be checked by the "only added"
+    rule. Pruning comes first: a new text's map is not yet named by `ai_listing_state`, which
+    the producers update afterwards. Not committed: the caller commits."""
+    pruned = await session.execute(
         delete(AiContentFields).where(
+            # Three anti-joins, not one with an OR: that plans as a nested loop (minutes at
+            # 100k decisions); each of these is a hash anti-join.
             ~exists().where(AiListingState.content_sha256 == AiContentFields.content_sha256),
             ~exists().where(
                 AiDecision.state == STANDING,
-                or_(
-                    AiDecision.content_sha256_a == AiContentFields.content_sha256,
-                    AiDecision.content_sha256_b == AiContentFields.content_sha256,
-                ),
+                AiDecision.content_sha256_a == AiContentFields.content_sha256,
+            ),
+            ~exists().where(
+                AiDecision.state == STANDING,
+                AiDecision.content_sha256_b == AiContentFields.content_sha256,
             ),
         )
     )
+    catalogue = await load_catalogue(session)
+    known = await fields.load(session, (v.content_sha256 for v in catalogue.shown.values()))
+    rows = [
+        (view.content_sha256, fields.field_map(view.record, view.listing.title_ar))
+        for view in catalogue.shown.values()
+        if view.content_sha256 not in known
+    ]
+    await fields.store(session, rows)
+    return {"stored": len({h for h, _ in rows}), "pruned": pruned.rowcount or 0}
 
 
 # --- the triggers -----------------------------------------------------------------------------

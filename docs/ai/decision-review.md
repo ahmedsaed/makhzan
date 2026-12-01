@@ -711,7 +711,9 @@ with P8 ("GPU and CPU are the same version, device and dtype recorded on each ro
   map, keyed by its content hash (`ai_content_fields`): title, Arabic title, category, brand, part
   number, description (whitespace collapsed, as the prompt writes it) and each spec key. The
   candidates trigger stores the map of every current text, and every decision written stores the
-  maps of its two texts; maps no current text or standing decision names are pruned. The re-score
+  maps of its two texts; maps no last recorded text or standing decision names are pruned. The
+  map step runs in its own short transaction before the producers (the producers hold theirs for
+  minutes, and the broker's decisions write the same rows). The re-score
   trigger compares, for a standing "not same" with a changed side, the judged text's map with the
   current one: if every field it had is still there with the same value, the change is not a
   reason to re-score (a judge change still is). The decision keeps the hashes of the text it was
@@ -720,6 +722,8 @@ with P8 ("GPU and CPU are the same version, device and dtype recorded on each ro
 - **Limits, said plainly.** Decisions whose judged text was never fingerprinted (everything
   decided before this shipped whose listing has changed since) are re-scored as before, at 55. A
   listing unchanged since its decisions gets its map at the first producer run, so B covers its
-  next change. The rule reasons about the labelling policy; a model could in principle score an
+  next change. Re-score jobs already queued when B ships (or queued before a decision's text was
+  fingerprinted) are not withdrawn or lowered when B would now keep the decision: they are scored,
+  at 55. The rule reasons about the labelling policy; a model could in principle score an
   added field differently on a borderline pair. Values compare byte for byte, so a reformatted
   value or a re-cased key is a change and is re-scored.
