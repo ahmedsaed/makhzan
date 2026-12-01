@@ -14,7 +14,7 @@ from decimal import Decimal
 from pathlib import Path
 
 from makhzan_schemas.ai import candidates as producers
-from makhzan_schemas.ai import fields, triggers
+from makhzan_schemas.ai import fields, flow, triggers
 from makhzan_schemas.ai.pipelines import SAME
 from makhzan_schemas.ai.prompt import PROMPT_VERSIONS
 from makhzan_schemas.ai.status import collect
@@ -252,6 +252,48 @@ async def test_the_map_step_commits_on_its_own_and_the_producers_write_no_maps()
     assert step["stored"] == 1
     async with SessionLocal() as other:  # visible to another transaction at once
         assert len(set(await other.scalars(select(AiContentFields.content_sha256)))) == 3
+
+
+async def test_a_decision_holds_no_map_row_lock_in_its_transaction():
+    """The deadlock of 2026-12-01: the producers' long transaction reached `write_decision`
+    and held uncommitted map rows while the broker's transaction held job rows, each then
+    waiting for the other. `write_decision` now stores maps apart, committed at once: while
+    a decision's transaction is still open, another writer of the same maps does not wait,
+    and already sees them."""
+    a, b = await _shop("shop-a"), await _shop("shop-b")
+    x = await _listing(a, "carbon film resistor 270k ohm", {"Resistance": "270000Ω"})
+    y = await _listing(b, "carbon film resistor 270k ohm 1/4w", dict(SPECS))
+    await _score_all(x, y, h2o=0.1)
+    async with SessionLocal() as session:
+        assert list(await session.scalars(select(AiContentFields))) == []
+    first = SessionLocal()
+    try:
+        # A decision written inside a transaction that stays open, as the producers' does.
+        await flow.advance(first, [PairRequest(x, y, "match", 60, "candidates")])
+        async with SessionLocal() as other:
+            await other.execute(text("SET LOCAL lock_timeout = '2s'"))
+            rows = list(await other.scalars(select(AiContentFields)))
+            assert len(rows) == 2  # committed already
+            # Writing the same maps does not wait on the open transaction.
+            await fields.store(other, ((r.content_sha256, r.fields) for r in rows))
+            await other.commit()
+        await first.commit()
+    finally:
+        await first.close()
+    async with SessionLocal() as session:
+        decision = await session.scalar(select(AiDecision).where(AiDecision.state == "standing"))
+    assert decision is not None and decision.outcome == "not_same"
+    # A second decision on the same texts writes no map: they are known.
+    async with SessionLocal() as session:
+        shown = await flow.load_shown(session, pair(x, y))
+        written = await fields.store_apart(
+            session,
+            (
+                (v.content_sha256, fields.field_map(v.record, v.listing.title_ar))
+                for v in shown.values()
+            ),
+        )
+    assert written == 0
 
 
 async def test_the_migration_lowers_queued_not_same_rescores_from_60_to_55():

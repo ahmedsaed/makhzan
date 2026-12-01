@@ -713,7 +713,14 @@ with P8 ("GPU and CPU are the same version, device and dtype recorded on each ro
   candidates trigger stores the map of every current text, and every decision written stores the
   maps of its two texts; maps no last recorded text or standing decision names are pruned. The
   map step runs in its own short transaction before the producers (the producers hold theirs for
-  minutes, and the broker's decisions write the same rows). The re-score
+  minutes, and the broker's decisions write the same rows), and a decision's maps are stored
+  apart too (`fields.store_apart`: only maps not stored yet, on a separate connection, committed
+  before the decision's own transaction goes on), so no transaction that also writes jobs or
+  decisions ever holds a map row. The first deploy stored them inside `write_decision`, and the
+  producers' daily run then deadlocked against the broker's results on every run while workers
+  were posting (2026-12-01, 18:37–18:58 UTC; fixed the same day). If a prune deletes a map
+  between its store and the decision's commit, that pair is re-scored, never wrongly kept. The
+  re-score
   trigger compares, for a standing "not same" with a changed side, the judged text's map with the
   current one: if every field it had is still there with the same value, the change is not a
   reason to re-score (a judge change still is). The decision keeps the hashes of the text it was
