@@ -374,8 +374,10 @@ async def write_decision(
         log.info("decision for %s %s %s blocked by a revocation", pipeline_name, a, b)
         return BLOCKED
     # D30: the per-field maps of the two texts this decision is about, so a later change to
-    # either can be checked by the "only added" rule (`ai.fields`).
-    await content_fields.store(
+    # either can be checked by the "only added" rule (`ai.fields`). Stored apart, in their own
+    # committed transaction: this transaction (the broker's, or the producers' long one) must
+    # hold no lock on `ai_content_fields`, or the two deadlock (2026-12-01).
+    await content_fields.store_apart(
         session,
         (
             (

@@ -32,7 +32,7 @@ from typing import Any
 
 from sqlalchemy import select
 from sqlalchemy.dialects.postgresql import insert
-from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.ext.asyncio import AsyncConnection, AsyncEngine, AsyncSession
 
 from makhzan_schemas.models import AiContentFields
 
@@ -93,28 +93,66 @@ def kept_by_rule(
     return True
 
 
-async def store(session: AsyncSession, rows: Iterable[tuple[bytes, dict[str, str]]]) -> None:
-    """Record maps by content hash. One already stored at this version is left as it is
-    (same input, same map); one of an older version is replaced. Not committed."""
+def _upsert(batch: list[dict]):
+    stmt = insert(AiContentFields).values(batch)
+    return stmt.on_conflict_do_update(
+        index_elements=[AiContentFields.content_sha256],
+        set_={"fields_version": stmt.excluded.fields_version, "fields": stmt.excluded.fields},
+        where=AiContentFields.fields_version != stmt.excluded.fields_version,
+    )
+
+
+def _batches(rows: Iterable[tuple[bytes, dict[str, str]]]) -> list[list[dict]]:
+    # In hash order, so two writers take the rows' locks in one order and cannot deadlock
+    # on them with each other.
     unique = {h: m for h, m in rows}
-    # In hash order, so two writers (the producers' map step, the broker's decisions) take
-    # the rows' locks in one order and cannot deadlock on them.
     batch = [
         {"content_sha256": h, "fields_version": FIELDS_VERSION, "fields": m}
         for h, m in sorted(unique.items())
     ]
-    for start in range(0, len(batch), 2000):
-        stmt = insert(AiContentFields).values(batch[start : start + 2000])
-        await session.execute(
-            stmt.on_conflict_do_update(
-                index_elements=[AiContentFields.content_sha256],
-                set_={
-                    "fields_version": stmt.excluded.fields_version,
-                    "fields": stmt.excluded.fields,
-                },
-                where=AiContentFields.fields_version != stmt.excluded.fields_version,
-            )
-        )
+    return [batch[start : start + 2000] for start in range(0, len(batch), 2000)]
+
+
+async def store(session: AsyncSession, rows: Iterable[tuple[bytes, dict[str, str]]]) -> None:
+    """Record maps by content hash in `session`'s transaction (not committed). One already
+    stored at this version is left as it is (same input, same map); one of an older version
+    is replaced.
+
+    Only for a transaction that writes nothing else and commits at once
+    (`candidates.record_current_fields`): an uncommitted map row makes every other writer of
+    the same hash wait, so a long transaction holding one, next to rows of another table a
+    second writer holds, deadlocks (it did on 2026-12-01: the producers' transaction against
+    the broker's). Anywhere else use `store_apart`."""
+    for batch in _batches(rows):
+        await session.execute(_upsert(batch))
+
+
+async def store_apart(session: AsyncSession, rows: Iterable[tuple[bytes, dict[str, str]]]) -> int:
+    """Record maps that are not stored yet, in their own short transaction on a separate
+    connection, committed before this returns; `session`'s transaction takes no lock on
+    `ai_content_fields`. Returns how many were written.
+
+    For callers inside a longer transaction (`flow.write_decision`, reached by the broker's
+    results and leases and by the producers' offers). Committing early is safe: a map is a
+    function of the text its content hash names, so a row is never wrong, only perhaps
+    unused (and pruned later) if the caller rolls back. The one race: a prune running at
+    the same moment may delete a map just stored before the decision naming it commits;
+    that pair is then re-scored, as before D30, never wrongly kept."""
+    unique = {h: m for h, m in rows}
+    if not unique:
+        return 0
+    known = await load(session, unique)  # the common case: both texts are mapped already
+    missing = [(h, m) for h, m in unique.items() if h not in known]
+    if not missing:
+        return 0
+    bind = session.bind
+    engine = bind.engine if isinstance(bind, AsyncConnection) else bind
+    if not isinstance(engine, AsyncEngine):
+        raise TypeError(f"store_apart needs a session bound to an async engine, not {bind!r}")
+    async with engine.begin() as conn:
+        for batch in _batches(missing):
+            await conn.execute(_upsert(batch))
+    return len(missing)
 
 
 async def load(session: AsyncSession, hashes: Iterable[bytes | None]) -> dict[bytes, dict]:

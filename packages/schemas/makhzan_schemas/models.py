@@ -1042,7 +1042,8 @@ class AiContentFields(Base):
     the text now, the re-score trigger can tell a change that only *added* information
     from any other (`fields.only_added`). Written for every listing's current text by the
     candidates trigger and for both sides of every decision written; rows no current text
-    or standing decision names are pruned."""
+    or standing decision names are pruned. A decision's maps are stored apart
+    (`ai.fields.store_apart`), committed on their own: no long transaction holds a row here."""
 
     __tablename__ = "ai_content_fields"
 
