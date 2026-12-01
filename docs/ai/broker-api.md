@@ -582,8 +582,12 @@ broker already ended it with `empty`, which keeps that end. P16 is considered at
 - A re-score is queued (by the re-score trigger, `reason = "rescore"`, into
   the pipeline the pair was in) when a listing's content hash changed or the
   judge of a stage the decision holds scores for changed. Priorities: a
-  standing "same" 100; a "not same" whose text changed 60; a "not same" whose
-  judge alone changed 30. If the rendered requests turn out byte-identical
+  standing "same" whose text changed 100 (35 when only its judge changed); a
+  "not same" whose text changed 55, below new candidates at 60 (D30); a "not
+  same" whose judge alone changed 30. A "not same" whose text only gained
+  information since it was decided (every field and spec key it showed is still
+  shown, unchanged) is not re-scored for that change (D30, `ai.fields`); status
+  counts it as "kept by rule". If the rendered requests turn out byte-identical
   to scored ones, no model runs (`flow.offer`, §3.4). The old decision stays
   in force until the new one is written (P6); one that is due and never
   completes shows in status ("re-score due", with an open, dead or no job)

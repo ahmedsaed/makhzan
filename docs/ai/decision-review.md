@@ -13,7 +13,7 @@ This is the record: decisions are never removed or reworded in meaning. Supersed
 marked where they stand, and later decisions are added at the end with their dates. Written from
 2026-11-16; last updated 2026-11-29.
 
-## Where things stand (2026-11-29)
+## Where things stand (2026-12-01)
 
 | What | Now | Decided in |
 |---|---|---|
@@ -24,8 +24,9 @@ marked where they stand, and later decisions are added at the end with their dat
 | Serving | llama.cpp build b12767; the backend is recorded, not versioned | D24, D26 |
 | Home server | windows 06:00–10:00 (H2O) and 10:05–12:00 (pplx), Africa/Cairo; **on its CPU since 2026-11-29**, a stopgap until the AMD card has a proper power supply | D24, D27, D28 |
 | Desktop | burst workers on the 3060 (Vulkan), when the owner wants a backlog drained | P10, D26, D29 |
-| Priorities | a text-changed "same" 100, the next stage of a scored pair 80, new pairs 60, a text-changed "not same" 60, the backlog 40, a judge-changed "same" 35 and "not same" 30, the rules-merged audit 10 (`triggers.py`); the judge switch's "same" re-scores were drained on the desktop (2026-11-28), the "not same" ones trickle through the home server | P8 as amended, D29 |
+| Priorities | a text-changed "same" 100, the next stage of a scored pair 80, new pairs 60, a text-changed "not same" 55 (D30), the backlog 40, a judge-changed "same" 35 and "not same" 30, the rules-merged audit 10 (`triggers.py`); the judge switch's "same" re-scores were drained on the desktop (2026-11-28), the "not same" ones trickle through the home server | P8 as amended, D29 |
 | Over-long requests | descriptions cut to fit the context, recorded in `extra.truncated` | "Over-long requests" |
+| Re-score skips | a standing "not same" whose text only gained information since (every field and spec key it showed is still shown with the same value) is not re-scored; per-field fingerprints in `ai_content_fields`; decisions whose judged text was never fingerprinted are re-scored as before | D30 |
 | Quantisation | only variants accepted on the agreement rule, or on the label test with the owner's sign-off | D20 as amended |
 
 ## Labelling rules in force (summary)
@@ -171,6 +172,7 @@ is the decision that should have come back to the owner.
 | D27 | Serving | Home windows moved 5 hours later, to 06:00–10:00 (first judge) and 10:05–12:00 (pplx); each worker waits while the AMD card's voltage shows another app's video work (`max_vddgfx_mv`, raised from 1,000 to 1,050 mV by the owner on 2026-11-29). Owner, 2026-11-28 (see "The home server, 2026-11-28 to 29" below) | Owner | home server | settled |
 | D28 | Serving | Both judges on the home server's CPU until the AMD card has a proper power supply; same windows, same judges (D26). A stopgap: the card hung on 2026-11-29 and the cause is not identified. Owner, 2026-11-29 | Owner | home server | settled (stopgap) |
 | D29 | Operations | The desktop drains only the judge switch's "same" re-scores; the "not same" ones trickle through the home server at their priority, since the next judge or prompt change re-queues the catalogue anyway. CUDA not adopted on the desktop. Owner, 2026-11-28 | Owner | desktop runs | settled |
+| D30 | Re-scoring | (A1) A standing "not same" whose text changed is re-scored at 55, below new candidates (60), not beside them; queued ones lowered once by the migration. (B) Such a decision is not re-scored at all when its text only gained information since: every field and spec key the judged text showed is still shown with exactly the same value (no case or unit folding). "Same" decisions are always re-scored. Reasoning from the labelling rule (a missing field is compatible, never a difference); the models are not guaranteed to agree with it on borderline pairs, which the owner accepted. Owner, 2026-12-01 ("B makes total sense"; see "Re-score inflow, 2026-12-01" below) | Owner | re-score trigger, status | settled |
 | D21 | Serving | Workers on CPU servers (the CPU worker 03:00–06:00, 6 threads, Kev phase then pplx phase, no mmap, 20 GB); desktop for backlogs. Refined 2026-11-17 (§6, Global, P9, P10): one worker per model if wanted, each worker's own config sets its window, threads and models; no broker rule against two models on one machine. Windows since: D24, D27 | Owner | pipeline | settled |
 | D22 | Data | Labels kept in git-ignored `ml/out/labels/`; now in the private configuration's `labels/` (versioned) | Owner rule, after loss | — | settled |
 | D23 | Benchmark | CPU benchmark of the chosen setup (`ml/experiments/models/bench_cpu.py`): 60 pairs drawn (`N_PAIRS`); CPU/GPU parity holds when every request is within 0.05 (`--tolerance`) and no pair flips at its threshold | Session | the CPU-worker parity verdict | **owner review** (measurement parameters, not merge rules) |
@@ -432,7 +434,7 @@ to change.
 |---|---|
 | The daily trigger's first run records content hashes and queues nothing; the existing catalogue is the backlog, scored locally (P4). Approved. | `candidates.BASELINE_FIRST_RUN = True` |
 | The rules-merged audit runs at the lowest priority, 10. Approved. | `triggers.AUDIT = 10` |
-| Re-score priorities: a standing "same" 100; a "not same" whose text changed 60; one whose judge alone changed 30. Approved. **Amended 2026-11-26 (owner):** a standing "same" whose judge alone changed drops to 35, below new pairs (60) and the backlog (40), above the "not same" (30), so a new judge version re-scores the standing decisions only once newer work is done; a "same" whose text changed stays at 100. | `triggers.RESCORE_SAME` / `RESCORE_SAME_VERSION` / `RESCORE_CHANGED` / `RESCORE_VERSION` |
+| Re-score priorities: a standing "same" 100; a "not same" whose text changed 60; one whose judge alone changed 30. Approved. **Amended 2026-11-26 (owner):** a standing "same" whose judge alone changed drops to 35, below new pairs (60) and the backlog (40), above the "not same" (30), so a new judge version re-scores the standing decisions only once newer work is done; a "same" whose text changed stays at 100. **Amended 2026-12-01 (owner, D30):** a "not same" whose text changed drops from 60 to 55, below new candidates; and one whose text only gained information is not re-scored. | `triggers.RESCORE_SAME` / `RESCORE_SAME_VERSION` / `RESCORE_CHANGED` / `RESCORE_VERSION`, `ai.fields` |
 | **Revoked pairs: option (b)** (owner). A pair whose decision a person revoked is offered again when what the models see changes: its rendered requests differ from those the revoked decision recorded, so the models are asked again; a change they would not see (an Arabic title under an English one, a hash version) keeps it out. *Implemented by the session (not separate owner decisions):* one guard in `flow.write_decision` refuses a decision for a revoked pair unless a model scored, after the revocation, text the revocation did not see (old scores, a job queued before, or a new model on the requests the revoked decision recorded write nothing); revoking takes the pair's lock and cancels its queued jobs; a revoked decision with no request hashes keeps its pair out for good (none exist in production). **Consequence for the owner:** text reverted to a version scored before the revocation stays blocked until it changes to something new. | `candidates.REOFFER_REVOKED_ON_TEXT_CHANGE = True` |
 | **P16 also on an unmerge.** A session end queues the rebuild for any new standing decision, so a "same" turned "not same" is applied at the window's end, not the next daily rebuild. Approved. | `broker.REBUILD_ON_UNMERGE = True` |
 | **A listing that leaves electronics.** AI decisions act only while both listings are in electronics: the regroup ignores a decision when either listing is outside the served departments, so its merge comes apart at the next regroup. (Record this with the cross-department experiment's tracker note.) | `policy.DOMAINS`, `decisions.load_ai_same` |
@@ -688,3 +690,36 @@ with P8 ("GPU and CPU are the same version, device and dtype recorded on each ro
   225 s timeout. Planned: the card in the desktop on
   a proper power cable, under a reproducer of the failing workloads, to tell the card from the
   feed (`gpu-power-cap.md`).
+
+## Re-score inflow, 2026-12-01 (D30)
+
+- **What was measured** (read-only on production; files in `~/fp-check-20261201/` there). Since
+  2026-11-27 the AI-visible text of 6,554 active listings changed: 6,408 in shop 1, which is
+  rewriting its spec tables across its catalogue (keys added, keys re-cased, values reformatted,
+  e.g. 270000Ω to 270kΩ; 75% of its changed listings only added keys), plus the Odoo shop's
+  details stage reading product pages for the first time and its category-filing rule rolling
+  out, and shop 2's cross-sell text. No flapping: 2 listings of 6,554 returned to an earlier value.
+  About 430 text-changed "same" re-scores (100) a day arrived, against ~134 pairs a day the home
+  server's CPU scores (D28), and some 20,500 judge-switch re-scores raised to 60 by shop 1's
+  changes, still dated 2026-11-28, leased ahead of every new candidate (also 60, oldest first).
+- **Owner decisions (D30):** (A1) a text-changed "not same" re-score at 55, below new candidates;
+  queued ones moved once by migration `2f6992bf1953`. (B) a "not same" whose text only gained
+  information is not re-scored. Also: the desktop drains the backlog until the owner stops it
+  (C), and the Odoo shop reads 100 product pages a run instead of 20, so its one-time first-read
+  changes come within ~25 days instead of ~4 months (D, in the private configuration).
+- **How B works** (`makhzan_schemas.ai.fields`): each listing text gets a per-field fingerprint
+  map, keyed by its content hash (`ai_content_fields`): title, Arabic title, category, brand, part
+  number, description (whitespace collapsed, as the prompt writes it) and each spec key. The
+  candidates trigger stores the map of every current text, and every decision written stores the
+  maps of its two texts; maps no current text or standing decision names are pruned. The re-score
+  trigger compares, for a standing "not same" with a changed side, the judged text's map with the
+  current one: if every field it had is still there with the same value, the change is not a
+  reason to re-score (a judge change still is). The decision keeps the hashes of the text it was
+  about, so the next change is again compared with what the judge saw. `./makhzan ai status`
+  counts them ("kept by rule") and leaves them out of "re-score due".
+- **Limits, said plainly.** Decisions whose judged text was never fingerprinted (everything
+  decided before this shipped whose listing has changed since) are re-scored as before, at 55. A
+  listing unchanged since its decisions gets its map at the first producer run, so B covers its
+  next change. The rule reasons about the labelling policy; a model could in principle score an
+  added field differently on a borderline pair. Values compare byte for byte, so a reformatted
+  value or a re-cased key is a change and is re-scored.
