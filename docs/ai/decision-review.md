@@ -734,3 +734,14 @@ with P8 ("GPU and CPU are the same version, device and dtype recorded on each ro
   at 55. The rule reasons about the labelling policy; a model could in principle score an
   added field differently on a borderline pair. Values compare byte for byte, so a reformatted
   value or a re-cased key is a change and is re-scored.
+- **Backfill of the queued jobs (owner, 2026-12-01).** The judged texts of the queued 55
+  re-scores were recovered from the 2026-11-26 database backup: each listing was rebuilt from
+  the backup and kept only where its hash matched the decision's stored hash exactly (all 2,738
+  needed texts matched). With those fingerprints stored, B was applied to the queue once, in one
+  transaction under the producers' lock, re-checking every job (still queued at 55, decision and
+  current texts unchanged): 469 text-only re-scores withdrawn, 5,946 judge-switch re-scores
+  raised by shop 1's edits lowered back to 30; 1,258 planned jobs had been scored in the
+  meantime and 8 had a re-written decision, so were left alone (the owner chose to count only
+  such unexpected skips against the 5% bound). The 55 queue went from 10,790 to 2,613, and
+  `./makhzan ai status` showed 6,444 decisions kept by rule; the producer run that followed
+  re-queued none of them. The scripts and per-job lists are kept with the investigation's files.
