@@ -2,7 +2,7 @@
 
 **Status:** written 2026-11-13; Phase 0 and Phase 1 shipped the same day (PRs #36, #38) — see `docs/crawler-scheduling.md` for what is built. This is the research and the full plan.
 
-As of 2026-11-19: T1 still runs in shadow (live is a per-source config change after a clean shadow cycle). Phases 2 and 3 are not started. The only `include` re-read beside T4 is the re-check of a listing a person reported (`worker/recheck.py`, 2026-11-17), not the T3 volatility lane. Phase 0's item 5 shipped as churn counters on every category-carrying sweep (`stats.categories`, read by `make freshness`) rather than a per-listing leaf record; since 2026-11-19 the Odoo and Wix shops also record the shop category names each listing was seen under per cycle (`attributes.categories_seen`, `./makhzan categories-seen`), and since 2026-11-24 the pipeline files a multi-category product by the owner's rule over them rather than by sweep order.
+As of 2026-11-19: T1 still runs in shadow (live is a per-source config change after a clean shadow cycle). Phases 2 and 3 are not started (Phase 2 discarded by the owner 2026-12-06, see its section). The only `include` re-read beside T4 is the re-check of a listing a person reported (`worker/recheck.py`, 2026-11-17), not the T3 volatility lane. Phase 0's item 5 shipped as churn counters on every category-carrying sweep (`stats.categories`, read by `make freshness`) rather than a per-listing leaf record; since 2026-11-19 the Odoo and Wix shops also record the shop category names each listing was seen under per cycle (`attributes.categories_seen`, `./makhzan categories-seen`), and since 2026-11-24 the pipeline files a multi-category product by the owner's rule over them rather than by sweep order.
 
 Original status: plan only, 2026-11-13. No code, config or PR has been changed. No request
 went to a supplier. The numbers come from the code, `sources.toml`, the November QA
@@ -539,6 +539,13 @@ would then outlive the product.
 - M7 unchanged.
 
 ### Phase 2: WooCommerce lanes (after D2; ≈ 2 weeks of work and 2 cycles of shadow)
+
+**Discarded (owner, 2026-12-06).** Only WooCommerce's Store API offers reads by id
+and modified-since, so these lanes would give five shops a crawl logic the
+others can never share, and the gain is mostly one shop (makers-electronics).
+The owner keeps one crawl logic for every shop type. A shop whose cycle is too
+slow gets a shorter `target_cycle_days`; per-partition cadence for every adapter
+is Phase 3's. The section is kept as the record of what was weighed.
 
 - T5 in shadow for one cycle on shops 1, 2 and 5. Go live only if price recall ≥ 95 %.
   If stock recall is poor, the lane covers price only and stock stays with the sweep.

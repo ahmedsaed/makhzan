@@ -251,9 +251,10 @@ Kept short; `git log` has the detail.
 
 ### 2. Open, not yet ordered
 
-1. **Crawler scheduling Phase 2** (WooCommerce lanes) waits for the owner's
-   decisions; Phase 3 (`docs/crawler-phase3-design.md`) waits for 4–8 weeks of
-   Phase 0 data.
+1. **Crawler scheduling Phase 3** (`docs/crawler-phase3-design.md`) waits for
+   4–8 weeks of Phase 0 data (4 weeks on about 2026-12-11). Phase 2, the
+   WooCommerce lanes, was discarded (owner, 2026-12-06): one crawl logic for
+   every shop type.
 2. **More AI use cases**, one at a time (`docs/ai/plan.md`): product families
    (grouping by material), a per-listing category for mixed shop tags, and
    departments beyond electronics once there is labelled data for them.
