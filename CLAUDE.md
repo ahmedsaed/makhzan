@@ -465,7 +465,12 @@ way this shows up.
 Shopify sources crosswalk on `product_type` instead. It is a single value per
 product, so there is no ordering question — but it is free text, and a shop will
 spell it "Sensor", "sensor" and "SENSOR". `ShopifyAdapter` folds case; write the
-table lowercase.
+table lowercase. Two opt-in keys widen what it reads, both tag clouds, never
+authoritative: `collections = true` (one request per collection) and
+`tags = true` (free, in the feed; a list or a comma-separated string). The
+crosswalk is offered product_type, then collections by title, then tags
+alphabetically, `prefer` ranking across all of them; `source_categories`
+reports every one, so drift and the "Services" skip see tags too.
 
 Keyword guessing belongs offline, when authoring the crosswalk, where a human can
 read and correct the result.
