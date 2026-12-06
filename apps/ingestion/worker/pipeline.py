@@ -61,6 +61,8 @@ from worker.http import (
     logging_requests,
     set_host_pace,
 )
+from makhzan_schemas.crawl_relay import site_of
+
 from worker.egress import configured_pool, using_egress
 from worker.identity import Identity, identity_for, using_identity
 from worker.normalize import FOREIGN_PRICE, REVIEW_THRESHOLD, not_a_product
@@ -96,6 +98,19 @@ def _refused_by_own_host(exc: Exception, adapter: SourceAdapter) -> bool:
     if not adapter.base_url or not isinstance(exc, RobotsUnavailable | HostBackingOff):
         return False
     return exc.host == host_of(adapter.base_url)
+
+
+def _halt_reason(reason: str) -> str:
+    """`stats.stopped` for a run its host refused, or whose site sent nothing.
+
+    A relayed run (worker/relay.py) stops the same way when no fetcher of its
+    site takes its requests; that is not the shop refusing, so it says so.
+    """
+    from worker.relay import RELAY_STOP
+
+    if reason.startswith(RELAY_STOP):
+        return reason
+    return f"refused by its host: {reason}"
 
 
 def _refused_unsent(exc: Exception, log: RequestLog | None, before: int | None) -> bool:
@@ -1635,6 +1650,9 @@ def _egress_stats(adapter: SourceAdapter, log: RequestLog) -> dict:
     hosts = log.egress_stats()
     if adapter.egress == "ipv4" and not hosts:
         return {}
+    if (site := site_of(adapter.egress)) is not None:
+        # Relayed through that site's fetchers (worker/relay.py): no pool.
+        return {"mode": adapter.egress, "site": site, "hosts": hosts}
     return {"mode": adapter.egress, "pool": len(configured_pool()), "hosts": hosts}
 
 
@@ -1789,7 +1807,7 @@ async def _logged_run(
         await session.commit()
         stopped: str | None = None
         if halt:
-            fetch_failed, stopped = True, f"refused by its host: {halt[0]}"
+            fetch_failed, stopped = True, _halt_reason(halt[0])
             partitions = []
 
         # Listings a person asked to be read first, where the adapter can read
@@ -1810,7 +1828,7 @@ async def _logged_run(
                 cat_index,
                 errors=errors,
                 may_send=lambda: (
-                    f"refused by its host: {halt[0]}"
+                    _halt_reason(halt[0])
                     if halt
                     else (
                         "time budget spent"
@@ -1824,7 +1842,7 @@ async def _logged_run(
             )
             if halt:
                 # The host refused the re-check: every page would be refused too.
-                fetch_failed, stopped = True, f"refused by its host: {halt[0]}"
+                fetch_failed, stopped = True, _halt_reason(halt[0])
                 partitions = []
             if recheck_sent:
                 sent_extra.update(recheck_sent)
@@ -1873,7 +1891,7 @@ async def _logged_run(
             if halt:
                 # Every later partition would be refused the same way, sending
                 # nothing: one error, not one per partition, and no idle pauses.
-                stopped = f"refused by its host: {halt[0]}"
+                stopped = _halt_reason(halt[0])
                 break
 
         if paused and stopped is None:
@@ -1896,7 +1914,7 @@ async def _logged_run(
                     errors=errors,
                     already_sent=lambda: bool(tally["pages"] or cycle_requests),
                     may_send=lambda: (
-                        f"refused by its host: {halt[0]}"
+                        _halt_reason(halt[0])
                         if halt
                         else (
                             "time budget spent"

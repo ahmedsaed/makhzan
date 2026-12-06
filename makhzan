@@ -14,6 +14,7 @@
 #   ./makhzan retire SOURCE [--yes] # remove a source and its listings (dry run without --yes)
 #   ./makhzan probe [--source ID]   # ask each shop how it answers each crawler identity
 #   ./makhzan egress list|check     # the crawl's IPv6 pool; check sends one request per address
+#   ./makhzan fetcher add NAME --site SITE|list|revoke NAME  # crawl fetchers (docs/crawler-fetch-broker.md)
 #   ./makhzan reports [list|show ID|accept ID..|reject ID..]  # review "Report a problem"
 #   ./makhzan overrides [list|add A B --kind never|must --note ..|remove ID..]  # grouping rulings
 #   ./makhzan categories-seen [--source ID] [--conflicts-only]  # products in several shop categories
@@ -30,7 +31,7 @@ export MAKHZAN_CALLER_PWD="$PWD"
 cd "$(dirname "$0")"
 
 usage() {
-  sed -n '2,26p' "$0" | sed 's/^# \{0,1\}//'
+  sed -n '2,27p' "$0" | sed 's/^# \{0,1\}//'
   exit "${1:-0}"
 }
 
@@ -274,6 +275,10 @@ case "$cmd" in
   # The crawl's IPv6 pool (worker/egress.py): check asks an IPv6 echo service,
   # never a shop, from each address, and says which ones work.
   egress) "${COMPOSE[@]}" exec -T ingestion python -m worker.egress "$@" ;;
+  # Crawl fetchers: machines on another site that send a relayed source's
+  # requests (worker/fetchers.py, docs/crawler-fetch-broker.md). The token is
+  # printed once.
+  fetcher) "${COMPOSE[@]}" exec -T ingestion python -m worker.fetchers "$@" ;;
   # Visitors' reports from product pages: the list shows each with what the
   # page showed then; accept/reject set status and reviewed_at (worker/reports.py).
   reports) "${COMPOSE[@]}" exec -T ingestion python -m worker.reports "$@" ;;

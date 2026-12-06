@@ -1,8 +1,21 @@
-"""Which local address the crawler sends from: the server's IPv4, or a pool of IPv6 addresses.
+"""Where the crawler sends from: the server's IPv4, a pool of IPv6 addresses, or another site.
 
-Chosen per source by `egress = "ipv4" | "ipv6"` in its config (default "ipv4",
-so nothing changes until a shop is switched by hand, after a probe shows it
-answers over IPv6).
+Chosen per source by `egress = "ipv4" | "ipv6" | "site:<name>"` in its config
+(default "ipv4", so nothing changes until a shop is switched by hand, after a
+probe shows it answers over IPv6).
+
+**A site** (`egress = "site:eg"`) sends the run's requests from a fetcher on a
+machine elsewhere, relayed through the broker (worker/relay.py,
+docs/crawler-fetch-broker.md). Everything but the sending stays here: the
+pace gate, robots.txt, the identity and its signature (the broker signs), the
+parsing. If no fetcher of the site takes a request in time the run stops,
+cursors kept; it never falls back to sending from here. A site is chosen for
+where a shop's content must be read from (a shop whose prices depend on the
+visitor's country), or, by the owner's ruling for that shop, to read a shop
+whose network-wide filter refuses data-centre addresses in general (owner,
+2026-12-07). Never to get past a block aimed at us, and never together with a
+change of identity: a relayed shop stays on makhzanbot, signed, so it can
+still block us by name, and a shop that does is paused, not moved.
 
 The pool is a fixed set of addresses used for crawling and nothing else,
 listed in `crawl-pool.yaml` in the private configuration (`MAKHZAN_CRAWL_POOL`
@@ -12,7 +25,10 @@ name, so a shop can verify and block it like any other part of our identity.
 Each request of an IPv6 source goes out from one of them at random. The owner's
 ruling (2026-11-23): the set changes only as the crawler grows, never in
 answer to a block. A shop that refuses us is written to, not moved to fresh
-addresses, and the shops that block us stay disabled.
+addresses, and the shops that block us stay disabled. The one amendment
+(owner, 2026-12-07) is a site, above: a shop whose data-centre filter refuses
+every data-centre address, not us, may be read from a site by the owner's
+ruling for that shop; one that blocks makhzanbot itself is paused.
 
 **Pacing is untouched.** The pace gate (`worker.http.take_turn`) keys on the
 shop's host, never on our address, so a shop sees exactly the requests and
@@ -58,10 +74,12 @@ from contextvars import ContextVar
 from dataclasses import dataclass
 
 import httpx
+from makhzan_schemas.crawl_relay import SITE_PREFIX, site_of
 
 IPV4 = "ipv4"
 IPV6 = "ipv6"
 EGRESSES = (IPV4, IPV6)
+#: `egress = "site:<name>"` (SITE_PREFIX): relayed through a fetcher of that site.
 
 #: The environment variable naming the pool file. Unset or empty: no pool.
 POOL_ENV = "MAKHZAN_CRAWL_POOL"
@@ -75,9 +93,15 @@ NO_POOL = "no pool configured"
 
 
 def check_egress(value: object) -> str:
-    """A source's `egress` setting, refusing anything but the two modes."""
+    """A source's `egress` setting: "ipv4", "ipv6" or "site:<name>", refusing anything else."""
+    if isinstance(value, str) and value.startswith(SITE_PREFIX):
+        try:
+            site_of(value)
+        except ValueError as exc:
+            raise ValueError(f"egress {value!r}: {exc}") from None
+        return value
     if value not in EGRESSES:
-        raise ValueError(f"egress must be one of {EGRESSES}, got {value!r}")
+        raise ValueError(f'egress must be one of {EGRESSES} or "site:<name>", got {value!r}')
     return value  # type: ignore[return-value]
 
 
@@ -360,8 +384,23 @@ class EgressTransport(httpx.AsyncBaseTransport):
             await transport.aclose()
 
 
+def is_relayed(transport: object) -> bool:
+    """Whether a client's transport relays through a site (and so is signed by the broker)."""
+    from worker.relay import RelayTransport
+
+    return isinstance(transport, RelayTransport)
+
+
 def transport_for_run() -> httpx.AsyncBaseTransport | None:
-    """The transport a client of this run should use; None (httpx's own) without a pool."""
+    """The transport a client of this run should use; None (httpx's own) without a pool.
+
+    A site's egress relays every request through the broker (worker/relay.py),
+    pool or no pool.
+    """
+    if (site := site_of(current_egress())) is not None:
+        from worker.relay import RelayTransport
+
+        return RelayTransport(site)
     config = configured_pool_config()
     if config.empty:
         if current_egress() == IPV6:

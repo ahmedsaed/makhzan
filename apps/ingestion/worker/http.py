@@ -27,7 +27,7 @@ from email.utils import parsedate_to_datetime
 import httpx
 from makhzan_schemas.crawl import pacing_stats
 
-from worker.egress import transport_for_run
+from worker.egress import is_relayed, transport_for_run
 
 # Re-exported: the header sets live with the identities that send them.
 from worker.identity import (  # noqa: F401
@@ -193,6 +193,13 @@ class RequestLog:
         #: shows up here by name.
         self.egress_addresses: dict[str, Counter[str]] = defaultdict(Counter)
         self.egress_address_failures: dict[str, Counter[str]] = defaultdict(Counter)
+        #: Per host, requests relayed through a site's fetcher (worker/relay.py),
+        #: by how each ended: `response`, an error kind, or never sent.
+        self.relayed: dict[str, Counter[str]] = defaultdict(Counter)
+
+    def note_relay(self, host: str, kind: str) -> None:
+        """Count one relayed request by how it ended (`makhzan_schemas.crawl_relay` kinds)."""
+        self.relayed[host][kind] += 1
 
     def note_egress(
         self,
@@ -233,7 +240,13 @@ class RequestLog:
             if self.egress_address_failures[host]:
                 entry["address_failures"] = dict(sorted(self.egress_address_failures[host].items()))
             out[host] = entry
-        return out
+        for host, kinds in sorted(self.relayed.items()):
+            # Relayed: `relayed` is every request handed to the site, and
+            # `relay` how they ended (response, an error, or never sent).
+            entry = out.setdefault(host, {})
+            entry["relayed"] = sum(kinds.values())
+            entry["relay"] = dict(sorted(kinds.items()))
+        return dict(sorted(out.items()))
 
     def note_validators(self, host: str, response: httpx.Response) -> None:
         """Count whether a 2xx response carried `ETag` / `Last-Modified` (T11, measure only).
@@ -264,10 +277,27 @@ class RequestLog:
             if counts["responses"]
         }
 
-    def record(self, host: str, *, robots: bool = False) -> None:
-        self.times[host].append((self._clock or _now)())
+    def record(self, host: str, *, robots: bool = False) -> float:
+        """Log a request to `host` as sent now; returns the time logged."""
+        when = (self._clock or _now)()
+        self.times[host].append(when)
         if robots:
             self.robots[host] += 1
+        return when
+
+    def move(self, host: str, logged: float, when: float) -> None:
+        """A request logged at `logged` really went out at `when` (a relayed one)."""
+        times = self.times.get(host, [])
+        if logged in times:
+            times[times.index(logged)] = when
+
+    def retract(self, host: str, logged: float, *, robots: bool = False) -> None:
+        """A request logged at `logged` was never sent: no shop saw it."""
+        times = self.times.get(host, [])
+        if logged in times:
+            times.remove(logged)
+            if robots and self.robots[host]:
+                self.robots[host] -= 1
 
     def pacing(self) -> dict:
         """`stats.pacing` (see makhzan_schemas.crawl)."""
@@ -389,6 +419,47 @@ def _pace_of(host: str, *, default: float = 0.0) -> float:
     return max(_HOST_PACE.get(host, default), asked or 0.0) * slowdown(host)
 
 
+class Turn:
+    """The slot `take_turn` last claimed in this task: what a relayed request corrects."""
+
+    __slots__ = ("host", "logged", "log", "robots")
+
+    def __init__(self, host: str, logged: float, log: RequestLog | None, robots: bool) -> None:
+        self.host, self.logged, self.log, self.robots = host, logged, log, robots
+
+
+#: The turn this task claimed last. Each request is sent in the task that took
+#: its turn, right after it, so the transport that sends it finds it here.
+_TURN: ContextVar[Turn | None] = ContextVar("crawl_turn", default=None)
+
+
+def claimed_turn(host: str) -> Turn | None:
+    """The turn this task claimed for `host`, if its last turn was for that host."""
+    turn = _TURN.get()
+    return turn if turn is not None and turn.host == host else None
+
+
+def sent_at(turn: Turn | None, when: float) -> None:
+    """The request of `turn` went out at `when` (`_now` time), not when its turn was taken.
+
+    For a relayed request, sent by a fetcher some time after the turn: the
+    request log (`stats.pacing`) gets the real time, and the gate measures the
+    next request to the host from it, so the published floor holds between
+    the times the shop saw.
+    """
+    if turn is None:
+        return
+    if turn.log is not None:
+        turn.log.move(turn.host, turn.logged, when)
+    _LAST_SENT[turn.host] = max(_LAST_SENT.get(turn.host, when), when)
+
+
+def never_sent(turn: Turn | None) -> None:
+    """The request of `turn` never left: it is taken out of the request log."""
+    if turn is not None and turn.log is not None:
+        turn.log.retract(turn.host, turn.logged, robots=turn.robots)
+
+
 async def take_turn(host: str, *, robots: bool = False) -> None:
     """Wait until `host` may be sent its next request, then claim the slot.
 
@@ -404,10 +475,11 @@ async def take_turn(host: str, *, robots: bool = False) -> None:
             remaining = last + _pace_of(host) - _now()
             if remaining > 0:
                 await asyncio.sleep(remaining)
-        _LAST_SENT[host] = _now()
+        _LAST_SENT[host] = now = _now()
         log = _REQUEST_LOG.get()
         if log is not None:
-            log.record(host, robots=robots)
+            now = log.record(host, robots=robots)
+        _TURN.set(Turn(host, now, log, robots))
 
 
 async def _wait_for_host(host: str) -> None:
@@ -438,13 +510,16 @@ def make_client(*, identity: Identity | None = None, **kwargs) -> httpx.AsyncCli
         # The run's egress (worker/egress.py): None, httpx's own, without a pool.
         if (transport := transport_for_run()) is not None:
             kwargs["transport"] = transport
+    # A relayed request is signed by the broker when a fetcher leases it
+    # (worker/relay.py), so the signature's minute starts when it is sent.
+    auth = None if is_relayed(kwargs.get("transport")) else identity.auth
     # Redirects are followed by `_request`, one hop at a time: followed here,
     # httpx sent each hop at once, past the pace gate and missing from the
     # request log, so a shop's server could see two requests a few ms apart
     # under a page that publishes "at least 15 seconds".
     return httpx.AsyncClient(
         headers=dict(identity.headers),
-        auth=identity.auth,
+        auth=auth,
         timeout=httpx.Timeout(30.0),
         follow_redirects=False,
         **kwargs,
