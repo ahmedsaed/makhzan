@@ -1013,6 +1013,30 @@ class AiWorker(Base):
     last_hello: Mapped[dict | None] = mapped_column(JSONB)
 
 
+class CrawlFetcher(Base):
+    """A machine allowed to send a site's crawl requests (docs/crawler-fetch-broker.md).
+
+    Like an AI worker: one bearer token, stored only as its sha256, issued and
+    revoked by `./makhzan fetcher`. It leases only requests queued for its
+    `site` (a source's `egress = "site:<site>"`). It holds nothing else: no
+    database, configuration or adapter code lives on the fetcher.
+    """
+
+    __tablename__ = "crawl_fetchers"
+
+    id: Mapped[int] = mapped_column(SmallInteger, Identity(), primary_key=True)
+    name: Mapped[str] = mapped_column(String(64), unique=True, nullable=False)
+    site: Mapped[str] = mapped_column(String(32), nullable=False)
+    token_sha256: Mapped[bytes] = mapped_column(LargeBinary(32), unique=True, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+    revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    last_seen_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    #: Its last hello: versions (httpx, Python, OpenSSL), allow-list, image.
+    last_hello: Mapped[dict | None] = mapped_column(JSONB)
+
+
 class AiListingState(Base):
     """What the candidates trigger last saw of each listing (P5).
 
