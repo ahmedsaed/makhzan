@@ -484,6 +484,10 @@ class SourceAdapter(ABC):
     #: cycle are skipped, so consecutive runs work through the rest and the cycle
     #: closes once every partition has been swept.
     max_partitions_per_run: int | None = None
+    #: This shop's own category names that mean "a service, not stock", beyond
+    #: the "Services" every shop is checked for (`normalize.not_a_product`).
+    #: Set from sources.toml by adapters that accept the key.
+    service_categories: tuple[str, ...] = ()
 
     #: True when the source's categories cover its whole catalogue, so a crosswalk
     #: miss means "genuinely unmapped" rather than "this listing was tagged by

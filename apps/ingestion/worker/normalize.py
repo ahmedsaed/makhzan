@@ -98,21 +98,28 @@ _FEE_TITLE = re.compile(
 _SERVICE_CATEGORIES = {"service", "services"}
 
 
-def not_a_product(title: str | None, categories: list[str] | None = None) -> str | None:
+def not_a_product(
+    title: str | None,
+    categories: list[str] | None = None,
+    service_categories: tuple[str, ...] | list[str] = (),
+) -> str | None:
     """Why a catalogue entry is not a product, or None if it is one.
 
     Deliberately narrow — the whole title has to be the placeholder or the fee,
     and the category has to be exactly "Services" — because a false positive is
     a real product silently dropped. "Disc Brake Pad & Caliper Service Tool Kit"
     and "Automatic Delivery System for Greases" are products; "Local Delivery"
-    and "3D Printing Service" filed under Services are not.
+    and "3D Printing Service" filed under Services are not. A shop that files
+    services under a name of its own ("Custom Printing Service") lists it in its
+    source's `service_categories`, matched exactly like "Services".
     """
+    services = _SERVICE_CATEGORIES | {normalize_category_name(c) for c in service_categories}
     text = normalize_category_name(title)
     if _PLACEHOLDER_TITLE.fullmatch(text):
         return "placeholder title"
     if _FEE_TITLE.fullmatch(text):
         return "delivery fee"
-    if any(normalize_category_name(c) in _SERVICE_CATEGORIES for c in categories or []):
+    if any(normalize_category_name(c) in services for c in categories or []):
         return "filed as a service"
     return None
 

@@ -118,8 +118,12 @@ class ShopifyAdapter(SourceAdapter):
         skip_collections: Sequence[str] = (),
         end_on_short_page: str = SHADOW,
         sku_is_part_number: bool = False,
+        service_categories: Sequence[str] = (),
     ) -> None:
         self.source_id = source_id
+        #: product_types (or collections) this shop files a service under, such
+        #: as a printing fee: skipped like "Services" (`normalize.not_a_product`).
+        self.service_categories = tuple(service_categories)
         #: This shop's SKU is the manufacturer's part number, verified against
         #: its catalogue (sources.toml says how). Off by default: most shops'
         #: SKUs are private codes that match across shops only by accident.
