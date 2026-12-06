@@ -18,9 +18,9 @@ jobs:
       # which turned CI red on untouched files. Keep in step with poetry.lock.
       - run: pip install ruff==0.15.21
       - name: Ruff check
-        run: ruff check packages apps/api apps/ingestion scripts ml
+        run: ruff check packages apps/api apps/ingestion apps/fetcher scripts ml
       - name: Ruff format check
-        run: ruff format --check packages apps/api apps/ingestion scripts ml
+        run: ruff format --check packages apps/api apps/ingestion apps/fetcher scripts ml
 
   tests:
     name: Ingestion tests
@@ -55,6 +55,10 @@ jobs:
         working-directory: apps/ingestion
         # ml/tests: no database and no model; the ingestion env has makhzan_schemas.
         run: poetry run pytest -c pyproject.toml ../../ml/tests
+      - name: Pytest (crawl fetcher)
+        working-directory: apps/ingestion
+        # apps/fetcher/tests: no database; its pins are a subset of the ingestion env's.
+        run: poetry run pytest -c pyproject.toml ../fetcher/tests
 
   api-tests:
     name: API tests

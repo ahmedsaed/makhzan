@@ -1,0 +1,52 @@
+# The crawl fetcher on a site's machine (docs/crawler-fetch-broker.md, "Deploying a fetcher"):
+# this file, a .env beside it (.env.example lists what) and the fetcher's token file. Containers
+# only: no host timers, scripts or firewall rules. The first site is "eg", the home server.
+#
+#   docker compose up -d                              # start (and after every change)
+#   docker compose pull && docker compose up -d       # update to the latest tested image
+#   docker compose logs -f fetcher                    # one line per request it sends
+#
+# The fetcher holds no database, no configuration of the crawl and no adapter code. It leases
+# requests from the broker over Tailscale, sends exactly them from this machine's IPv4 address,
+# and posts back what came back. Production keeps the pace, robots.txt and the signing key.
+
+name: makhzan-fetcher
+
+services:
+  fetcher:
+    image: ${FETCHER_IMAGE:-ghcr.io/ahmedsaed/makhzan/crawl-fetcher:latest}
+    restart: unless-stopped
+    init: true
+    user: "${UID:-1000}:${GID:-1000}"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    environment:
+      # http://<the cloud server's tailscale ip>:8100/crawl/v1 (the broker's BROKER_BIND).
+      FETCHER_BROKER_URL: ${FETCHER_BROKER_URL:?set FETCHER_BROKER_URL in .env}
+      # The hosts of the shops whose egress is this site, comma-separated (`*.example.com` for
+      # subdomains). Anything else the broker hands over is refused unsent, and that run stops.
+      FETCHER_ALLOW_HOSTS: ${FETCHER_ALLOW_HOSTS:?set FETCHER_ALLOW_HOSTS in .env}
+      FETCHER_TOKEN_FILE: /run/secrets/makhzan-fetcher-token
+      FETCHER_IMAGE: ${FETCHER_IMAGE:-ghcr.io/ahmedsaed/makhzan/crawl-fetcher:latest}
+      TZ: Africa/Cairo  # log timestamps only
+    volumes:
+      - ${FETCHER_TOKEN_FILE:?set FETCHER_TOKEN_FILE in .env}:/run/secrets/makhzan-fetcher-token:ro
+    # One request at a time, a page at most 16 MB: a small share of the machine.
+    cpus: 0.5
+    cpu_shares: 256
+    mem_limit: 256m
+    memswap_limit: 256m
+    pids_limit: 64
+    # A stop lets the request in flight finish (at most 90 s) and its answer be posted.
+    stop_grace_period: 150s
+    networks: [egress]
+    logging:
+      driver: json-file
+      options: { max-size: "10m", max-file: "5" }
+
+networks:
+  # An ordinary bridge: out to the shops over the machine's IPv4 address, and to the broker's
+  # Tailscale address through the host's routes. No IPv6 (Docker gives a bridge none unless
+  # asked), and the fetcher binds 0.0.0.0, so requests leave from the site's IPv4 address only.
+  egress: {}
