@@ -54,8 +54,10 @@ MAX_PAGES = 200
 #: the home page's picks and the catalogue itself.
 _MERCHANDISING_COLLECTIONS = ("frontpage", "all")
 
-#: What Shopify calls the one option of a product that has no options.
-_NO_OPTION = ("title", "default title")
+#: The one value Shopify gives the one option of a product that has no options.
+#: The option's name is translated into the shop's default language ("Title",
+#: "العنوان"), so only the value identifies it.
+_NO_OPTION_VALUE = "default title"
 #: Values a spec table puts under "Brand" that name no brand.
 _NOT_A_BRAND = {"generic", "oem", "no brand", "none", "n/a", "na", "original", "unbranded"}
 #: Vendors that name no maker, as a shop types them in place of a brand: a safety
@@ -410,7 +412,7 @@ def _options(p: dict) -> dict[str, list[str]]:
         values = [str(v).strip() for v in option.get("values") or [] if str(v).strip()]
         if not name or not values:
             continue
-        if name.lower() == _NO_OPTION[0] and [v.lower() for v in values] == [_NO_OPTION[1]]:
+        if [v.lower() for v in values] == [_NO_OPTION_VALUE]:
             continue
         options[name] = values
     return options

@@ -28,6 +28,11 @@ TAXONOMY: list[tuple[str, str, str, str | None]] = [
     ("tie-downs", "Tie-Downs", "أحزمة التثبيت", "vehicle-accessories"),
     ("car-care", "Car Care", "العناية بالسيارة", "vehicle-accessories"),
     ("belts", "Belts", "السيور", "vehicle-accessories"),
+    # A car's service filters: oil, fuel, engine-air and cabin-air. Industrial
+    # and heavy-engine filters bought by maker's number (Donaldson, Fleetguard)
+    # stay in seals-bearings' filtration.
+    ("vehicle-filters", "Vehicle Filters", "فلاتر السيارات", "vehicle-accessories"),
+    ("wiper-blades", "Wiper Blades", "مساحات الزجاج", "vehicle-accessories"),
 ]
 
 AUTOMOTIVE = register_profile(

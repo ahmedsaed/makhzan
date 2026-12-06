@@ -33,6 +33,10 @@ TAXONOMY: list[tuple[str, str, str, str | None]] = [
     ("fall-protection", "Fall Protection", "الحماية من السقوط", "personal-protection"),
     ("first-aid", "First Aid", "الإسعافات الأولية", "personal-protection"),
     ("safety-signage", "Safety Signage", "لافتات التحذير", "personal-protection"),
+    # Isolating a machine's energy before work on it: safety padlocks, hasps that
+    # take several locks, breaker, valve and plug lockouts, danger tags, and the
+    # stations and kits they come in. A plain door or gate padlock is security.
+    ("lockout-tagout", "Lockout / Tagout", "العزل والإقفال", "personal-protection"),
     ("fire-extinguishers", "Fire Extinguishers", "طفايات الحريق", "fire-protection"),
     ("fire-alarms", "Fire Alarms & Evacuation", "إنذار وإخلاء", "fire-protection"),
     ("fire-cabinets", "Cabinets, Reels & Racks", "خزائن وبكرات الحريق", "fire-protection"),
