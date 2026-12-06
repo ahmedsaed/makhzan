@@ -63,7 +63,7 @@ from worker.http import (
 )
 from worker.egress import configured_pool, using_egress
 from worker.identity import Identity, identity_for, using_identity
-from worker.normalize import REVIEW_THRESHOLD, not_a_product
+from worker.normalize import FOREIGN_PRICE, REVIEW_THRESHOLD, not_a_product
 from worker import recheck
 from worker.pause import paused_reason
 from worker.sources.base import CONTACT_PART, ConfirmStopped, SourceAdapter, SupplierInfo
@@ -371,6 +371,7 @@ async def _ingest_item(
     categories: Counter | None = None,
     via: str = "sweep",
     seen_in_cycle: str | None = None,
+    foreign_prices: Counter | None = None,
 ) -> str | None:
     """Normalize and upsert one item, or route it to review. Raises on bad items.
 
@@ -408,6 +409,9 @@ async def _ingest_item(
     domain = mapped[0] if mapped else default_domain
     slug = mapped[1] if mapped else None
     norm = adapter.normalize(raw, domain)
+    if foreign_prices is not None and (shown := (norm.attributes or {}).get(FOREIGN_PRICE)):
+        # Stored unpriced (worker/normalize.py); counted per currency for the run.
+        foreign_prices[f"{FOREIGN_PRICE}:{shown.get('currency')}"] += 1
     if token := adapter.change_token(raw):
         # Free: read off the list page. The details stage compares it with the
         # one stored when the product page was last read.
@@ -824,6 +828,7 @@ async def _sweep_partition(
                     record_history=not ephemeral,  # a `limit=` run leaves no history
                     categories=None if ephemeral else categories,
                     seen_in_cycle=seen_in_cycle,
+                    foreign_prices=tally,
                 )
                 if skipped and not_products is not None:
                     not_products[f"{raw.title} ({skipped})"] += 1
@@ -1969,6 +1974,13 @@ async def _logged_run(
         if not_products:
             # Named, so a wrongly skipped real product is visible in the run.
             stats["not_products"] = dict(not_products.most_common(25))
+        if foreign := {
+            key.split(":", 1)[1]: n
+            for key, n in tally.items()
+            if key.startswith(f"{FOREIGN_PRICE}:") and n
+        }:
+            # Prices shown in another currency, stored unpriced: by currency.
+            stats["foreign_prices"] = foreign
         if details:
             stats["details"] = details
         if requests := _requests_sent(

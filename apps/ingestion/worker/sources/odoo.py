@@ -45,7 +45,7 @@ from makhzan_schemas.enums import SourceType
 from selectolax.parser import HTMLParser
 
 from worker.http import HostBackingOff, get_text, make_client
-from worker.normalize import parse_price
+from worker.normalize import currency_of, parse_price
 from worker.robots import DisallowedByRobots, RobotsUnavailable
 from worker.richtext import (
     documents_from_html,
@@ -421,8 +421,11 @@ class OdooAdapter(SourceAdapter):
         price_el = card.css_first('[itemprop="price"]') or card.css_first(".oe_currency_value")
         price_text = price_el.text(strip=True) if price_el else None
 
-        currency_el = card.css_first('[itemprop="priceCurrency"]')
-        currency = currency_el.text(strip=True) if currency_el else "EGP"
+        # The currency the card shows, never assumed: a shop can serve another
+        # pricelist to a visitor abroad (one serves euros to a non-Egyptian
+        # address), and normalization stores any price not in pounds unpriced.
+        # Only a card that shows no currency at all is read as pounds.
+        currency = _card_currency(card) or "EGP"
 
         # The card's subtitle (Odoo's "sales description"). Its lines are <br>s,
         # and reading it with text(strip=True) ran them together: "Switching
@@ -576,6 +579,37 @@ def _change_token(img_src: str | None) -> str | None:
     values = parse_qs(urlsplit(img_src).query).get("unique") or []
     token = values[0].strip() if values else ""
     return token if 0 < len(token) <= 64 else None
+
+
+def _card_currency(card) -> str | None:
+    """The currency a card's price is shown in (ISO code), or None when it shows none.
+
+    Microdata first (`priceCurrency`, in its `content` or its text); else the
+    symbol Odoo prints beside the value inside the monetary span, before or
+    after it by the currency's position: `<span class="oe_currency_value">
+    43.68</span>&nbsp;€` or `… 2,551.43</span>&nbsp;LE`, from the first value
+    not struck through (`<del>`, the list price of a reduced product).
+    """
+    meta = card.css_first('[itemprop="priceCurrency"]')
+    if meta is not None:
+        shown = meta.attributes.get("content") or meta.text(strip=True)
+        if shown:
+            return currency_of(shown)
+    value = next((v for v in card.css(".oe_currency_value") if not _struck(v)), None)
+    if value is None or value.parent is None:
+        return None
+    around = value.parent.text(deep=True).replace(value.text(deep=True), "", 1)
+    return currency_of(around)
+
+
+def _struck(node) -> bool:
+    """Whether `node` sits inside a `<del>`."""
+    parent = node.parent
+    while parent is not None:
+        if parent.tag == "del":
+            return True
+        parent = parent.parent
+    return False
 
 
 def _compare_at(card, price_text: str | None) -> str | None:

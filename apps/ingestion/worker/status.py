@@ -27,7 +27,7 @@ from datetime import datetime, timedelta, timezone
 from makhzan_schemas import crawl
 from makhzan_schemas.db import SessionLocal
 from makhzan_schemas.domains.crosswalks import fold_names, load_crosswalk, normalize_category_name
-from makhzan_schemas.enums import IngestionStatus, ListingStatus, ReviewStatus
+from makhzan_schemas.enums import DEFAULT_CURRENCY, IngestionStatus, ListingStatus, ReviewStatus
 from makhzan_schemas.models import (
     IngestionRun,
     Listing,
@@ -1369,6 +1369,10 @@ async def collect_catalog(session, source_filter: str | None) -> list[dict]:
                 func.count(Listing.id).filter(Listing.price.is_(None), on_request),
                 func.max(Listing.last_verified_at),
                 func.count(Listing.id).filter(~Listing.from_listed_source()),
+                # Shown in another currency, so stored unpriced (worker/normalize.py).
+                func.count(Listing.id).filter(
+                    Listing.price.is_(None), Listing.currency != DEFAULT_CURRENCY
+                ),
             )
             .join(Listing, Listing.supplier_id == Supplier.id)
             .group_by(Supplier.slug, Listing.domain)
@@ -1377,7 +1381,12 @@ async def collect_catalog(session, source_filter: str | None) -> list[dict]:
     ).all()
     keys = ("shop", "domain", "total", "archived", "uncategorized", "unpriced", "on_request")
     return [
-        {**dict(zip(keys, row[:7], strict=True)), "verified": row[7], "hidden": row[8]}
+        {
+            **dict(zip(keys, row[:7], strict=True)),
+            "verified": row[7],
+            "hidden": row[8],
+            "foreign_currency": row[9],
+        }
         for row in rows
         if not source_filter or source_filter in row[0]
     ]
@@ -1407,6 +1416,11 @@ async def catalog(session, source_filter: str | None) -> None:
             f"  {r['shop']:22s} {r['domain']:12s} {r['total']:>7} {r['archived']:>9} {uncat}"
             f" {noprice} {r['on_request']:>7}  {_age(r['verified'])}"
             + (f"  {YELLOW}{r['hidden']} hidden (listed = false){RESET}" if r["hidden"] else "")
+            + (
+                f"  {RED}{r['foreign_currency']} priced in another currency, stored unpriced{RESET}"
+                if r["foreign_currency"]
+                else ""
+            )
         )
     await price_history(session)
 
