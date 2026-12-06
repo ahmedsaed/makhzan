@@ -429,3 +429,19 @@ async def test_same_slug_can_exist_in_two_domains(other_domain):
     async with SessionLocal() as s:
         rows = (await s.execute(select(Category).where(Category.slug == "tools"))).scalars().all()
     assert {c.domain for c in rows} == {"electronics", TEST_DOMAIN}
+
+
+@pytest.mark.parametrize(
+    ("title", "expected"),
+    [
+        # Safety Masr's, filed under "work site safety" beside window film.
+        ("Lock Out Cable Lockout CBL41", "lockout-tagout"),
+        ("Lockout LT03", "lockout-tagout"),
+        ("Lock Out Padlock AH12", "lockout-tagout"),
+        # A plain padlock is security:locks, never guessed as lockout gear.
+        ("Combination Padlock 4 Digit", None),
+        ("3M Window Film", None),
+    ],
+)
+def test_safety_infers_lockout_from_the_title(title, expected):
+    assert get_profile("safety").resolve_category_slug(["work site safety"], title) == expected
