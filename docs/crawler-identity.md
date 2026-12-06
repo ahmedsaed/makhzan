@@ -214,7 +214,8 @@ published and given reverse DNS.
   address or twenty. Never pace per address.
 - **The set is fixed** (owner, 2026-11-23). It grows only with the crawler,
   never in answer to a block: a shop that refuses us is written to, as in
-  step 5 above, and a blocked shop is never moved to fresh addresses.
+  step 5 above, and a blocked shop is never moved to fresh addresses. The one
+  amendment is a site, below (owner, 2026-12-07).
 - **Fallback.** A connection that fails over IPv6 (no IPv6 address for the
   host, refused, a connect timeout) is retried once over IPv4. Only failures
   before anything was sent fall back, so a shop never gets a request twice.
@@ -267,7 +268,36 @@ crawler.merope.dev +short` (or `A` for a dedicated IPv4) lists the address.
 3. Watch **EGRESS** after the next run. If the shop's IPv6 keeps failing, set
    it back to `"ipv4"`: that is a connectivity call, not a block.
 
-Blocked shops stay disabled whatever their egress.
+Blocked shops stay disabled whatever their egress, with the one exception
+below.
+
+## Where requests leave from: another site
+
+`egress = "site:<name>"` sends a source's requests from a fetcher on a machine
+at that site, relayed by the broker; the first site is `eg`, the home server
+in Egypt (`docs/crawler-fetch-broker.md`). Production keeps everything else:
+the pace gate, robots.txt, the identity, and the signature, which the broker
+adds as each request is leased, with the key that never leaves the cloud
+server. No fetcher, no request: the run stops, and nothing is ever sent from
+the cloud server instead.
+
+**When a site is chosen** (owner, 2026-12-07, amending the 2026-11-23 rule
+above):
+
+- for where a shop's content must be read from (a shop serving a foreign
+  pricelist to an address outside Egypt), or
+- by the owner's ruling for that shop, to read a shop whose network-wide
+  data-centre filter refuses us along with every other data-centre client
+  (Cloudflare Bot Fight Mode, for the two shops moved on that date).
+
+**Never** to evade a block aimed at us, and **never** by changing identity: a
+relayed shop stays on `makhzanbot`, signed, so it can still block us by name
+(robots.txt, a rule on our token or signature). A shop that does block
+makhzanbot specifically goes back to paused.
+
+The home server's IPv4 address carries other traffic, so like the cloud
+server's own IPv4 it is not published; /how-we-crawl says only that some
+shops are read from an address in Egypt.
 
 ## Deployment notes
 

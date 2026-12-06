@@ -18,6 +18,7 @@ apps/web         Next.js consumer frontend (pnpm, shadcn/Base UI, English only, 
 apps/api         FastAPI read-only API over Postgres + Meilisearch
 apps/ingestion    Arq worker: source adapters -> normalize -> upsert -> review queue;
                   admin/ is the internal dashboard (Tailscale only, docs/admin.md)
+apps/fetcher     Crawl fetcher: sends a site's relayed requests (docs/crawler-fetch-broker.md)
 packages/schemas  SQLAlchemy models, Alembic migrations, taxonomy, grouping, search contract
 ml/               AI matching: the worker (makhzan_ml/worker), its images and tests;
                   deploy/home-server/ is the home server's stack; experiments/ is research only
@@ -555,6 +556,25 @@ pipeline sets, read by `make_client` and robots.txt. The pool file's `publish: t
 the list on /how-we-crawl and `/crawler-addresses.json` (via `worker_state`
 and `GET /crawler/addresses`), and is set only once every address's reverse
 DNS exists.
+
+**A site sends a source's requests from elsewhere: `egress = "site:eg"`**
+(`worker/relay.py`, `makhzan_schemas/crawl_relay.py`,
+`docs/crawler-fetch-broker.md`). Production stays the brain (turns at the
+pace gate, robots.txt, redirects, parsing); each request is queued in Redis,
+leased by the broker (`/crawl/v1` on the AI broker's service) to a fetcher of
+that site (`apps/fetcher`, its own image, no database or config), signed by
+the broker at lease time, sent once, and returned as an ordinary
+`httpx.Response`. `stats.pacing` and the gate take the fetcher's send time
+(lease time plus its own measured delay, on the cloud server's clock). No
+fetcher within 120 s, or a request refused unsent, raises
+`FetcherUnavailable` (a `HostBackingOff`): the run stops, cursors kept; it
+**never** falls back to sending directly, and a leased request is never
+re-leased. A site is chosen for where a shop's content must be read from, or,
+by the owner's ruling per shop, for a shop whose network-wide data-centre
+filter refuses us (owner, 2026-12-07, amending 2026-11-23): never to evade a
+block aimed at us, never with a change of identity; a relayed shop stays on
+makhzanbot, signed, and one that blocks makhzanbot goes back to paused.
+`./makhzan fetcher add|list|revoke`; FETCHERS in `make status`.
 
 `python -m worker.probe` (wrapped by `./makhzan probe`, `scripts/probe-suppliers.sh` and `make probe`)
 answers "is it the headers or is it us?". For each source it requests the real

@@ -59,8 +59,10 @@ makes Docker publish on every interface, the public one included.
 ## Configuration
 
 Interpolated from `.env.prod` into the service's `environment:`. Only these
-reach the broker, not the whole env file: it holds no crawler signing key,
-search key or report salt.
+reach the broker, not the whole env file: no search key or report salt. Since
+the crawl relay (`docs/crawler-fetch-broker.md`, owner 2026-12-07) it does
+hold the crawler's signing key: the same service serves `/crawl/v1` to crawl
+fetchers and signs each relayed request as it leases it.
 
 | Variable | What |
 |---|---|
@@ -69,6 +71,7 @@ search key or report salt.
 | `BROKER_BIND` | Where its port is published: the server's Tailscale IP and port (default `127.0.0.1:8100`). |
 | `AI_BROKER_ADMIN_TOKEN_SHA256` | The sha256 of the admin token for `GET /ai/v1/status`. Written by `./makhzan ai admin-token`. Empty: `/status` refuses everyone. |
 | `AI_BROKER_MAX_BODY` | Optional; bytes, default 262144. |
+| `MAKHZANBOT_SIGNING_KEY` | The crawler's Web Bot Auth key, the worker's own: signs relayed crawl requests at lease time. Unset: a signed source's relayed requests are refused unsent (`sign_failed`). |
 | `REBUILD_WINDOW_SECONDS` | Optional; must match the worker's (default 600), so both share one rebuild job id per window. |
 | `GIT_SHA` | Baked into the image at build; what `/health` reports. |
 

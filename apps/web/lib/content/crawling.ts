@@ -211,6 +211,11 @@ export const crawlingContent = {
     },
     /** Shown while no address list is published. */
     noAddresses: "We do not publish our IP addresses: the signature is the proof.",
+    /** Shown either way: some shops' requests are sent from a machine in Egypt
+     *  (docs/crawler-fetch-broker.md). Its address carries other traffic, so it
+     *  is not published, like the server's own IPv4. */
+    elsewhere:
+      "Some shops are read from an address in Egypt instead, by the same crawler, signed and paced the same way.",
     /** Shown beside the published list. */
     withAddresses: {
       title: "The addresses help you allow us. The signature is the proof:",

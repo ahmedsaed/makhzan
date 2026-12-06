@@ -365,10 +365,12 @@ function Recognise({
         {addresses ? (
           <span className="text-ink-2">
             <b className="font-semibold text-ink">{verify.withAddresses.title}</b>{" "}
-            {verify.withAddresses.body}
+            {verify.withAddresses.body} {verify.elsewhere}
           </span>
         ) : (
-          <b className="font-semibold text-ink">{verify.noAddresses}</b>
+          <span className="text-ink-2">
+            <b className="font-semibold text-ink">{verify.noAddresses}</b> {verify.elsewhere}
+          </span>
         )}
       </div>
     </Section>
