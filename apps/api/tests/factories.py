@@ -191,6 +191,7 @@ async def make_source(
     supplier: Supplier,
     source_id: str | None = None,
     listed: bool = True,
+    ai_matching: bool = True,
 ) -> Source:
     """A `sources` row naming `supplier`. Its id defaults to the supplier's slug,
     which is the `source` `make_listing` stamps on a listing."""
@@ -199,6 +200,7 @@ async def make_source(
         adapter="woocommerce",
         base_url=f"https://{supplier.slug}.test",
         listed=listed,
+        ai_matching=ai_matching,
         supplier={"slug": supplier.slug, "name": supplier.name},
         config={},
     )

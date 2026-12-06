@@ -129,6 +129,22 @@ the next rebuild and reindex, not at the sync. /how-we-crawl still names a
 hidden shop: we do crawl it. `make status` (SWEEP PROGRESS, CATALOG) and the
 dashboard's Crawl and Catalog pages mark it hidden.
 
+**`ai_matching = false` keeps a shop out of AI matching, hiding nothing**
+(`Source.ai_matching`, rewritten by every sync like `listed`; owner,
+2026-12-06, for shops with Arabic-only titles until cross-language grouping is
+tested). Its listings are shown, searched and grouped by the rules and rulings
+as usual, but AI matching treats them as it treats a hidden shop's, through
+one predicate, `models.ai_source` (listed *and* not opted out): the producers
+(candidates, backlog, re-scores, audit) skip them, the broker cancels a job
+naming one ("a listing's source is out of AI matching"), the regroup's AI phase
+reads no decision involving one, neither a "same" nor a judge-floor "no"
+(its `effect` reads `inactive`), and `./makhzan ai import` stores such a
+pair's scores but writes no decision. Flipped back, its listings are new to
+`ai_listing_state` and offered then. `make status` SWEEP PROGRESS and the
+dashboard's Crawl page say "no AI matching". AI matching serves electronics
+only today (`policy.DOMAINS`), so for a shop with no electronics listings this
+changes nothing until departments widen: it is a guard.
+
 **A shop's contact details have two writers, merged per field.** What a person
 read where the shop's details are published (its site, its Facebook, its Google
 Maps listing, which the shop may not have claimed) goes in its

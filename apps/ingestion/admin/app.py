@@ -53,7 +53,7 @@ from worker.admin_jobs import (
 )
 from worker.overrides import OverrideRefused, add_override
 from worker.reports import review_reports, ruling_line
-from worker.status import HIDDEN_TEXT
+from worker.status import HIDDEN_TEXT, NO_AI_TEXT
 
 from admin import auth, data
 from admin.render import filters
@@ -470,7 +470,7 @@ async def crawl_view(request: Request):
         request,
         "crawl.html",
         "crawl",
-        {"c": view, "max_limit": MAX_LIMIT, "hidden_text": HIDDEN_TEXT},
+        {"c": view, "max_limit": MAX_LIMIT, "hidden_text": HIDDEN_TEXT, "no_ai_text": NO_AI_TEXT},
     )
 
 

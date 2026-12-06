@@ -169,6 +169,7 @@ async def _sweeps(session) -> tuple[dict, list[dict]]:
                 "state": "paused" if status.is_paused(row.enabled, row.paused_at) else "never",
                 "disabled": not row.enabled,
                 "hidden": not row.listed,
+                "no_ai": not row.ai_matching,
                 "paused": (
                     {"at": row.paused_at, "by": row.paused_by, "note": row.pause_note}
                     if row.paused_at
