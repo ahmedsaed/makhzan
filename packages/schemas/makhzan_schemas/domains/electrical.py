@@ -9,7 +9,8 @@ inside a taxonomy built around resistors and dev boards would serve neither.
 The catalogue is dominated by switchgear (breakers, contactors, overload relays)
 and control devices (push buttons, pilot lamps, PLCs), which is what an
 industrial panel is made of. Building installation (wire, wall plates, light
-fixtures) came with a second electrical shop, which sells to contractors too.
+fixtures) came with a second electrical shop, which sells to contractors too,
+and with it floor boxes and the drivers and ballasts lighting is run from.
 
 No identifier extraction. Manufacturers do use catalogue references here
 (Schneider LC1D09, Siemens 3RT), and they are genuine cross-supplier identifiers,
@@ -83,6 +84,9 @@ TAXONOMY: list[tuple[str, str, str, str | None]] = [
     # The cover frames and plates a wall switch or socket is finished with: a
     # separate purchase from the device behind it, so neither leaf can hold them.
     ("wall-plates", "Cover Plates & Frames", "إطارات وأغطية المفاتيح", "wiring-distribution"),
+    # Boxes set into the floor that hold sockets and data outlets, with their
+    # lids and inserts: neither a wall socket nor a panel enclosure.
+    ("floor-boxes", "Floor Boxes", "علب الأرضيات", "wiring-distribution"),
     # Lighting
     ("lamps", "Lamps & Bulbs", "لمبات", "lighting"),
     ("floodlights", "Floodlights", "كشافات", "lighting"),
@@ -90,6 +94,14 @@ TAXONOMY: list[tuple[str, str, str, str | None]] = [
     # Luminaires: ceiling, pendant, wall, outdoor, track and strip lighting, and
     # their shades and fittings. `lamps` is the bulb that goes in one.
     ("light-fixtures", "Light Fixtures", "وحدات الإضاءة", "lighting"),
+    # What a luminaire or lamp is run from rather than what gives the light: LED
+    # drivers, ballasts and ignitors for discharge lamps, and dimming modules.
+    (
+        "lighting-control-gear",
+        "Drivers, Ballasts & Control Gear",
+        "محولات وبلاستات الإضاءة",
+        "lighting",
+    ),
     # Power supply & quality
     ("ups", "UPS", "مصادر طاقة غير منقطعة", "power-quality"),
     ("power-supplies", "Power Supplies", "مصادر التغذية", "power-quality"),

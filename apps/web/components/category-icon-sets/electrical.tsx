@@ -471,6 +471,18 @@ export const ELECTRICAL_ICONS: Record<string, Glyph> = {
       </>
     ),
   },
+  "electrical:floor-boxes": {
+    label: "Floor Boxes",
+    kind: "category",
+    body: (
+      <>
+        <path d="M2 17.5h20" />
+        <path d="M5 17.5V12h14v5.5" />
+        <path d="M4 12h16" />
+        <path d="M9 14.75h0M15 14.75h0" />
+      </>
+    ),
+  },
   // Lighting
   "electrical:lamps": {
     label: "Lamps & Bulbs",
@@ -512,6 +524,17 @@ export const ELECTRICAL_ICONS: Record<string, Glyph> = {
         <path d="M12 2v5.5" />
         <path d="M5 16 8.5 7.5h7L19 16z" />
         <path d="M10 18.5a2 2 0 0 0 4 0" />
+      </>
+    ),
+  },
+  "electrical:lighting-control-gear": {
+    label: "Drivers, Ballasts & Control Gear",
+    kind: "category",
+    body: (
+      <>
+        <rect x="5" y="7.5" width="14" height="9" rx="1" />
+        <path d="M2 10h3M2 14h3M19 10h3M19 14h3" />
+        <path d="M8.5 12q1.75-2.5 3.5 0t3.5 0" />
       </>
     ),
   },
