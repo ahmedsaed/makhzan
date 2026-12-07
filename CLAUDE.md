@@ -143,7 +143,12 @@ pair's scores but writes no decision. Flipped back, its listings are new to
 `ai_listing_state` and offered then. `make status` SWEEP PROGRESS and the
 dashboard's Crawl page say "no AI matching". AI matching serves electronics
 only today (`policy.DOMAINS`), so for a shop with no electronics listings this
-changes nothing until departments widen: it is a guard.
+changes nothing until departments widen: it is a guard. No judge reads its
+listings, but one the rules grouped with an eligible listing moves with that
+cluster when an AI "same" between eligible listings joins it to another
+(owner, 2026-12-07: acceptable; every veto is still checked against it). An
+image older than this column refuses the key as adapter config, so publish the
+code before the configuration that uses it.
 
 **A shop's contact details have two writers, merged per field.** What a person
 read where the shop's details are published (its site, its Facebook, its Google

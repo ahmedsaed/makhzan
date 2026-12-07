@@ -244,7 +244,7 @@ def is_paused(enabled: bool, paused_at) -> bool:
 HIDDEN_TEXT = "hidden: listed = false in sources.toml; crawled, but nothing of it is on the site"
 #: What `ai_matching = false` means, as status and the dashboard say it.
 NO_AI_TEXT = (
-    "no AI matching: ai_matching = false in sources.toml; on the site, grouped by the rules only"
+    "no AI matching: ai_matching = false in sources.toml; on the site, no judge reads its listings"
 )
 
 
