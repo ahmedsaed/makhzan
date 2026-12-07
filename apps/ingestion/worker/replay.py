@@ -1,6 +1,6 @@
 """Load a catalogue already read into the database, sending nothing to the shop:
 
-    python -m worker.replay SOURCE_ID DUMP.jsonl
+    python -m worker.replay SOURCE_ID DUMP.jsonl [--force]
 
 Each line is one `RawItem` as the source's adapter returned it, plus the
 `partition` and `page` it came from (the measuring dumps of the computer
@@ -19,7 +19,8 @@ a listing the dump had that the shop has since dropped is archived by the first
 complete cycle, as any other.
 
 What it cannot be is fresh: a listing's `last_seen_at` and `last_verified_at`
-are the replay's time, not the read's. Replay a dump the day it was read.
+are the replay's time, not the read's. Replay a dump the day it was read, and
+only into a shop with no listings yet (refused otherwise, `--force` aside).
 """
 
 from __future__ import annotations
@@ -32,7 +33,9 @@ from pathlib import Path
 
 from makhzan_schemas.contracts import RawItem
 from makhzan_schemas.db import SessionLocal
-from makhzan_schemas.models import IngestionRun
+from makhzan_schemas.domains.crosswalks import normalize_category_name
+from makhzan_schemas.models import IngestionRun, Listing
+from sqlalchemy import func, select
 
 from worker import pipeline
 from worker.sources.base import Page, SourceAdapter
@@ -90,29 +93,79 @@ async def _no_pause(adapter: SourceAdapter) -> float:
     return 0.0
 
 
+class SourceHasListings(Exception):
+    """A replay only seeds a shop: onto stored listings it would write the
+    dump's prices and stock as current, revive what has been archived since,
+    and clear re-checks people asked for, all without reading the shop."""
+
+
+def replay_order(adapter: SourceAdapter, partitions: list[str]) -> list[str]:
+    """The dump's partitions, the crosswalk's preferred ones last, most preferred last.
+
+    A `limit=` run records no categories_seen, so a product filed under two
+    mapped categories takes the last one swept (CLAUDE.md); putting `prefer`
+    last makes that the one the crosswalk ranks first, as the first real cycle
+    would choose.
+    """
+    rank = {
+        normalize_category_name(name): i
+        for i, name in enumerate(getattr(adapter, "preferred_categories", ()) or ())
+    }
+    plain = [p for p in partitions if normalize_category_name(p) not in rank]
+    preferred = sorted(
+        (p for p in partitions if normalize_category_name(p) in rank),
+        key=lambda p: -rank[normalize_category_name(p)],
+    )
+    return plain + preferred
+
+
 async def replay_into(
     source_id: str,
     adapter: SourceAdapter,
     pages: dict[str, dict[int, list[RawItem]]],
     *,
     label: str,
+    force: bool = False,
 ) -> IngestionRun:
     """Run the pipeline over `pages` and say on the run that it was a replay.
+
+    Refused for a source that already has listings unless `force`
+    (`SourceHasListings`). The shop's per-run ceilings do not apply: they pace
+    requests, and none is sent, so the whole dump goes in; nor is anything
+    paced, so `_pace` (which would ask robots.txt for a Crawl-delay) is
+    replaced for the run.
 
     `stats.requests.pages` counts the pages the run took in, which here were
     read from a file: `stats.replay` says so. `stats.pacing`, what was sent, is
     empty, so /how-we-crawl counts nothing for it.
     """
+    if not force:
+        async with SessionLocal() as session:
+            stored = await session.scalar(
+                select(func.count()).select_from(Listing).where(Listing.source == source_id)
+            )
+        if stored:
+            raise SourceHasListings(f"{source_id} already has {stored} listings")
     replaying(adapter, pages)
-    run = await pipeline._run(source_id, adapter, list(pages), limit=REPLAY_LIMIT)
+    adapter.max_pages_per_run = None
+    adapter.max_partitions_per_run = None
+    adapter.target_cycle_days = None
+    paced = pipeline._pace
+    pipeline._pace = _no_pause  # type: ignore[assignment]
+    try:
+        run = await pipeline._run(
+            source_id, adapter, replay_order(adapter, list(pages)), limit=REPLAY_LIMIT
+        )
+    finally:
+        pipeline._pace = paced  # type: ignore[assignment]
     async with SessionLocal() as session:
-        stored = await session.get(IngestionRun, run.id)
-        stored.stats = {**(stored.stats or {}), "replay": {"dump": label, "sent": 0}}
+        stored_run = await session.get(IngestionRun, run.id)
+        stored_run.stats = {**(stored_run.stats or {}), "replay": {"dump": label, "sent": 0}}
         await session.commit()
     return run
 
 
-async def main(source_id: str, path: Path) -> None:
+async def main(source_id: str, path: Path, *, force: bool) -> None:
     errors = await load_adapters()
     if source_id in errors:
         raise SystemExit(f"{source_id} does not build: {errors[source_id]}")
@@ -121,10 +174,10 @@ async def main(source_id: str, path: Path) -> None:
     except KeyError:
         raise SystemExit(f"no source {source_id!r} in the sources table") from None
     pages = load_dump(path, source_id)
-    # Nothing is sent, so there is nothing to pace; `_pace` would otherwise ask
-    # the shop's robots.txt for its Crawl-delay.
-    pipeline._pace = _no_pause  # type: ignore[assignment]
-    run = await replay_into(source_id, adapter, pages, label=path.name)
+    try:
+        run = await replay_into(source_id, adapter, pages, label=path.name, force=force)
+    except SourceHasListings as exc:
+        raise SystemExit(f"{exc}: a replay only seeds a new shop (--force to override)") from None
     print(
         run.status,
         "partitions",
@@ -139,6 +192,7 @@ async def main(source_id: str, path: Path) -> None:
 
 
 if __name__ == "__main__":
-    if len(sys.argv) != 3:
+    args = [a for a in sys.argv[1:] if a != "--force"]
+    if len(args) != 2:
         raise SystemExit(__doc__)
-    asyncio.run(main(sys.argv[1], Path(sys.argv[2])))
+    asyncio.run(main(args[0], Path(args[1]), force="--force" in sys.argv[1:]))

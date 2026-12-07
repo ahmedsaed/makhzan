@@ -26,6 +26,8 @@ class _Shop(SourceAdapter):
     base_url = "https://replayed.test"
     polite_delay = 15.0
     placeholder_prices = frozenset({Decimal("1")})
+    # A shop's per-run ceiling paces requests; a replay sends none.
+    max_pages_per_run = 1
 
     def partitions(self) -> list[str]:
         return ["", "cpu"]
@@ -69,7 +71,6 @@ def no_network(monkeypatch):
             raise AssertionError("a replay asked for robots.txt")
 
     monkeypatch.setattr(robots_mod, "ROBOTS", _Robots())
-    monkeypatch.setattr(pipeline, "_pace", replay._no_pause)
 
 
 def test_a_dump_is_read_by_partition_and_page_and_a_repeated_page_counts_once(tmp_path):
@@ -136,3 +137,27 @@ async def test_a_replay_stores_the_catalogue_as_an_ephemeral_run_and_sends_nothi
     assert stored.stats["limit"] == replay.REPLAY_LIMIT
     assert stored.stats["pacing"]["requests"] == 0
     assert stored.stats["replay"] == {"dump": "d.jsonl", "sent": 0}
+
+
+async def test_a_shop_with_listings_is_not_replayed_into(tmp_path, no_network):
+    dump = tmp_path / "d.jsonl"
+    dump.write_text(_line("", 1, "a"))
+    adapter = _Shop()
+    pages = replay.load_dump(dump, adapter.source_id)
+    await replay.replay_into(adapter.source_id, adapter, pages, label="d.jsonl")
+    with pytest.raises(replay.SourceHasListings):
+        await replay.replay_into(adapter.source_id, _Shop(), pages, label="d.jsonl")
+    run = await replay.replay_into(adapter.source_id, _Shop(), pages, label="d.jsonl", force=True)
+    assert run.items_seen == 1
+
+
+def test_preferred_categories_are_replayed_last_the_most_preferred_last():
+    """A limit= run files a product under the last mapped category swept."""
+    adapter = _Shop()
+    adapter.preferred_categories = ("SSD", "RAM")
+    order = replay.replay_order(adapter, ["", "ssd", "hdd", "ram", "cpu"])
+    assert order == ["", "hdd", "cpu", "ram", "ssd"]
+
+
+def test_the_pace_is_restored_after_a_replay():
+    assert pipeline._pace is not replay._no_pause

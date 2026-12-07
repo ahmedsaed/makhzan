@@ -216,6 +216,42 @@ async def test_a_repeated_page_ends_it(monkeypatch):
     assert not page.has_more
 
 
+async def test_page_one_is_never_a_repeat_of_the_last_run(monkeypatch):
+    """The ids kept are the previous run's last page: a one-page partition
+    read again next run must not be taken for a repeat."""
+    adapter = _adapter(end_on_short_page="off")
+    html = _html("oc4_category_page1.html")
+    assert (await _page(adapter, monkeypatch, html, page=1))[0].has_more
+    page, _ = await _page(adapter, monkeypatch, html, page=1)
+    assert page.items and page.has_more
+
+
+async def _missing(adapter, monkeypatch, partition, page, status=404):
+    async def fake_get_text(client, url, params=None):
+        request = httpx.Request("GET", url, params=params)
+        response = httpx.Response(status, request=request)
+        raise httpx.HTTPStatusError("missing", request=request, response=response)
+
+    monkeypatch.setattr(oc, "get_text", fake_get_text)
+    return await adapter.fetch_page(partition, page)
+
+
+async def test_a_category_the_shop_deleted_is_an_empty_partition(monkeypatch):
+    """OpenCart answers 404 for a deleted category; failing it would hold the
+    cycle open every run. Its products are the whole-shop pass's to see."""
+    page = await _missing(_adapter(), monkeypatch, "cpu", 1)
+    assert page.items == [] and not page.has_more
+
+
+@pytest.mark.parametrize(
+    ("partition", "page", "status"),
+    [("", 1, 404), ("cpu", 2, 404), ("cpu", 1, 503)],
+)
+async def test_any_other_missing_page_still_fails(monkeypatch, partition, page, status):
+    with pytest.raises(httpx.HTTPStatusError):
+        await _missing(_adapter(), monkeypatch, partition, page, status)
+
+
 async def test_a_pager_with_products_and_no_cards_is_an_error_not_an_end(monkeypatch):
     html = _html("oc4_category_page1.html").replace("product-layout", "renamed-card")
     with pytest.raises(ValueError, match="no card"):
@@ -390,7 +426,7 @@ async def test_confirm_listed_reads_each_candidate_by_id():
             "555": (500, "oops"),
         }
     )
-    rows = [_Row("7919"), _Row("999"), _Row("2183"), _Row("555"), _Row("not-an-id")]
+    rows = [_Row("7919"), _Row("999"), _Row("2183"), _Row("not-an-id"), _Row("555")]
     out = await _adapter().confirm_listed(rows, fetcher)
     assert out.seen == {"7919"}
     assert out.absent == {"999", "not-an-id"}
@@ -399,6 +435,15 @@ async def test_confirm_listed_reads_each_candidate_by_id():
         label == "confirm" and params["route"] == "product/product"
         for label, _, params in fetcher.asked
     )
+
+
+async def test_a_server_error_stops_confirming_and_leaves_the_rest_unasked():
+    """A downed origin (521) is not asked about every remaining candidate."""
+    fetcher = _Fetcher({"1": (521, ""), "2": (404, ""), "3": (404, "")})
+    out = await _adapter().confirm_listed([_Row("1"), _Row("2"), _Row("3")], fetcher)
+    assert [params["product_id"] for _, _, params in fetcher.asked] == ["1"]
+    assert out.seen == set() and out.absent == set()
+    assert out.notes["stopped"] == "HTTP 521"
 
 
 async def test_confirm_listed_can_be_turned_off():

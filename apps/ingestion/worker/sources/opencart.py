@@ -230,7 +230,19 @@ class OpenCartAdapter(SourceAdapter):
     async def fetch_page(self, partition: str, page: int) -> Page:
         url, params = self._params(partition, page)
         async with make_client() as client:
-            html = await get_text(client, url, params or None)
+            try:
+                html = await get_text(client, url, params or None)
+            except httpx.HTTPStatusError as exc:
+                if partition and page == 1 and exc.response.status_code in (404, 410):
+                    # OpenCart answers 404 for a category the shop deleted or
+                    # disabled. Failing it would hold the cycle open every run
+                    # (and the details stage with it) until the crosswalk is
+                    # edited; its products are still seen by the whole-shop
+                    # pass, so it is an empty partition. Its key then never
+                    # appears, which the crosswalk drift report calls `unused`.
+                    self._prev_page_ids.pop(partition, None)
+                    return Page([], has_more=False)
+                raise
         tree = HTMLParser(html)
         grid = tree.css_first(".main-products")
         cards = grid.css(".product-layout") if grid is not None else []
@@ -241,7 +253,8 @@ class OpenCartAdapter(SourceAdapter):
             # markup changed. Ending here would archive the partition.
             raise ValueError(f"{url} {params}: the pager shows products but no card was read")
         ids = {item.external_id for item in items}
-        repeated = bool(ids) and ids == self._prev_page_ids.get(partition)
+        # Page 1 is never a repeat: the ids kept are the previous run's last page.
+        repeated = page > 1 and bool(ids) and ids == self._prev_page_ids.get(partition)
         self._prev_page_ids[partition] = ids
         stop = self.short_page.page(
             partition,
@@ -316,10 +329,17 @@ class OpenCartAdapter(SourceAdapter):
                 out.notes["stopped"] = f"{type(exc).__name__}: {exc}"[:200]
                 break
             except httpx.HTTPStatusError as exc:
-                if exc.response.status_code in (404, 410):
+                status = exc.response.status_code
+                if status in (404, 410):
                     out.absent.add(row.external_id)
-                else:
-                    failed += 1
+                    continue
+                failed += 1
+                if status >= 500:
+                    # The origin is down (El Badr answered 521 sixteen times in
+                    # one read): asking the rest would only send more requests
+                    # to it. They stay unasked, as the details stage leaves them.
+                    out.notes["stopped"] = f"HTTP {status}"
+                    break
                 continue
             if product_page_id(response.text) == external_id:
                 out.seen.add(row.external_id)
