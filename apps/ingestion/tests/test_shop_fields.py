@@ -392,6 +392,89 @@ def test_collections_never_make_the_source_authoritative():
     assert _adapter(collections=True, categories=CROSSWALK).authoritative_categories is False
 
 
+# Tags, offered after product_type and collections ------------------------- #
+
+TAG_CROSSWALK = {
+    **CROSSWALK,
+    "router bit": ("tools", "router-bits"),
+    "flap disc": ("tools", "abrasives"),
+}
+
+
+def _tagged(feed_tags, product_type: str = "", **kw):
+    adapter = _adapter(categories=TAG_CROSSWALK, **kw)
+    raw = adapter._to_raw({**_product("R20C"), "product_type": product_type, "tags": feed_tags})
+    return adapter, raw
+
+
+def test_tags_are_off_by_default():
+    """No existing shop's categories move: the tags are neither kept nor read."""
+    adapter, raw = _tagged(["Router Bit"])
+    assert "tags" not in raw.raw
+    assert adapter.source_categories(raw) == []
+    assert adapter.category_for(raw) is None
+
+
+def test_a_tag_maps_when_product_type_and_collections_miss():
+    adapter, raw = _tagged(["Bosch", "Router Bit", "Sale"], tags=True)
+    raw.raw["collections"] = ["Frontpage"]
+    assert raw.raw["tags"] == ["Bosch", "Router Bit", "Sale"]
+    assert adapter.category_for(raw) == ("tools", "router-bits")
+
+
+def test_tags_may_come_as_one_comma_separated_string():
+    _, raw = _tagged("Sale, Router Bit ,, Bosch", tags=True)
+    assert raw.raw["tags"] == ["Bosch", "Router Bit", "Sale"]
+
+
+def test_product_type_and_collections_come_before_tags():
+    adapter, raw = _tagged(["Router Bit"], product_type="Servo Motors", tags=True)
+    assert adapter.category_for(raw) == ("electronics", "servos")
+    adapter, raw = _tagged(["Router Bit"], tags=True, collections=True)
+    raw.raw["collections"] = ["ICs"]
+    assert adapter.category_for(raw) == ("electronics", "ics")
+
+
+def test_between_two_mapped_tags_the_alphabet_decides_not_the_shops_order():
+    for order in (["Router Bit", "Flap Disc"], ["Flap Disc", "Router Bit"]):
+        adapter, raw = _tagged(order, tags=True)
+        assert adapter.category_for(raw) == ("tools", "abrasives")
+
+
+def test_prefer_ranks_across_collections_and_tags():
+    adapter, raw = _tagged(["Router Bit"], tags=True, collections=True, prefer=["Router Bit"])
+    raw.raw["collections"] = ["ICs"]
+    assert adapter.category_for(raw) == ("tools", "router-bits")
+
+
+def test_prefer_with_tags_alone_is_accepted():
+    adapter, raw = _tagged(["Router Bit", "Flap Disc"], tags=True, prefer=["Router Bit"])
+    assert adapter.category_for(raw) == ("tools", "router-bits")
+
+
+def test_tags_never_make_the_source_authoritative():
+    assert _adapter(tags=True, categories=TAG_CROSSWALK).authoritative_categories is False
+
+
+def test_drift_sees_tags_and_the_services_check_does_not():
+    from collections import Counter
+
+    from worker.normalize import not_a_product
+    from worker.pipeline import _crosswalk_drift
+
+    adapter, raw = _tagged(["Router Bit", "Impact Socket"], product_type="Sensor", tags=True)
+    seen = adapter.source_categories(raw)
+    assert seen == ["Sensor", "Impact Socket", "Router Bit"]
+    drift = _crosswalk_drift(adapter, Counter(seen), complete=True)
+    assert drift["unmapped"] == {"Impact Socket": 1}
+    # A tag is not where a shop files a product: one tagged "Services" is kept,
+    # since a skip deletes stock. Its product_type still decides.
+    _, tagged = _tagged(["Services"], tags=True)
+    assert not_a_product(tagged.title, adapter.service_categories_of(tagged), ()) is None
+    _, service = _tagged([], product_type="Services", tags=True)
+    assert not_a_product(service.title, adapter.service_categories_of(service), ()) is not None
+
+
 # --------------------------------------------------------------------------- #
 # Odoo: the card's change token
 # --------------------------------------------------------------------------- #

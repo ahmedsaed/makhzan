@@ -22,6 +22,11 @@ What the feed does NOT carry is stock quantity: `inventory_quantity` is only in
 Nor does it say which **collections** a product is in. That takes one request per
 collection (`/collections/<handle>/products.json`), so it is a per-source
 switch, off by default. See `ShopifyAdapter.collections`.
+
+Its **tags** are in the feed, free. Some shops tag by type ("Router Bit",
+"Flap Disc") where neither product_type nor collections say it, so offering them
+to the crosswalk is a per-source switch too, off by default. See
+`ShopifyAdapter.tags`.
 """
 
 from __future__ import annotations
@@ -116,6 +121,7 @@ class ShopifyAdapter(SourceAdapter):
         prefer: Sequence[str] = (),
         collections: bool = False,
         skip_collections: Sequence[str] = (),
+        tags: bool = False,
         end_on_short_page: str = SHADOW,
         sku_is_part_number: bool = False,
         service_categories: Sequence[str] = (),
@@ -138,17 +144,20 @@ class ShopifyAdapter(SourceAdapter):
         self.currency = currency
         self.enabled = enabled
         #: Optional crosswalk from this shop's own `product_type` (and, with
-        #: `collections` on, its collection titles) to (domain, taxonomy leaf).
+        #: `collections` or `tags` on, its collection titles and its tags) to
+        #: (domain, taxonomy leaf).
         self.categories = categories or {}
         # product_type is free text and shops spell it inconsistently ("Sensor"
         # and "sensor", "NFC" and "nfc"), so lookups go through the shared
         # normalizer rather than a bare .lower().
         self._categories_folded = fold_crosswalk(self.categories)
         #: Which of two mapped names wins, ahead of the order they come in (the
-        #: crosswalk's `prefer`). Without collections a product has one
+        #: crosswalk's `prefer`). Without collections or tags a product has one
         #: product_type and nothing to rank, so a preference is a mistake.
-        if prefer and not collections:
-            raise TypeError("prefer ranks collections; it needs collections = true")
+        if prefer and not (collections or tags):
+            raise TypeError(
+                "prefer ranks collections and tags; it needs collections = true or tags = true"
+            )
         self._preference = {normalize_category_name(name): i for i, name in enumerate(prefer)}
         #: Read which collections each product is in. Off by default: it costs
         #: one request per collection on top of the feed (a shop with ~150
@@ -160,6 +169,13 @@ class ShopifyAdapter(SourceAdapter):
         #: product_type, and never make the source authoritative. Map only the
         #: ones whose contents match their name.
         self.collections = collections
+        #: Offer the product's tags to the crosswalk, after product_type and
+        #: collections. Off by default, so no shop's categories move unasked.
+        #: They cost nothing (they are in the feed), but they are a tag cloud
+        #: like collections — type, brand, merchandising and size side by side —
+        #: so they are recorded as `tags`, never make the source authoritative,
+        #: and only the ones whose contents match their name get mapped.
+        self.tags = tags
         #: Collection handles not worth a request: merchandising ("new-products"),
         #: not categories. Shopify's own "frontpage" and "all" are always skipped.
         self.skip_collections = {*_MERCHANDISING_COLLECTIONS, *skip_collections}
@@ -183,20 +199,33 @@ class ShopifyAdapter(SourceAdapter):
             self.max_partitions_per_run = max_partitions_per_run
 
     def source_categories(self, raw: RawItem) -> list[str]:
-        """The shop's own `product_type` and collections, so drift and the
-        "Services" skip see them."""
+        """The shop's own `product_type`, collections and (with `tags` on) tags,
+        in that order, so drift sees them (the "Services" skip reads
+        `service_categories_of`, without the tags)."""
+        attrs = raw.raw or {}
+        product_type = (attrs.get("product_type") or "").strip()
+        return (
+            ([product_type] if product_type else [])
+            + list(attrs.get("collections") or [])
+            + list(attrs.get("tags") or [])
+        )
+
+    def service_categories_of(self, raw: RawItem) -> list[str]:
+        """product_type and collections only: a tag reading "Service" on a real
+        part must not skip it, and a skip deletes stock."""
         attrs = raw.raw or {}
         product_type = (attrs.get("product_type") or "").strip()
         return ([product_type] if product_type else []) + list(attrs.get("collections") or [])
 
     def category_for(self, raw: RawItem) -> tuple[str, str] | None:
         """Resolve a listing's category from the shop's `product_type`, then its
-        collections.
+        collections, then its tags.
 
         product_type is one value per product, so on its own there is no "which
         tag wins" question — only the spelling, which the folded table handles.
-        Collections add one: product_type comes first, collections follow in
-        title order, and the crosswalk's `prefer` outranks both.
+        Collections and tags add one: product_type comes first, collections
+        follow in title order, then tags alphabetically, and the
+        crosswalk's `prefer` outranks all three.
         """
         if not self._categories_folded:
             return None
@@ -363,6 +392,10 @@ class ShopifyAdapter(SourceAdapter):
         if self._memberships is not None:
             if titles := self._memberships.get(str(p.get("id"))):
                 raw["collections"] = titles
+        # Sorted, so which of two mapped tags wins never depends on the order
+        # the shop happened to save them in (prefer still decides first).
+        if self.tags and (tags := sorted(set(_tags(p)), key=lambda t: (t.casefold(), t))):
+            raw["tags"] = tags
 
         return RawItem(
             source=self.source_id,
