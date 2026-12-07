@@ -863,10 +863,10 @@ async def test_a_skipped_category_is_never_stored_and_a_placeholder_price_is_no_
     assert "placeholder_price" not in listings["real"].attributes
 
 
-def test_skip_categories_and_placeholder_prices_are_set_on_any_adapter():
+def test_skip_categories_and_placeholder_prices_are_set_from_config():
     built = build_adapter(
         _row(
-            "odoo",
+            "shopify",
             skip_categories=["USED  Laptop", "Open Box – Deals"],
             placeholder_prices=[1, 1070000, 99.5],
         )
@@ -875,8 +875,48 @@ def test_skip_categories_and_placeholder_prices_are_set_on_any_adapter():
     assert built.placeholder_prices == frozenset(
         {Decimal("1"), Decimal("1070000"), Decimal("99.5")}
     )
+    woo = build_adapter(_row("woocommerce", skip_categories=["OPEN BOX DEALS"]))
+    assert woo.skip_categories == frozenset({"open box deals"})
+    # Placeholders apply to any adapter.
+    assert build_adapter(_row("odoo", placeholder_prices=[1])).placeholder_prices == {Decimal("1")}
     plain = build_adapter(_row("odoo"))
     assert plain.skip_categories == frozenset() and plain.placeholder_prices == frozenset()
+
+
+@pytest.mark.parametrize("adapter", ["odoo", "wix"])
+def test_skip_categories_is_refused_where_a_pass_carries_no_category(adapter):
+    """Odoo's whole-shop pass and Wix's merchandising galleries name no category,
+    so they would store, uncategorized, what a category partition skipped."""
+    extra = {"galleries": ["/shop"]} if adapter == "wix" else {}
+    with pytest.raises(ValueError, match="skip_categories"):
+        build_adapter(_row(adapter, skip_categories=["Used"], **extra))
+
+
+def test_a_placeholder_price_is_cleared_from_every_variant():
+    from makhzan_schemas.contracts import NormalizedListing
+
+    from worker.pipeline import _drop_placeholder_prices
+
+    norm = NormalizedListing(
+        source="s",
+        external_id="1",
+        title_en="Case",
+        price=None,
+        currency="EGP",
+        attributes={
+            "variants": [
+                {"title": "Black", "price": "25000.00", "in_stock": True},
+                {"title": "White", "price": "1070000.00", "in_stock": False},
+                {"title": "Red", "price": "1", "in_stock": True},
+            ]
+        },
+    )
+    _drop_placeholder_prices(norm, frozenset({Decimal("1"), Decimal("1070000")}))
+    assert norm.attributes["variants"] == [
+        {"title": "Black", "price": "25000.00", "in_stock": True},
+        {"title": "White", "in_stock": False},
+        {"title": "Red", "in_stock": True},
+    ]
 
 
 @pytest.mark.parametrize(
@@ -891,4 +931,4 @@ def test_skip_categories_and_placeholder_prices_are_set_on_any_adapter():
 )
 def test_bad_skip_or_placeholder_settings_are_errors(config):
     with pytest.raises(ValueError):
-        build_adapter(_row("odoo", **config))
+        build_adapter(_row("shopify", **config))

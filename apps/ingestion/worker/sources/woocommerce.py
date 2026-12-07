@@ -177,6 +177,8 @@ def _spec_key(name: str) -> str:
 
 class WooCommerceAdapter(SourceAdapter):
     source_type = SourceType.SCRAPED
+    #: Every product carries its categories, whichever stock partition read it.
+    categories_on_every_pass = True
 
     def __init__(
         self,

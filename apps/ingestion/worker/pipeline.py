@@ -85,6 +85,32 @@ RUN_TIME_SHARE = 0.85
 _clock = time.monotonic
 
 
+def _drop_placeholder_prices(norm: NormalizedListing, placeholders: frozenset) -> None:
+    """Clear a placeholder from every variant's price, as the listing's own is cleared.
+
+    The site and the API read a variant's price directly (the offer row's
+    range, the product's lowest price), so a range's 1 EGP or 1,070,000 option
+    would otherwise show through a listing stored unpriced.
+    """
+    attributes = norm.attributes or {}
+    variants = attributes.get("variants")
+    if not isinstance(variants, list):
+        return
+    cleaned, changed = [], False
+    for variant in variants:
+        price = variant.get("price") if isinstance(variant, dict) else None
+        try:
+            placeholder = price is not None and Decimal(str(price)) in placeholders
+        except (ArithmeticError, ValueError):
+            placeholder = False
+        if placeholder:
+            variant = {k: v for k, v in variant.items() if k != "price"}
+            changed = True
+        cleaned.append(variant)
+    if changed:
+        norm.attributes = {**attributes, "variants": cleaned}
+
+
 def _cap_reached(exc: BaseException) -> bool:
     """Whether `exc` is the run's request cap, raised directly or as a confirmation stop."""
     return isinstance(exc, RequestCapReached) or isinstance(exc.__cause__, RequestCapReached)
@@ -457,6 +483,8 @@ async def _ingest_item(
     domain = mapped[0] if mapped else default_domain
     slug = mapped[1] if mapped else None
     norm = adapter.normalize(raw, domain)
+    if adapter.placeholder_prices:
+        _drop_placeholder_prices(norm, adapter.placeholder_prices)
     if norm.price is not None and norm.price in adapter.placeholder_prices:
         # A number the shop shows instead of a price (1 EGP on everything out
         # of stock, 99,999,999 on what it will not sell): stored unpriced, as

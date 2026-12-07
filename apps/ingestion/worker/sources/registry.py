@@ -187,6 +187,11 @@ def build_adapter(source: Source) -> SourceAdapter:
     if target_cycle_days is not None:
         # Read by the pipeline, never by the adapter: set rather than passed in.
         adapter.target_cycle_days = float(target_cycle_days)
+    if skip_categories and not adapter.categories_on_every_pass:
+        raise ValueError(
+            f"skip_categories needs an adapter whose every pass names a product's"
+            f" categories; {type(adapter).__name__} has passes that carry none"
+        )
     if skip_categories:
         # Read by the pipeline, never by the adapter.
         adapter.skip_categories = frozenset(normalize_category_name(n) for n in skip_categories)

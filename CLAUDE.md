@@ -931,13 +931,18 @@ It reads `service_categories_of` (`source_categories`, less a Shopify shop's
 tags), so an adapter that does not implement them is never checked for services.
 
 **Two per-shop settings for what a shop shows that is not a listing**
-(any adapter; the registry sets them; owner, 2026-12-07, for the PC shops):
+(the registry sets them; owner, 2026-12-07, for the PC shops):
 `skip_categories` names categories whose listings are not stored at all
 (used and open-box stock; matched like the services skip, folded, filed
-categories only), and `placeholder_prices` lists amounts a shop shows instead
-of a price (Compumarts' 1 EGP on out-of-stock items and 1,070,000 on others):
-such a price is stored as none, like price-on-request, with what was shown
-kept as `attributes.placeholder_price` and the "was" price dropped.
+categories only). Shopify and WooCommerce only (`categories_on_every_pass`):
+Odoo's whole-shop pass and Wix's merchandising galleries name no category,
+and would store, uncategorized, what a category partition skipped. List the
+names in the crosswalk's `ignore` too, or drift reports them. Any adapter
+takes `placeholder_prices`, amounts a shop shows instead of a price
+(Compumarts' 1 EGP on out-of-stock items and 1,070,000 on others): such a
+price, the listing's or a variant's, is stored as none, like
+price-on-request, with what was shown kept as `attributes.placeholder_price`
+and the "was" price dropped.
 
 Suppliers do publish SKUs, and they are usually **private catalogue codes, not
 MPNs** (one shop uses numeric ids, another descriptive ones). Across the

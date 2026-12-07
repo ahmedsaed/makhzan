@@ -105,6 +105,8 @@ def _price_on_request(p: dict) -> bool:
 
 class ShopifyAdapter(SourceAdapter):
     source_type = SourceType.SCRAPED
+    #: Every product carries its product_type (and collections, when read).
+    categories_on_every_pass = True
 
     def __init__(
         self,
