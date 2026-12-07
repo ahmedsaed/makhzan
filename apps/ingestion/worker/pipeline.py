@@ -55,6 +55,7 @@ from worker.details import apply_details, carry_details, run_details
 from worker.http import (
     CycleFetcher,
     HostBackingOff,
+    RequestCapReached,
     RequestLog,
     current_request_log,
     host_of,
@@ -84,6 +85,17 @@ RUN_TIME_SHARE = 0.85
 _clock = time.monotonic
 
 
+def _cap_reached(exc: BaseException) -> bool:
+    """Whether `exc` is the run's request cap, raised directly or as a confirmation stop."""
+    return isinstance(exc, RequestCapReached) or isinstance(exc.__cause__, RequestCapReached)
+
+
+def _least(*limits: int | None) -> int | None:
+    """The smallest of the limits that are set, or None when none is."""
+    present = [n for n in limits if n is not None]
+    return min(present) if present else None
+
+
 def _refused_by_own_host(exc: Exception, adapter: SourceAdapter) -> bool:
     """Whether `exc` says the source's host will not be read today, whatever the page.
 
@@ -96,6 +108,9 @@ def _refused_by_own_host(exc: Exception, adapter: SourceAdapter) -> bool:
     from worker.relay import FetcherUnavailable
     from worker.robots import RobotsUnavailable
 
+    if _cap_reached(exc):
+        # Our own allowance, not the host: the sweep stops by its budget check.
+        return False
     if isinstance(exc, FetcherUnavailable):
         # The site sent nothing, whichever host the request was for (a redirect
         # hop to another host included): every later page would wait the same.
@@ -820,6 +835,12 @@ async def _sweep_partition(
         before = _requests_logged(log)
         try:
             result = await adapter.fetch_page(partition, page)
+        except RequestCapReached:
+            # The cursor resumes at this page next run. Its first attempt may
+            # have reached the host (a retry hit the cap): that one counts.
+            if tally is not None and log is not None and _requests_logged(log) > before:
+                tally["pages"] += 1
+            return False
         except Exception as exc:  # noqa: BLE001 — a dead host must not discard the run
             if tally is not None and not _refused_unsent(exc, log, before):
                 tally["pages"] += 1  # it reached the host, whatever came back
@@ -971,7 +992,12 @@ class ConfirmFetcher(CycleFetcher):
             raise ConfirmStopped(why)
         if self.limit is not None and self.requests.total() >= self.limit:
             raise ConfirmStopped(f"request budget of {self.limit} spent")
-        return await super().get(label, url, params)
+        try:
+            return await super().get(label, url, params)
+        except RequestCapReached as exc:
+            # A retry or a redirect hop reached the run's cap: no room left,
+            # which the adapter treats as it treats the limit above.
+            raise ConfirmStopped(str(exc)) from exc
 
 
 class Confirmer:
@@ -1099,6 +1125,15 @@ class Confirmer:
         except Exception as exc:  # noqa: BLE001 — a failed check must not archive
             self.requests.update(fetcher.requests)
             message = f"{type(exc).__name__}: {exc}"
+            if _cap_reached(exc):
+                # The run's request cap, not the shop: held for want of room,
+                # as unasked candidates are, never counted as a failed check.
+                report["attempt"] = held_runs + 1
+                if not overdue and held_runs + 1 < CONFIRM_MAX_HELD_RUNS:
+                    report["held"] = len(offered)
+                    return [], True
+                report["gave_up"] = len(everything)
+                return everything, False
             if _relay_stop(str(exc)):
                 # Our fetcher was down, not the shop: like a pause, no attempt
                 # counted, so an outage never archives stock unconfirmed.
@@ -1183,6 +1218,7 @@ async def _recheck_first(
     poll_pause: Callable[[], Awaitable[bool]],
     already_sent: bool,
     halt: list[str],
+    limit: int | None = None,
 ) -> tuple[dict, Counter]:
     """Re-read the listings a person asked to be read first, by id, before the sweep.
 
@@ -1203,7 +1239,7 @@ async def _recheck_first(
         return {}, Counter()
     fetcher = ConfirmFetcher(
         lambda: _pace(adapter),
-        limit=adapter.max_pages_per_run,
+        limit=_least(adapter.max_pages_per_run, limit),
         may_send=may_send,
         poll_pause=poll_pause,
     )
@@ -1696,7 +1732,8 @@ async def _run(
     # is a check, its later ones are not (`_count_check`).
     started = _RUN_STARTED.set(datetime.now(timezone.utc))
     try:
-        with logging_requests() as log, using_identity(identity), using_egress(adapter.egress):
+        log = RequestLog(cap=adapter.max_requests_per_run)
+        with logging_requests(log), using_identity(identity), using_egress(adapter.egress):
             return await _logged_run(
                 source_id, adapter, partitions, limit=limit, log=log, identity=identity
             )
@@ -1781,6 +1818,26 @@ async def _logged_run(
                     paused.append(reason)
             return bool(paused)
 
+        # Under `max_requests_per_run`, the sweep (and the confirmation after
+        # it) stops short of the cap by what the details stage will read, so a
+        # run's product pages are not crowded out by its list pages.
+        details_settings = getattr(adapter, "details", None)
+        details_reserve = (
+            details_settings.per_run * adapter.details_requests_each
+            if limit is None and details_settings is not None and details_settings.enabled
+            else 0
+        )
+
+        def sweep_left() -> int | None:
+            left = log.left()
+            return None if left is None else max(0, left - details_reserve)
+
+        def sweep_spent() -> bool:
+            return sweep_left() == 0
+
+        async def sweep_stop() -> bool:
+            return await pause_check() or sweep_spent()
+
         async def pause_reason() -> str | None:
             """`pause_check`, as the reason (for the confirmation's report)."""
             return paused[0] if await pause_check() else None
@@ -1858,6 +1915,7 @@ async def _logged_run(
                 poll_pause=pause_check,
                 already_sent=bool(cycle_requests),
                 halt=halt,
+                limit=sweep_left(),
             )
             if halt:
                 # The host refused the re-check: every page would be refused too.
@@ -1879,6 +1937,9 @@ async def _logged_run(
                 stopped = "time budget spent; the cursors resume next run"
                 break
             if await pause_check():
+                break
+            if sweep_spent():
+                stopped = "request budget spent; the cursors resume next run"
                 break
             if i:
                 # Partitions share one host. The pause between pages ends at a
@@ -1904,7 +1965,7 @@ async def _logged_run(
                 deadline=deadline,
                 halt=halt,
                 categories=categories,
-                stop_check=pause_check,
+                stop_check=sweep_stop,
             )
             fetch_failed = fetch_failed or failed
             if halt:
@@ -1941,8 +2002,9 @@ async def _logged_run(
                             else (paused[0] if paused else None)
                         )
                     ),
-                    budget_left=lambda: (
-                        None if run_page_budget is None else run_page_budget - tally["pages"]
+                    budget_left=lambda: _least(
+                        None if run_page_budget is None else run_page_budget - tally["pages"],
+                        sweep_left(),
                     ),
                     poll_pause=pause_reason,
                 )

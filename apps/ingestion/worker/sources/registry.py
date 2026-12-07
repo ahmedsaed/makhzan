@@ -134,6 +134,11 @@ def build_adapter(source: Source) -> SourceAdapter:
         # source that fell behind from being asked for its whole remaining
         # cycle in one run. Without one there is no upper bound at all.
         raise ValueError("target_cycle_days needs max_pages_per_run as its ceiling")
+    max_requests = options.pop("max_requests_per_run", None)
+    if max_requests is not None and (
+        isinstance(max_requests, bool) or not isinstance(max_requests, int) or max_requests < 1
+    ):
+        raise ValueError(f"max_requests_per_run must be a positive integer, got {max_requests!r}")
     if crosswalk is not None:
         loaded = load_crosswalk(crosswalk)
         check_crosswalk_targets(crosswalk, loaded.categories)
@@ -164,6 +169,21 @@ def build_adapter(source: Source) -> SourceAdapter:
     if target_cycle_days is not None:
         # Read by the pipeline, never by the adapter: set rather than passed in.
         adapter.target_cycle_days = float(target_cycle_days)
+    if max_requests is not None:
+        # Read by the pipeline (the run's request log), never by the adapter.
+        if adapter.cycle_data_parts():
+            # Reference data is fetched whole, outside the sweep's share: a
+            # part bigger than the cap would be re-fetched, and cut off, daily.
+            raise ValueError("max_requests_per_run is not supported with cycle data yet")
+        details = getattr(adapter, "details", None)
+        if details is not None and details.enabled:
+            reserve = details.per_run * adapter.details_requests_each
+            if reserve >= max_requests:
+                raise ValueError(
+                    f"max_requests_per_run ({max_requests}) leaves no list page beside"
+                    f" the details stage's {reserve}"
+                )
+        adapter.max_requests_per_run = max_requests
     # Likewise: the pipeline sends the whole run as this identity.
     adapter.identity = identity
     # And over this egress (worker/egress.py).
