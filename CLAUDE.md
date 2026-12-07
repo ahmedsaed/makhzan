@@ -100,6 +100,13 @@ page embeds (`?page=N` is cumulative — page 2 repeats page 1 — and
 `comparePrice` is the *sale* price), merchandising galleries such as "New
 Arrival" carrying no category, then a products-sitemap pass that creates nothing
 but reports, in `stats.source_report`, any product no gallery showed.
+An OpenCart shop on the Journal 3 theme (`worker/sources/opencart.py`) partitions
+by **leaf** category (a parent's page repeats its children's products), keyed
+by SEO path or id path (`107_75`), plus Journal's "All Products" page
+(`route=product/catalog`) as the whole-shop pass; the page after the last has
+no grid, and `python -m worker.sources.opencart <base_url>` lists the leaves
+from the shop's sitemap page for a crosswalk's `partitions`. No shop uses it
+yet.
 Adapters implement `partitions()` and `fetch_page(partition, page) -> Page`.
 
 **Suppliers are data, not code.** The worker builds its adapters from the
