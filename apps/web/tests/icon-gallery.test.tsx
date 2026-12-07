@@ -60,7 +60,7 @@ const WEAK: Record<string, string> = {
   "tools:precision-measure": "A beam and two jaws: reads as a ruler with legs.",
   "tools:tool-consumables": "A box with bars: reads as a battery or a barcode.",
   "tools:automotive-tools": "A wheel; says car, not car tools.",
-  "tools:welding-tools": "A soldering iron only; welding gear has no clear small silhouette.",
+  "tools:welding-tools": "A soldering iron: the category is soldering and pipe welding.",
   "tools:test-instruments": "A multimeter; close to the electronics one in spirit.",
   "tools:drills": "Chuck end-on; the pistol drill is the group's icon instead.",
   "tools:hand-tools": "A diagonal spanner; the group is bigger than one wrench.",

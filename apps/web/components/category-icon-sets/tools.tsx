@@ -208,7 +208,7 @@ export const TOOLS_ICONS: Record<string, Glyph> = {
     ),
   },
   "tools:welding-tools": {
-    label: "Welding & Soldering Equipment",
+    label: "Soldering & Pipe Welding",
     kind: "category",
     body: (
       <>
