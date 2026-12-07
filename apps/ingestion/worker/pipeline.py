@@ -55,6 +55,7 @@ from worker.details import apply_details, carry_details, run_details
 from worker.http import (
     CycleFetcher,
     HostBackingOff,
+    RequestCapReached,
     RequestLog,
     current_request_log,
     host_of,
@@ -82,6 +83,12 @@ RUN_TIME_SHARE = 0.85
 
 #: Monotonic clock for the run's time budget (patched in tests).
 _clock = time.monotonic
+
+
+def _least(*limits: int | None) -> int | None:
+    """The smallest of the limits that are set, or None when none is."""
+    present = [n for n in limits if n is not None]
+    return min(present) if present else None
 
 
 def _refused_by_own_host(exc: Exception, adapter: SourceAdapter) -> bool:
@@ -820,6 +827,8 @@ async def _sweep_partition(
         before = _requests_logged(log)
         try:
             result = await adapter.fetch_page(partition, page)
+        except RequestCapReached:
+            return False  # nothing sent; the cursor resumes at this page next run
         except Exception as exc:  # noqa: BLE001 — a dead host must not discard the run
             if tally is not None and not _refused_unsent(exc, log, before):
                 tally["pages"] += 1  # it reached the host, whatever came back
@@ -1696,7 +1705,8 @@ async def _run(
     # is a check, its later ones are not (`_count_check`).
     started = _RUN_STARTED.set(datetime.now(timezone.utc))
     try:
-        with logging_requests() as log, using_identity(identity), using_egress(adapter.egress):
+        log = RequestLog(cap=adapter.max_requests_per_run)
+        with logging_requests(log), using_identity(identity), using_egress(adapter.egress):
             return await _logged_run(
                 source_id, adapter, partitions, limit=limit, log=log, identity=identity
             )
@@ -1780,6 +1790,26 @@ async def _logged_run(
                 if reason := await paused_reason(session, source_id):
                     paused.append(reason)
             return bool(paused)
+
+        # Under `max_requests_per_run`, the sweep (and the confirmation after
+        # it) stops short of the cap by what the details stage will read, so a
+        # run's product pages are not crowded out by its list pages.
+        details_settings = getattr(adapter, "details", None)
+        details_reserve = (
+            details_settings.per_run * adapter.details_requests_each
+            if limit is None and details_settings is not None and details_settings.enabled
+            else 0
+        )
+
+        def sweep_left() -> int | None:
+            left = log.left()
+            return None if left is None else max(0, left - details_reserve)
+
+        def sweep_spent() -> bool:
+            return sweep_left() == 0
+
+        async def sweep_stop() -> bool:
+            return await pause_check() or sweep_spent()
 
         async def pause_reason() -> str | None:
             """`pause_check`, as the reason (for the confirmation's report)."""
@@ -1880,6 +1910,9 @@ async def _logged_run(
                 break
             if await pause_check():
                 break
+            if sweep_spent():
+                stopped = "request budget spent; the cursors resume next run"
+                break
             if i:
                 # Partitions share one host. The pause between pages ends at a
                 # partition's last page, so without this the next partition's
@@ -1904,7 +1937,7 @@ async def _logged_run(
                 deadline=deadline,
                 halt=halt,
                 categories=categories,
-                stop_check=pause_check,
+                stop_check=sweep_stop,
             )
             fetch_failed = fetch_failed or failed
             if halt:
@@ -1941,8 +1974,9 @@ async def _logged_run(
                             else (paused[0] if paused else None)
                         )
                     ),
-                    budget_left=lambda: (
-                        None if run_page_budget is None else run_page_budget - tally["pages"]
+                    budget_left=lambda: _least(
+                        None if run_page_budget is None else run_page_budget - tally["pages"],
+                        sweep_left(),
                     ),
                     poll_pause=pause_reason,
                 )

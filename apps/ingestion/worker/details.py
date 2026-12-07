@@ -58,7 +58,7 @@ from makhzan_schemas.models import Listing, Product
 from sqlalchemy import DateTime, Float, Interval, and_, case, cast, func, literal, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from worker.http import CycleFetcher, HostBackingOff
+from worker.http import CycleFetcher, HostBackingOff, RequestCapReached, current_request_log
 from worker.normalize import clean_description, clean_text
 from worker.robots import RobotsUnavailable
 from worker.richtext import merge_specs
@@ -410,6 +410,15 @@ async def run_details(
     summary: dict = {"due": dict(Counter(reason for _, reason in due))} if due else {}
     if not due:
         return Counter(), summary
+    log = current_request_log()
+    left = log.left() if log is not None else None
+    if left is not None and len(due) * adapter.details_requests_each > left:
+        # The run's request cap (`max_requests_per_run`): read only what fits,
+        # the rest stays due for the next run.
+        due = due[: left // adapter.details_requests_each]
+        summary["capped"] = len(due)
+        if not due:
+            return Counter(), summary
 
     fetcher = CycleFetcher(pace, retries=1)
     fetched = failed = 0
@@ -424,6 +433,10 @@ async def run_details(
         try:
             details = _clean(await adapter.fetch_details(listing, fetcher))
         except Exception as exc:  # noqa: BLE001 — one page must not stop the source
+            if isinstance(exc, RequestCapReached):
+                # The owner's allowance, not trouble: nothing to report as an error.
+                summary["stopped"] = str(exc)
+                break
             if _host_trouble(exc):
                 summary["stopped"] = f"{type(exc).__name__}: {exc}"[:200]
                 errors.append(f"details stopped: {summary['stopped']}")

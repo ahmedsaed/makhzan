@@ -512,6 +512,16 @@ class SourceAdapter(ABC):
     #: Set from a source's config by the registry, so any adapter takes it.
     target_cycle_days: float | None = None
 
+    #: The most requests one run sends this source, every kind together:
+    #: pages, robots.txt, retries, redirects, confirmations and product pages
+    #: (`worker.http.RequestCapReached`). The sweep stops early enough to leave
+    #: the details stage its `per_run` reads (`details_requests_each` apiece).
+    #: For a shop whose daily allowance is agreed in requests. Set from a
+    #: source's config by the registry, so any adapter takes it.
+    max_requests_per_run: int | None = None
+    #: Requests `fetch_details` sends per listing, for the budget above.
+    details_requests_each: int = 1
+
     #: The crosswalk's `ignore` list: source categories left unmapped on
     #: purpose, which the drift check does not report as new.
     ignored_categories: tuple[str, ...] = ()

@@ -670,3 +670,75 @@ async def test_wix_reads_only_its_own_product_pages():
     listing = Listing(source_url="https://www.shop.example.test/shop?lightbox=1")
     with pytest.raises(ValueError):
         await adapter.fetch_details(listing, fetcher=None)
+
+
+# --------------------------------------------------------------------------- #
+# A cap on the whole run's requests (`max_requests_per_run`)
+# --------------------------------------------------------------------------- #
+
+
+class _CappedShop(_Shop):
+    """Five one-page partitions, and two requests per product page (a specs and a
+    description fragment, as JustPiece's)."""
+
+    details_requests_each = 2
+    parts = ["a", "b", "c", "d", "e"]
+
+    def partitions(self) -> list[str]:
+        return list(self.parts)
+
+    async def fetch_details(self, listing, fetcher) -> dict:
+        await fetcher.get("details", f"{BASE}/p/{listing.external_id}/specs")
+        return await super().fetch_details(listing, fetcher)
+
+
+async def test_the_cap_leaves_the_details_stage_its_share_and_is_never_crossed(clock, shop_client):
+    shop = shop_client["shop"] = _CappedShop(
+        {"1": "a", "2": "b", "3": "c"}, per_run=2, http_pages=True
+    )
+    shop.max_requests_per_run = 7
+    run = await run_source(shop.source_id, shop)
+
+    # 7 - 2 products x 2 requests leaves the sweep 3 list pages.
+    list_pages = [p for p in shop.sent if p.startswith("/list/")]
+    assert len(list_pages) == 3
+    assert len(shop.details_sent()) == 4
+    assert len(shop.sent) == run.stats["pacing"]["requests"] == 7
+    assert run.stats["stopped"].startswith("request budget spent")
+    assert "errors" not in run.stats
+
+
+async def test_a_cap_below_the_details_share_reads_what_fits(clock, shop_client):
+    shop = shop_client["shop"] = _CappedShop({"1": "a", "2": "b"}, per_run=2, http_pages=True)
+    shop.parts = ["a"]
+    await run_source(shop.source_id, shop)  # the listings exist, read once
+    assert len(shop.details_sent()) == 4
+    shop.sent.clear()
+    for pid in ("1", "2"):  # both changed since read: due again
+        await _set_attributes(pid, details_token="old")
+    shop.max_requests_per_run = 3
+    run = await run_source(shop.source_id, shop)
+    # No list page fits beside a full details share; one product (2 requests) does.
+    assert len(shop.sent) <= 3
+    assert len(shop.details_sent()) == 2
+    assert run.stats["details"]["capped"] == 1
+
+
+async def test_take_turn_refuses_the_request_past_the_cap(clock):
+    with http_mod.logging_requests(http_mod.RequestLog(cap=2)) as log:
+        await http_mod.take_turn("https://cap.test")
+        await http_mod.take_turn("https://cap.test")
+        with pytest.raises(http_mod.RequestCapReached):
+            await http_mod.take_turn("https://cap.test")
+        assert log.sent() == 2 and log.left() == 0
+
+
+@pytest.mark.parametrize("value", [0, -1, 2.5, True, "100"])
+def test_a_bad_request_cap_is_an_error(value):
+    with pytest.raises(ValueError, match="max_requests_per_run"):
+        build_adapter(_row("odoo", max_requests_per_run=value))
+
+
+def test_the_request_cap_is_set_on_any_adapter():
+    assert build_adapter(_row("odoo", max_requests_per_run=100)).max_requests_per_run == 100
+    assert build_adapter(_row("odoo")).max_requests_per_run is None

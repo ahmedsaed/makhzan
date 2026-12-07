@@ -173,8 +173,11 @@ class RequestLog:
     sees them like any other request.
     """
 
-    def __init__(self, clock: Callable[[], float] | None = None) -> None:
+    def __init__(self, clock: Callable[[], float] | None = None, *, cap: int | None = None) -> None:
         self._clock = clock
+        #: The most requests the run may send, every host and kind together
+        #: (`max_requests_per_run`); `take_turn` refuses the one past it.
+        self.cap = cap
         self.times: dict[str, list[float]] = defaultdict(list)
         #: robots.txt fetches among `times`, by host.
         self.robots: Counter[str] = Counter()
@@ -277,6 +280,14 @@ class RequestLog:
             if counts["responses"]
         }
 
+    def sent(self) -> int:
+        """Requests logged so far, every host and kind (retracted ones excluded)."""
+        return sum(len(times) for times in self.times.values())
+
+    def left(self) -> int | None:
+        """Requests the run may still send under its cap, or None without one."""
+        return None if self.cap is None else max(0, self.cap - self.sent())
+
     def record(self, host: str, *, robots: bool = False) -> float:
         """Log a request to `host` as sent now; returns the time logged."""
         when = (self._clock or _now)()
@@ -332,6 +343,21 @@ class HostBackingOff(Exception):
         super().__init__(f"{host} asked us to wait {seconds:.0f}s more (Retry-After)")
         self.host = host
         self.seconds = seconds
+
+
+class RequestCapReached(HostBackingOff):
+    """Raised instead of sending a request past the run's `max_requests_per_run`.
+
+    A `HostBackingOff`, so every caller that stops for a host stops for this
+    too, sending nothing more: the cap is the owner's promise to the shop, and
+    holds whichever code path (a retry, a redirect, robots.txt) would cross it.
+    """
+
+    def __init__(self, host: str, cap: int) -> None:
+        Exception.__init__(self, f"the run's request cap ({cap}) is spent")
+        self.host = host
+        self.seconds = 0.0
+        self.cap = cap
 
 
 def retry_after_seconds(value: str | None, now: datetime | None = None) -> float | None:
@@ -476,6 +502,10 @@ async def take_turn(host: str, *, robots: bool = False) -> None:
     """
     lock = _TURN_LOCKS.setdefault(host, asyncio.Lock())
     async with lock:
+        log = _REQUEST_LOG.get()
+        if log is not None and log.cap is not None and log.sent() >= log.cap:
+            # Before any wait: a request that will not be sent waits for nothing.
+            raise RequestCapReached(host, log.cap)
         await _wait_for_host(host)
         last = _LAST_SENT.get(host)
         if last is not None:
@@ -483,7 +513,6 @@ async def take_turn(host: str, *, robots: bool = False) -> None:
             if remaining > 0:
                 await asyncio.sleep(remaining)
         _LAST_SENT[host] = now = _now()
-        log = _REQUEST_LOG.get()
         if log is not None:
             now = log.record(host, robots=robots)
         _TURN.set(Turn(host, now, log, robots))

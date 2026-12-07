@@ -378,6 +378,17 @@ share keeps a cycle that is ahead moving. Each run records `stats.budget`;
 ceiling rather than the target is setting the pace. Without a completed cycle
 to plan from (the first after enabling it), the ceiling alone applies.
 
+**A run can be capped in requests** (`max_requests_per_run`, any adapter; the
+registry sets it), for a shop whose allowance is agreed per day in requests
+(JustPiece: 100, owner, 2026-12-07). Everything counts: list pages, robots.txt,
+retries, redirect hops, confirmations and product pages, all as logged at
+`take_turn`, which raises `RequestCapReached` (a `HostBackingOff`) rather than
+send the one past it. The sweep stops early by the details stage's share
+(`details.per_run` × the adapter's `details_requests_each`), recording
+`stats.stopped`, no error, cursors kept; the details stage reads what still
+fits (`stats.details.capped`). The cap is a ceiling, not a plan: which pages
+are worth the budget is not decided yet (owner: later).
+
 ## Domains
 
 Every vertical-specific decision — category tree, identifier extraction, what
