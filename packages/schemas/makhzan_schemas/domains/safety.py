@@ -60,7 +60,14 @@ SAFETY = register_profile(
         # padlocks and cable lockouts under "work site safety" beside window film
         # and gas detectors, so only the title can say (owner, 2026-12-07). Bare
         # "padlock" and "hasp" are not here: a plain padlock is security:locks.
-        category_rules=[("lockout-tagout", ["lockout", "lock out", "tagout", "tag out"])],
+        # A keyword's end is free, so "lock out" also reads "Door Lock Outdoor":
+        # the vetoes refuse that spelling only.
+        category_rules=[
+            (
+                "lockout-tagout",
+                ["lockout", "lock out", "tagout", "tag out", "!lock outdoor", "!tag outdoor"],
+            )
+        ],
         search_attributes=("title_en", "title_ar", "brand"),
         identifier_label_en="Standard / size",
         identifier_label_ar="المواصفة والمقاس",

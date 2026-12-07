@@ -441,6 +441,9 @@ async def test_same_slug_can_exist_in_two_domains(other_domain):
         # A plain padlock is security:locks, never guessed as lockout gear.
         ("Combination Padlock 4 Digit", None),
         ("3M Window Film", None),
+        # "lock out" is free at its end; "outdoor" is not lockout gear.
+        ("Door Lock Outdoor Waterproof", None),
+        ("Price Tag Outdoor", None),
     ],
 )
 def test_safety_infers_lockout_from_the_title(title, expected):
