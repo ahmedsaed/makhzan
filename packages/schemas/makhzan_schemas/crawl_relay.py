@@ -332,6 +332,17 @@ async def lease_next(
         return Lease(envelope=envelope, leased_at=now, headers=headers)
 
 
+async def unlease(redis, site: str, request_id: str) -> None:
+    """Put back a request leased to a fetcher that never received it.
+
+    For a fetcher gone (its long poll's connection closed) or revoked during the
+    wait: the request goes back to the head of its site's queue, unsent, and
+    its worker is still waiting for it as if it had never been popped.
+    """
+    await redis.delete(lease_key(request_id))
+    await redis.lpush(queue_key(site), request_id)
+
+
 class NotLeased(Exception):
     """A result for a request this fetcher does not hold (or already answered)."""
 

@@ -434,9 +434,16 @@ _TURN: ContextVar[Turn | None] = ContextVar("crawl_turn", default=None)
 
 
 def claimed_turn(host: str) -> Turn | None:
-    """The turn this task claimed for `host`, if its last turn was for that host."""
+    """The turn this task claimed for `host`, if its last turn was for that host.
+
+    Taken once: a second send without a fresh `take_turn` gets None, so it can
+    never move or retract the previous request's log entry.
+    """
     turn = _TURN.get()
-    return turn if turn is not None and turn.host == host else None
+    if turn is None or turn.host != host:
+        return None
+    _TURN.set(None)
+    return turn
 
 
 def sent_at(turn: Turn | None, when: float) -> None:

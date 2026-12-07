@@ -5,7 +5,7 @@ sha256, and when it was last seen and what its last hello said. Nothing to
 backfill.
 
 Revision ID: 5b7e0c1d9a42
-Revises: 2f6992bf1953
+Revises: d54ef6ddb5e1
 Create Date: 2026-12-07 12:00:00.000000
 
 """
@@ -18,7 +18,7 @@ from sqlalchemy.dialects import postgresql
 
 # revision identifiers, used by Alembic.
 revision: str = "5b7e0c1d9a42"
-down_revision: str | Sequence[str] | None = "2f6992bf1953"
+down_revision: str | Sequence[str] | None = "d54ef6ddb5e1"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 

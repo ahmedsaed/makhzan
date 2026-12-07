@@ -379,18 +379,25 @@ async def crawl_hello(body: FetcherHello, authorization: str | None = Header(Non
 
 
 @app.post(f"{CRAWL_PREFIX}/lease")
-async def crawl_lease(body: CrawlLeaseBody, authorization: str | None = Header(None)):
+async def crawl_lease(
+    body: CrawlLeaseBody, request: Request, authorization: str | None = Header(None)
+):
     """The oldest request queued for the fetcher's site, signed now; `request: null` if none."""
     who = await _fetcher(authorization)
     if who is None:
         return _unauthorized()
     name, site = who
-    lease = await relay.lease_next(
-        app.state.crawl_redis(), site, name, body.wait_s, signer=app.state.crawl_signer()
-    )
+    redis = app.state.crawl_redis()
+    lease = await relay.lease_next(redis, site, name, body.wait_s, signer=app.state.crawl_signer())
     if lease is None:
         return {"request": None}
     envelope = lease.envelope
+    # The poll can last half a minute: a fetcher that went away (or was revoked)
+    # meanwhile would never send it, and its worker would count it as sent.
+    gone = await request.is_disconnected()
+    if gone or await _fetcher(authorization) is None:
+        await relay.unlease(redis, site, envelope.id)
+        return {"request": None} if gone else _unauthorized()
     return {
         "request": {
             "id": envelope.id,

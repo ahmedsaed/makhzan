@@ -129,7 +129,14 @@ class RelayTransport(httpx.AsyncBaseTransport):
         redis = _redis()
         queued_wall, queued_at = _wall(), http._now()
         await relay.enqueue(redis, envelope)
-        answer = await relay.wait_answer(redis, envelope.id, relay.LEASE_SECONDS)
+        try:
+            answer = await relay.wait_answer(redis, envelope.id, relay.LEASE_SECONDS)
+        except asyncio.CancelledError:
+            # A deploy or a timeout cancelled the run: take the request back so
+            # no fetcher sends it on behalf of a run that no longer logs it.
+            if await asyncio.shield(relay.withdraw(redis, envelope)):
+                http.never_sent(turn)
+            raise
         if answer is None:
             if await relay.withdraw(redis, envelope):
                 http.never_sent(turn)

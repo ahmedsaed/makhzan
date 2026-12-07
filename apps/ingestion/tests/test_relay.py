@@ -137,11 +137,19 @@ def _source(**config) -> Source:
     )
 
 
-def test_a_source_names_a_site_as_its_egress():
-    assert build_adapter(_source(egress="site:eg")).egress == "site:eg"
+def test_a_source_names_a_site_as_its_egress(monkeypatch):
+    monkeypatch.setenv("SITE_URL", "https://makhzan.example")
+    bot = {"identity": MAKHZANBOT}
+    assert build_adapter(_source(egress="site:eg", **bot)).egress == "site:eg"
     for bad in ("site:", "site:EG", "site:e g", "site:eg/1", "eg"):
         with pytest.raises(ValueError, match="egress"):
-            build_adapter(_source(egress=bad))
+            build_adapter(_source(egress=bad, **bot))
+
+
+def test_a_site_egress_is_read_as_makhzanbot_only():
+    """Owner, 2026-12-07: a relayed shop stays makhzanbot, signed, never browser headers."""
+    with pytest.raises(ValueError, match="needs identity = 'makhzanbot'"):
+        build_adapter(_source(egress="site:eg"))
 
 
 def test_a_site_run_builds_relayed_unsigned_clients():
@@ -425,3 +433,77 @@ def test_the_envelope_round_trips():
     back = relay.Envelope.from_json(envelope.to_json())
     assert back == envelope
     assert base64.b64decode(json.loads(envelope.to_json())["body"]) == b'{"a": 1}'
+
+
+# --------------------------------------------------------------------------- #
+# Review of #114: outages, cancellations and malformed leases
+# --------------------------------------------------------------------------- #
+
+
+def test_a_refused_redirect_hop_to_another_host_stops_the_run_too():
+    from worker.pipeline import _refused_by_own_host
+
+    class Adapter:
+        base_url = HOST
+
+    hop = relay_mod.FetcherUnavailable("https://www.shop.test", SITE, "refused: not allowed")
+    assert _refused_by_own_host(hop, Adapter())
+
+
+async def test_a_cancelled_run_takes_its_queued_request_back(redis):
+    with http_mod.logging_requests() as log:
+        task = asyncio.create_task(_get())
+        while not await redis.llen(relay.queue_key(SITE)):
+            await asyncio.sleep(0.01)
+        task.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await task
+    assert await redis.llen(relay.queue_key(SITE)) == 0
+    assert log.times[HOST] == []  # never sent, never logged
+    assert await relay.lease_next(redis, SITE, "home", 0) is None
+
+
+async def test_an_unleased_request_goes_back_to_the_head_of_the_queue(redis):
+    first = relay.Envelope(site=SITE, method="GET", url=f"{HOST}/1", headers=[])
+    second = relay.Envelope(site=SITE, method="GET", url=f"{HOST}/2", headers=[])
+    await relay.enqueue(redis, first)
+    await relay.enqueue(redis, second)
+    lease = await relay.lease_next(redis, SITE, "home", 1)
+    await relay.unlease(redis, SITE, lease.envelope.id)
+    again = await relay.lease_next(redis, SITE, "home", 1)
+    assert again.envelope.id == first.id
+
+
+async def test_a_fetcher_outage_at_cycle_end_archives_nothing_and_counts_no_attempt():
+    import uuid
+    from types import SimpleNamespace
+
+    from worker.pipeline import Confirmer
+
+    stop = str(relay_mod.FetcherUnavailable(HOST, SITE, "no fetcher took the request"))
+
+    class Adapter:
+        max_pages_per_run = None
+        base_url = HOST
+        polite_delay = 0
+
+        async def confirm_listed(self, offered, fetcher):
+            raise relay_mod.FetcherUnavailable(HOST, SITE, "no fetcher took the request")
+
+    rows = [SimpleNamespace(id=uuid.uuid4())]
+    for may_send in (lambda: stop, lambda: None):
+        confirmer = Confirmer(
+            None,
+            None,
+            Adapter(),
+            uuid.uuid4(),
+            {},
+            errors=[],
+            already_sent=lambda: False,
+            may_send=may_send,
+        )
+        # Overdue, past every failed run: a real failure would archive all of it.
+        archive, hold = await confirmer(rows, overdue=True, failed_runs=5)
+        assert (archive, hold) == ([], True)
+        assert confirmer.report["paused"].startswith(relay_mod.RELAY_STOP)
+        assert "gave_up" not in confirmer.report and "attempt" not in confirmer.report

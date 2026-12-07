@@ -573,7 +573,8 @@ re-leased. A site is chosen for where a shop's content must be read from, or,
 by the owner's ruling per shop, for a shop whose network-wide data-centre
 filter refuses us (owner, 2026-12-07, amending 2026-11-23): never to evade a
 block aimed at us, never with a change of identity; a relayed shop stays on
-makhzanbot, signed, and one that blocks makhzanbot goes back to paused.
+makhzanbot, signed (the registry refuses a site egress with any other
+identity), and one that blocks makhzanbot goes back to paused.
 `./makhzan fetcher add|list|revoke`; FETCHERS in `make status`.
 
 `python -m worker.probe` (wrapped by `./makhzan probe`, `scripts/probe-suppliers.sh` and `make probe`)

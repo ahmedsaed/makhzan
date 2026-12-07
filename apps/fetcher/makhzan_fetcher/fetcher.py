@@ -183,20 +183,37 @@ async def send(
     """Send one leased request; the answer to post. `received` is when the lease arrived (`clock`)."""
     url = str(lease.get("url") or "")
     parts = urlsplit(url)
-    if parts.scheme not in ("http", "https") or parts.username or parts.password:
-        return {"kind": REFUSED, "error": "only plain http(s) URLs are sent"}
+    try:
+        port = parts.port
+    except ValueError:
+        port = -1
+    if (
+        parts.scheme not in ("http", "https")
+        or parts.username
+        or parts.password
+        or port not in (None, 80, 443)
+    ):
+        return {"kind": REFUSED, "error": "only plain http(s) URLs on ports 80 and 443 are sent"}
     if not host_allowed(parts.hostname, allow_hosts):
         return {"kind": REFUSED, "error": f"{parts.hostname} is not in FETCHER_ALLOW_HOSTS"}
     if clock() - received > send_within:
         return {"kind": EXPIRED, "error": f"not sent within {send_within:.0f} s of the lease"}
 
     timeout = float(lease.get("timeout") or 30.0)
-    request = httpx.Request(
-        str(lease["method"]),
-        url,
-        headers=[(str(k), str(v)) for k, v in lease.get("headers") or []],
-        content=base64.b64decode(lease["body"]) if lease.get("body") else None,
-    )
+    try:
+        # Header values as bytes: a cookie the worker read as latin-1 goes back
+        # as it came, where httpx would refuse a non-ASCII str.
+        request = httpx.Request(
+            str(lease["method"]),
+            url,
+            headers=[
+                (str(k).encode("latin-1"), str(v).encode("latin-1"))
+                for k, v in lease.get("headers") or []
+            ],
+            content=base64.b64decode(lease["body"]) if lease.get("body") else None,
+        )
+    except Exception as exc:  # noqa: BLE001 — a malformed lease is refused, never sent
+        return {"kind": REFUSED, "error": f"malformed request: {type(exc).__name__}: {exc}"[:300]}
     # Built by hand, so the per-operation timeouts httpx's client would attach.
     request.extensions["timeout"] = httpx.Timeout(timeout).as_dict()
 
@@ -342,6 +359,11 @@ class Fetcher:
                 delay = min(RETRY_CAP_S, delay * 2)
             except httpx.HTTPError as exc:
                 log.warning("broker unreachable: %s; again in %.0f s", exc, delay)
+                said = None
+                await self._pause(delay)
+                delay = min(RETRY_CAP_S, delay * 2)
+            except Exception:  # noqa: BLE001 — one bad lease must not stop the fetcher
+                log.exception("unexpected error; again in %.0f s", delay)
                 said = None
                 await self._pause(delay)
                 delay = min(RETRY_CAP_S, delay * 2)

@@ -24,7 +24,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from makhzan_schemas.botauth import signature_agent_header
 
-from worker.egress import IPV4, check_egress
+from worker.egress import IPV4, SITE_PREFIX, check_egress
 from worker.identity import BROWSER, IDENTITIES, MAKHZANBOT, site_url
 from worker.sources.base import SourceAdapter, SupplierInfo
 
@@ -118,6 +118,10 @@ def build_adapter(source: Source) -> SourceAdapter:
                 f"identity = 'makhzanbot' needs SITE_URL set to the public https:// origin: {exc}"
             ) from exc
     egress = check_egress(options.pop("egress", IPV4))
+    if egress.startswith(SITE_PREFIX) and identity != MAKHZANBOT:
+        # Owner, 2026-12-07: a shop read from another site's address is read as
+        # makhzanbot, signed, never in browser headers.
+        raise ValueError(f"egress = {egress!r} needs identity = 'makhzanbot', got {identity!r}")
     target_cycle_days = options.pop("target_cycle_days", None)
     if target_cycle_days is not None and (
         isinstance(target_cycle_days, bool)

@@ -93,8 +93,13 @@ def _refused_by_own_host(exc: Exception, adapter: SourceAdapter) -> bool:
     stops instead of logging one identical error per partition and sleeping the
     pace between them.
     """
+    from worker.relay import FetcherUnavailable
     from worker.robots import RobotsUnavailable
 
+    if isinstance(exc, FetcherUnavailable):
+        # The site sent nothing, whichever host the request was for (a redirect
+        # hop to another host included): every later page would wait the same.
+        return True
     if not adapter.base_url or not isinstance(exc, RobotsUnavailable | HostBackingOff):
         return False
     return exc.host == host_of(adapter.base_url)
@@ -111,6 +116,13 @@ def _halt_reason(reason: str) -> str:
     if reason.startswith(RELAY_STOP):
         return reason
     return f"refused by its host: {reason}"
+
+
+def _relay_stop(reason: str) -> bool:
+    """Whether `reason` is a relayed run's site sending nothing (no fetcher)."""
+    from worker.relay import RELAY_STOP
+
+    return reason.startswith(RELAY_STOP)
 
 
 def _refused_unsent(exc: Exception, log: RequestLog | None, before: int | None) -> bool:
@@ -1067,6 +1079,8 @@ class Confirmer:
         if self._poll_pause is not None and (why := await self._poll_pause()):
             return self._paused(why, offered)
         if refused := self._may_send():
+            if _relay_stop(refused):
+                return self._paused(refused, offered)
             return failed(refused)
 
         async def poll() -> bool:
@@ -1085,6 +1099,11 @@ class Confirmer:
         except Exception as exc:  # noqa: BLE001 — a failed check must not archive
             self.requests.update(fetcher.requests)
             message = f"{type(exc).__name__}: {exc}"
+            if _relay_stop(str(exc)):
+                # Our fetcher was down, not the shop: like a pause, no attempt
+                # counted, so an outage never archives stock unconfirmed.
+                self.errors.append(f"confirm before archiving: {message}"[:300])
+                return self._paused(str(exc), offered)
             self.errors.append(f"confirm before archiving: {message}"[:300])
             return failed(message)
         self.requests.update(fetcher.requests)

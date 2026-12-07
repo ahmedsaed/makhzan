@@ -11,6 +11,7 @@ import asyncio
 import base64
 import gzip
 import sys
+import time
 from pathlib import Path
 
 import httpx
@@ -255,3 +256,20 @@ def test_the_kinds_match_the_relay():
     assert mine <= set(crawl_relay.KINDS)
     assert f.SEND_WITHIN_S == crawl_relay.SEND_WITHIN_SECONDS
     assert f.FETCH_S == crawl_relay.FETCH_SECONDS and f.MAX_BODY == crawl_relay.MAX_BODY
+
+
+# Review of #114: a malformed lease is refused unsent, never kills the fetcher.
+
+
+@pytest.mark.parametrize(
+    "lease",
+    [
+        {"url": "https://shop.test:8443/", "method": "GET", "headers": []},
+        {"url": "https://shop.test/", "headers": []},  # no method
+        {"url": "https://shop.test/", "method": "GET", "headers": [], "body": "%%%"},
+        {"url": "https://shop.test/", "method": "GET", "headers": [["X", "\u0101"]]},
+    ],
+)
+async def test_a_malformed_lease_is_refused_unsent(lease):
+    answer = await f.send(lease, received=time.monotonic(), allow_hosts=("shop.test",))
+    assert answer["kind"] == f.REFUSED

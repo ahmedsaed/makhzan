@@ -139,7 +139,14 @@ stops the run exactly as when the host asks us to wait: cursors kept, no page
 counted as sent, `stats.stopped` = `not sent: site eg: no fetcher took the
 request within 120 s` (not "refused by its host": it was not the shop). The
 request is never sent from the cloud server instead. The same applies to the
-unsent kinds above.
+unsent kinds above, and to a redirect hop to another host: the site sent
+nothing, so the run stops whichever host the request was for.
+
+At cycle end, a confirmation that no fetcher sent is held like a pause
+(`Confirmer._paused`): no attempt is counted, so an outage of our own machine
+never brings archive candidates nearer to being archived unconfirmed. A run
+with no fetcher costs about 240 s before it stops (the pace's robots.txt read
+waits once, the page's own request once more).
 
 ### Never sent twice
 
@@ -181,8 +188,12 @@ response over Tailscale, milliseconds, the same for every request. A request
 that was never sent is taken out of the log (`RequestLog.retract`). The
 published floor ("at least 15 seconds") then holds between send times as long
 as one run's requests to a host are sequential, which they are (one run per
-source, one page at a time); two sources sharing a host at one site would
-rely on the FIFO queue and one-request-at-a-time fetcher for the same.
+source, one page at a time). It does **not** hold, as built, for two sources
+sharing a host at one site, nor for two fetchers of one site: the gate
+measures from each request's claim while the earlier one may still be
+unanswered, so two queued requests can leave back to back. No host is shared
+today and each site has one fetcher; either needs the gate to wait on the
+host's unanswered request first.
 
 `Retry-After`, the slowdown and `RETRY_AFTER_CAP` are unchanged: they act on
 the responses, wherever they were received.
@@ -239,11 +250,12 @@ configuration and no adapter code.
 | Fetcher dies mid-request | That request fails as a timeout (`RelayLost`) after up to 240 s; the next one is unleased and stops the run. |
 | Home connection down or slow | Connect errors and timeouts come back as such: the host is slowed (`note_trouble`), pages fail and are retried next run as usual. |
 | Shop answers 403/429 | An answer like any other: `Retry-After` binds, the run's own handling applies. Never re-routed. |
-| Broker restarts | Long-polls drop; the fetcher retries with backoff. A request popped but not handed out fails as `RelayLost`. |
+| Broker restarts | Long-polls drop; the fetcher retries with backoff. A request popped while its fetcher's poll was closing goes back to the head of the queue unsent (`relay.unlease`); one popped and lost in a broker crash fails as `RelayLost`. |
 | Redis restarts | Queued envelopes are lost; their workers time out and withdraw (LREM finds nothing, so they wait for an answer that never comes: `RelayLost`). Nothing is sent twice. |
 | Broker key differs from the worker's, or is missing | `sign_failed`, nothing sent, the run stops. Fix `.env.prod`. |
 | Host not in the fetcher's allow-list | `refused`, nothing sent, the run stops. Add the host on the fetcher. |
-| Worker timeout mid-wait | arq cancels the job as before; the queued request expires (`lease_by`) unsent or, if leased, its answer expires unread. |
+| Worker timeout or deploy mid-wait | The run's task is cancelled; it withdraws its queued request first (`LREM`), so no fetcher sends it for a run that no longer logs it. One already leased is sent and its answer expires unread. |
+| Fetcher revoked during a lease's long poll | The broker re-checks the token before handing the request out and puts it back unsent. |
 
 ## Adding a site or a fetcher
 
@@ -294,7 +306,10 @@ Then:
 
 - **`./makhzan probe` does not probe from a site.** It sends from the cloud
   server only, so "is it the headers or is it us?" cannot yet be asked from
-  Egypt by the crawler's own client. The full fix: a probe job relayed
+  Egypt by the crawler's own client. It therefore refuses a relayed source
+  (`probe.relayed`), the dashboard's Probe included: its robots.txt reading
+  and host trouble would land in the per-host tables the relayed crawl reads,
+  and a cloud-side 403 would stand in for the robots.txt read from Egypt. The full fix: a probe job relayed
   through the site, recorded on its `admin_actions` row like the dashboard's
   probe.
 - **No `listed`-style dry run for relaying.** A first relayed run is real; use

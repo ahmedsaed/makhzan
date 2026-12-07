@@ -91,11 +91,12 @@ def test_a_card_showing_no_currency_is_still_read_as_pounds():
     assert normalize_item(raw).price == Decimal("120.00")
 
 
-def test_microdata_wins_over_the_symbol():
+def test_microdata_and_symbol_disagreeing_is_unknown():
+    """Never guess which one the number is in: a euro price stored as pounds is the bug."""
     html = _card("43.68", "€").replace(
         "</article>", '<span itemprop="priceCurrency" content="EGP"></span></article>'
     )
-    assert _raw(html).currency == "EGP"
+    assert _raw(html).currency == UNKNOWN_CURRENCY
 
 
 @pytest.mark.parametrize(

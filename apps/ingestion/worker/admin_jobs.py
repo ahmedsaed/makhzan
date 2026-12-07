@@ -121,7 +121,10 @@ async def _probe(source_id: str) -> dict:
         raise RuntimeError(f"{source_id} does not load: {errors[source_id]}")
     sites_path = probing.default_sites_file()
     sites = probing.read_sites(sites_path) if sites_path and sites_path.exists() else {}
-    target = probing.target_for(get(source_id), sites)
+    adapter = get(source_id)
+    if why := probing.relayed(adapter):
+        raise RuntimeError(why)
+    target = probing.target_for(adapter, sites)
     if target is None:
         raise RuntimeError(f"{source_id} has no URL to probe")
     # The crawl's own gate, in this process: a host holding us off is not asked.
