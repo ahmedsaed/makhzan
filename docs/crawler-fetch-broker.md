@@ -281,21 +281,22 @@ Cloud server (production):
 1. Merge, then `./makhzan deploy`: migrates (`crawl_fetchers`), and the broker
    comes up with `MAKHZANBOT_SIGNING_KEY` from `.env.prod` (already there for
    the worker). `BROKER_BIND` is already the Tailscale address.
-2. `./makhzan fetcher add home-eg --site eg`; keep the token.
+2. `./makhzan fetcher add luna-eg --site eg`; keep the token.
 
 Home server:
 
-3. `mkdir ~/makhzan-fetcher`, copy `apps/fetcher/deploy/compose.yml` and
+3. `mkdir /mnt/disk3/makhzan-fetcher` (beside the AI stack's
+   `/mnt/disk3/makhzan-ml`), copy `apps/fetcher/deploy/compose.yml` and
    `.env.example` there, `.env` filled in: `FETCHER_BROKER_URL=http://<cloud
    tailscale ip>:8100/crawl/v1`, `FETCHER_ALLOW_HOSTS` with the relayed shops'
    hosts (from sources.toml), the token in a file readable by `UID`
    (`chmod 600`).
 4. `docker compose pull && docker compose up -d`; `docker compose logs -f
-   fetcher` shows `fetcher home-eg for site eg`.
+   fetcher` shows `fetcher luna-eg for site eg`.
 
 Then:
 
-5. `./makhzan status`: FETCHERS lists `home-eg` seen just now.
+5. `./makhzan status`: FETCHERS lists `luna-eg` seen just now.
 6. In the private configuration, set `egress = "site:eg"` on the shops the
    owner moved (the euro-pricelist Odoo shop; the two Bot Fight Mode shops,
    resumed on makhzanbot, signed), commit, deploy. Try one with a `limit=` run first (the dashboard's
@@ -304,14 +305,14 @@ Then:
 
 ## Not done
 
-- **`./makhzan probe` does not probe from a site.** It sends from the cloud
-  server only, so "is it the headers or is it us?" cannot yet be asked from
-  Egypt by the crawler's own client. It therefore refuses a relayed source
-  (`probe.relayed`), the dashboard's Probe included: its robots.txt reading
-  and host trouble would land in the per-host tables the relayed crawl reads,
-  and a cloud-side 403 would stand in for the robots.txt read from Egypt. The full fix: a probe job relayed
-  through the site, recorded on its `admin_actions` row like the dashboard's
-  probe.
+- **The probe of a relayed shop asks makhzanbot only, and no IPv6.** Since
+  makhzan#115 `./makhzan probe` and the dashboard's Probe send a relayed
+  source's robots.txt and page through its site's fetcher (`using_egress`
+  around the whole row), so what they read and record (the robots cache, the
+  host's trouble) is what its runs see. The browser column is not sent from a
+  site (a site egress is makhzanbot only) and the IPv6 column says `via site
+  eg`. So "is it the headers or is it us?" is answered for makhzanbot versus
+  signed only; comparing against the browser identity from Egypt is not done.
 - **No `listed`-style dry run for relaying.** A first relayed run is real; use
   a `limit=` run first.
 - **Address check.** The fetcher does not verify that its requests leave from

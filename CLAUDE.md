@@ -607,7 +607,8 @@ identity), and one that blocks makhzanbot goes back to paused.
 `python -m worker.probe` (wrapped by `./makhzan probe`, `scripts/probe-suppliers.sh` and `make probe`)
 answers "is it the headers or is it us?". For each source it requests the real
 first page (`SourceAdapter.probe_url`) as browser, as makhzanbot, and as
-makhzanbot signed. It also asks for robots.txt and obeys it. Requests are 15 s
+makhzanbot signed. A relayed source (`egress = "site:..."`) is probed through its
+site's fetcher, as its runs are, makhzanbot only. It also asks for robots.txt and obeys it. Requests are 15 s
 apart per host, and it prints each status code and HTTP version.
 
 **A probe must use the crawler's own client** (`make_client` with the identity

@@ -25,7 +25,10 @@ home page):
                 identity from one pool address, with no fallback to IPv4
 
 Each other cell is the status code and the HTTP version the server answered with.
-The first three columns go out over IPv4, from the server's own address.
+The first three columns go out over IPv4, from the server's own address, except
+for a source whose egress is a site (`egress = "site:eg"`): its row is sent
+through that site's fetcher, as its runs are, makhzanbot only (browser "not
+sent"), and its ipv6 cell says "via site eg" (docs/crawler-fetch-broker.md).
 
 **Why Python and not curl.** It used to be a curl script. curl differs from the
 crawler's httpx client in its TLS fingerprint (JA3/JA4), in negotiating HTTP/2
@@ -77,6 +80,16 @@ class Target:
     url: str
     #: The identity the source is configured with (robots.txt is asked as it).
     identity: str = BROWSER
+    #: Where its requests leave from: "ipv4", "ipv6", or "site:<name>", when the
+    #: probe is sent through that site's fetcher, as the source's runs are.
+    egress: str = "ipv4"
+
+    @property
+    def site(self) -> str | None:
+        """The site whose fetcher sends this source's requests, if any."""
+        if self.egress.startswith(egress.SITE_PREFIX):
+            return egress.site_of(self.egress)
+        return None
 
 
 @dataclass
@@ -326,6 +339,42 @@ async def probe(
 
 
 async def _probe_target(row: Row, identities: dict[str, Identity], gate: _Gate) -> None:
+    if row.target.site is None:
+        await _probe_direct(row, identities, gate)
+        return
+    # A relayed source is asked from its site, through the fetcher, exactly as
+    # its runs are: robots.txt and the page leave from there, so what the probe
+    # reads and records (the robots cache, the host's trouble) is what the
+    # crawl itself would see, never a reading from this server standing in.
+    with egress.using_egress(row.target.egress):
+        await _probe_relayed(row, identities, gate)
+
+
+async def _probe_relayed(row: Row, identities: dict[str, Identity], gate: _Gate) -> None:
+    """makhzanbot only (a site egress is never read in browser headers), no IPv6 (the
+    site sends from its own address)."""
+    target = row.target
+    row.cells["browser"] = Cell(note="not sent")
+    row.cells["ipv6"] = Cell(note=f"via site {target.site}")
+    own = identities.get("signed") or identities.get("makhzanbot")
+    if own is None:
+        # No makhzanbot here (SITE_URL unset): nothing may go out from a site.
+        for column in ("robots", "makhzanbot", "signed"):
+            row.cells[column] = Cell(error="not asked")
+        return
+    # robots.txt as the run reads it: makhzanbot, signed where a key is set.
+    robots = row.cells["robots"] = await _robots(own, target.url, gate)
+    for column in ("makhzanbot", "signed"):
+        identity = identities.get(column)
+        if robots.forbids or refusal(target.url):
+            row.cells[column] = Cell(error="not asked")
+        elif identity is None:
+            row.cells[column] = Cell()
+        else:
+            row.cells[column] = (await _get(identity, target.url, gate))[0]
+
+
+async def _probe_direct(row: Row, identities: dict[str, Identity], gate: _Gate) -> None:
     target = row.target
     robots_identity = identities.get(target.identity, identities["browser"])
     robots = row.cells["robots"] = await _robots(robots_identity, target.url, gate)
@@ -390,29 +439,9 @@ async def targets_from_sources(
     for adapter in all_enabled():
         if source_filter and adapter.source_id != source_filter:
             continue
-        if why := relayed(adapter):
-            print(f"  {why}", file=sys.stderr)
-            continue
         if target := target_for(adapter, sites):
             targets.append(target)
     return targets
-
-
-def relayed(adapter) -> str | None:
-    """Why a source is not probed from here: it is read from a site's fetcher.
-
-    The probe sends from this server, and its robots.txt reading and its host
-    trouble go into the same per-host tables the crawl uses: a cloud-side 403
-    would stand in for the robots.txt the site's fetcher reads. Until the probe
-    can send through a fetcher, such a source is tested with a `limit=` run.
-    """
-    value = getattr(adapter, "egress", "") or ""
-    if value.startswith(egress.SITE_PREFIX):
-        return (
-            f"{adapter.source_id} is read from site {egress.site_of(value)!r}: "
-            "the probe sends from this server only; test it with a limit= run"
-        )
-    return None
 
 
 def target_for(adapter, sites: dict[str, str]) -> Target | None:
@@ -424,7 +453,9 @@ def target_for(adapter, sites: dict[str, str]) -> Target | None:
     url = adapter.probe_url() or sites.get(adapter.source_id)
     if not url and adapter.base_url:
         url = f"{adapter.base_url}/"
-    return Target(adapter.source_id, url, adapter.identity) if url else None
+    if not url:
+        return None
+    return Target(adapter.source_id, url, adapter.identity, getattr(adapter, "egress", "ipv4"))
 
 
 # --------------------------------------------------------------------------- #
@@ -466,6 +497,9 @@ robots unreadable/ERR     → a run would refuse the host today unless it holds 
                             copy (make status, ROBOTS.TXT); its pages were not asked.
 robots DISALLOWS          → the shop's robots.txt rules this page out for makhzanbot
                             (every identity obeys it); its page was not asked.
+ipv6 via site eg          → a relayed shop: robots.txt and its page were sent from
+                            that site's fetcher, as makhzanbot only (browser not sent).
+                            ERR FetcherUnavailable means no fetcher of the site answered.
 """
 
 
