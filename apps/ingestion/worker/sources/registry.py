@@ -36,6 +36,7 @@ log = logging.getLogger(__name__)
 BUILTIN_ADAPTERS = {
     "fixture": "worker.sources.fixture:FixtureAdapter",
     "odoo": "worker.sources.odoo:OdooAdapter",
+    "opencart": "worker.sources.opencart:OpenCartAdapter",
     "shopify": "worker.sources.shopify:ShopifyAdapter",
     "wix": "worker.sources.wix:WixStoresAdapter",
     "woocommerce": "worker.sources.woocommerce:WooCommerceAdapter",

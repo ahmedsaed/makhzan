@@ -155,6 +155,14 @@ def test_advice_and_marketing_lines_are_not_specs():
     assert specs_from_html(html) == {"Operating Voltage": "5V"}
 
 
+def test_a_header_cell_then_a_data_cell_is_read_name_then_value():
+    # selectolax's css("td, th") returns the tds first, which read every
+    # <th>name</th><td>value</td> row backwards ("AMD: Brand").
+    html = "<table><tr><th>Brand</th><td>AMD</td></tr><tr><th>Socket</th><td>AM4</td></tr></table>"
+    assert specs_from_html(html) == {"Brand": "AMD", "Socket": "AM4"}
+    assert html_to_text(html).splitlines() == ["Brand: AMD", "Socket: AM4"]
+
+
 def test_a_datasheet_link_with_a_page_anchor_is_a_document():
     docs = documents_from_html('<a href="/d/ds.pdf#page=2">Datasheet</a>', "https://shop.test")
     assert docs == [{"label": "Datasheet", "url": "https://shop.test/d/ds.pdf#page=2"}]
