@@ -85,6 +85,11 @@ RUN_TIME_SHARE = 0.85
 _clock = time.monotonic
 
 
+def _cap_reached(exc: BaseException) -> bool:
+    """Whether `exc` is the run's request cap, raised directly or as a confirmation stop."""
+    return isinstance(exc, RequestCapReached) or isinstance(exc.__cause__, RequestCapReached)
+
+
 def _least(*limits: int | None) -> int | None:
     """The smallest of the limits that are set, or None when none is."""
     present = [n for n in limits if n is not None]
@@ -103,6 +108,9 @@ def _refused_by_own_host(exc: Exception, adapter: SourceAdapter) -> bool:
     from worker.relay import FetcherUnavailable
     from worker.robots import RobotsUnavailable
 
+    if _cap_reached(exc):
+        # Our own allowance, not the host: the sweep stops by its budget check.
+        return False
     if isinstance(exc, FetcherUnavailable):
         # The site sent nothing, whichever host the request was for (a redirect
         # hop to another host included): every later page would wait the same.
@@ -828,7 +836,11 @@ async def _sweep_partition(
         try:
             result = await adapter.fetch_page(partition, page)
         except RequestCapReached:
-            return False  # nothing sent; the cursor resumes at this page next run
+            # The cursor resumes at this page next run. Its first attempt may
+            # have reached the host (a retry hit the cap): that one counts.
+            if tally is not None and log is not None and _requests_logged(log) > before:
+                tally["pages"] += 1
+            return False
         except Exception as exc:  # noqa: BLE001 — a dead host must not discard the run
             if tally is not None and not _refused_unsent(exc, log, before):
                 tally["pages"] += 1  # it reached the host, whatever came back
@@ -980,7 +992,12 @@ class ConfirmFetcher(CycleFetcher):
             raise ConfirmStopped(why)
         if self.limit is not None and self.requests.total() >= self.limit:
             raise ConfirmStopped(f"request budget of {self.limit} spent")
-        return await super().get(label, url, params)
+        try:
+            return await super().get(label, url, params)
+        except RequestCapReached as exc:
+            # A retry or a redirect hop reached the run's cap: no room left,
+            # which the adapter treats as it treats the limit above.
+            raise ConfirmStopped(str(exc)) from exc
 
 
 class Confirmer:
@@ -1108,6 +1125,15 @@ class Confirmer:
         except Exception as exc:  # noqa: BLE001 — a failed check must not archive
             self.requests.update(fetcher.requests)
             message = f"{type(exc).__name__}: {exc}"
+            if _cap_reached(exc):
+                # The run's request cap, not the shop: held for want of room,
+                # as unasked candidates are, never counted as a failed check.
+                report["attempt"] = held_runs + 1
+                if not overdue and held_runs + 1 < CONFIRM_MAX_HELD_RUNS:
+                    report["held"] = len(offered)
+                    return [], True
+                report["gave_up"] = len(everything)
+                return everything, False
             if _relay_stop(str(exc)):
                 # Our fetcher was down, not the shop: like a pause, no attempt
                 # counted, so an outage never archives stock unconfirmed.
@@ -1192,6 +1218,7 @@ async def _recheck_first(
     poll_pause: Callable[[], Awaitable[bool]],
     already_sent: bool,
     halt: list[str],
+    limit: int | None = None,
 ) -> tuple[dict, Counter]:
     """Re-read the listings a person asked to be read first, by id, before the sweep.
 
@@ -1212,7 +1239,7 @@ async def _recheck_first(
         return {}, Counter()
     fetcher = ConfirmFetcher(
         lambda: _pace(adapter),
-        limit=adapter.max_pages_per_run,
+        limit=_least(adapter.max_pages_per_run, limit),
         may_send=may_send,
         poll_pause=poll_pause,
     )
@@ -1888,6 +1915,7 @@ async def _logged_run(
                 poll_pause=pause_check,
                 already_sent=bool(cycle_requests),
                 halt=halt,
+                limit=sweep_left(),
             )
             if halt:
                 # The host refused the re-check: every page would be refused too.

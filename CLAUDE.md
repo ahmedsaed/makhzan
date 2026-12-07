@@ -386,8 +386,14 @@ retries, redirect hops, confirmations and product pages, all as logged at
 send the one past it. The sweep stops early by the details stage's share
 (`details.per_run` × the adapter's `details_requests_each`), recording
 `stats.stopped`, no error, cursors kept; the details stage reads what still
-fits (`stats.details.capped`). The cap is a ceiling, not a plan: which pages
-are worth the budget is not decided yet (owner: later).
+fits (`stats.details.capped`). The cap is guaranteed; the details share is
+not: the sweep checks before each page, and a last page's retries or a
+robots.txt refresh can eat into it. Reaching the cap while confirming holds
+the cycle for room (like unasked candidates), never a failed check; the
+re-check-first step gets the sweep's share. Not with cycle data (the registry
+refuses it): a part is fetched whole, outside the share. The cap is a
+ceiling, not a plan: which pages are worth the budget is not decided yet
+(owner: later).
 
 ## Domains
 

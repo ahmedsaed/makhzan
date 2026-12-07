@@ -742,3 +742,66 @@ def test_a_bad_request_cap_is_an_error(value):
 def test_the_request_cap_is_set_on_any_adapter():
     assert build_adapter(_row("odoo", max_requests_per_run=100)).max_requests_per_run == 100
     assert build_adapter(_row("odoo")).max_requests_per_run is None
+
+
+async def test_the_cap_reached_while_confirming_holds_for_room_and_is_no_failed_check():
+    """A retry reaching the run's cap mid-confirmation is no room left, never a
+    failed check: two failed checks would archive the candidates unconfirmed."""
+    import uuid
+    from types import SimpleNamespace
+
+    from worker.pipeline import CONFIRM_MAX_HELD_RUNS, Confirmer
+    from worker.sources.base import ConfirmStopped
+
+    for raised in (
+        http_mod.RequestCapReached(BASE, 100),
+        ConfirmStopped("cap"),  # as ConfirmFetcher raises it, from the cap
+    ):
+        if isinstance(raised, ConfirmStopped):
+            raised.__cause__ = http_mod.RequestCapReached(BASE, 100)
+
+        class Adapter:
+            max_pages_per_run = None
+            base_url = BASE
+            polite_delay = 0
+
+            async def confirm_listed(self, offered, fetcher, raised=raised):
+                raise raised
+
+        rows = [SimpleNamespace(id=uuid.uuid4())]
+
+        def confirmer():
+            return Confirmer(
+                None,
+                None,
+                Adapter(),
+                uuid.uuid4(),
+                {},
+                errors=[],
+                already_sent=lambda: False,
+                may_send=lambda: None,
+            )
+
+        held = confirmer()
+        assert await held(rows, overdue=False, failed_runs=1) == ([], True)
+        assert held.report["attempt"] == 1 and "failed" not in held.report
+        # Held for room as long as unasked candidates are, then they archive.
+        last = confirmer()
+        archive, hold = await last(rows, overdue=False, held_runs=CONFIRM_MAX_HELD_RUNS - 1)
+        assert (archive, hold) == ([rows[0].id], False)
+
+
+def test_a_cap_that_leaves_no_list_page_is_refused():
+    with pytest.raises(ValueError, match="no list page"):
+        build_adapter(
+            _row("odoo", max_requests_per_run=60, details={"enabled": True, "per_run": 60})
+        )
+    built = build_adapter(
+        _row("odoo", max_requests_per_run=61, details={"enabled": True, "per_run": 60})
+    )
+    assert built.max_requests_per_run == 61
+
+
+def test_a_cap_is_refused_beside_cycle_data():
+    with pytest.raises(ValueError, match="cycle data"):
+        build_adapter(_row("woocommerce", max_requests_per_run=100, variations=True))

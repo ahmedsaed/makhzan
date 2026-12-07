@@ -737,5 +737,14 @@ class CycleFetcher:
             await asyncio.sleep(await self._pace())
         # Counted before it is sent: a request that failed still reached the host.
         self.requests[label] += 1
-        async with make_client() as client:
-            return await get_response(client, url, params, retries=self._retries)
+        log = _REQUEST_LOG.get()
+        before = log.sent() if log is not None else 0
+        try:
+            async with make_client() as client:
+                return await get_response(client, url, params, retries=self._retries)
+        except RequestCapReached:
+            if log is not None and log.sent() == before:
+                self.requests[label] -= 1  # the cap refused it: nothing went out
+                if not self.requests[label]:
+                    del self.requests[label]
+            raise
