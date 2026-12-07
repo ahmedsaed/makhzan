@@ -456,7 +456,7 @@ def test_tags_never_make_the_source_authoritative():
     assert _adapter(tags=True, categories=TAG_CROSSWALK).authoritative_categories is False
 
 
-def test_drift_and_the_services_check_see_tags():
+def test_drift_sees_tags_and_the_services_check_does_not():
     from collections import Counter
 
     from worker.normalize import not_a_product
@@ -467,8 +467,12 @@ def test_drift_and_the_services_check_see_tags():
     assert seen == ["Sensor", "Impact Socket", "Router Bit"]
     drift = _crosswalk_drift(adapter, Counter(seen), complete=True)
     assert drift["unmapped"] == {"Impact Socket": 1}
-    _, service = _tagged(["Services"], tags=True)
-    assert not_a_product(service.title, adapter.source_categories(service), ()) is not None
+    # A tag is not where a shop files a product: one tagged "Services" is kept,
+    # since a skip deletes stock. Its product_type still decides.
+    _, tagged = _tagged(["Services"], tags=True)
+    assert not_a_product(tagged.title, adapter.service_categories_of(tagged), ()) is None
+    _, service = _tagged([], product_type="Services", tags=True)
+    assert not_a_product(service.title, adapter.service_categories_of(service), ()) is not None
 
 
 # --------------------------------------------------------------------------- #

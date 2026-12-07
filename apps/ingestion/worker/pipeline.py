@@ -401,7 +401,7 @@ async def _ingest_item(
     source_categories = adapter.source_categories(raw)
     if observed is not None:
         observed.update(source_categories)
-    skip = not_a_product(raw.title, source_categories, adapter.service_categories)
+    skip = not_a_product(raw.title, adapter.service_categories_of(raw), adapter.service_categories)
     if skip:
         return skip
     mapped = adapter.category_for(raw)

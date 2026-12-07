@@ -200,7 +200,8 @@ class ShopifyAdapter(SourceAdapter):
 
     def source_categories(self, raw: RawItem) -> list[str]:
         """The shop's own `product_type`, collections and (with `tags` on) tags,
-        in that order, so drift and the "Services" skip see them."""
+        in that order, so drift sees them (the "Services" skip reads
+        `service_categories_of`, without the tags)."""
         attrs = raw.raw or {}
         product_type = (attrs.get("product_type") or "").strip()
         return (
@@ -208,6 +209,13 @@ class ShopifyAdapter(SourceAdapter):
             + list(attrs.get("collections") or [])
             + list(attrs.get("tags") or [])
         )
+
+    def service_categories_of(self, raw: RawItem) -> list[str]:
+        """product_type and collections only: a tag reading "Service" on a real
+        part must not skip it, and a skip deletes stock."""
+        attrs = raw.raw or {}
+        product_type = (attrs.get("product_type") or "").strip()
+        return ([product_type] if product_type else []) + list(attrs.get("collections") or [])
 
     def category_for(self, raw: RawItem) -> tuple[str, str] | None:
         """Resolve a listing's category from the shop's `product_type`, then its
