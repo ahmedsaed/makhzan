@@ -266,7 +266,7 @@ def test_the_kinds_match_the_relay():
     [
         {"url": "https://shop.test:8443/", "method": "GET", "headers": []},
         {"url": "https://shop.test/", "headers": []},  # no method
-        {"url": "https://shop.test/", "method": "GET", "headers": [], "body": "%%%"},
+        {"url": "https://shop.test/", "method": "GET", "headers": [], "body": "a"},
         {"url": "https://shop.test/", "method": "GET", "headers": [["X", "\u0101"]]},
     ],
 )

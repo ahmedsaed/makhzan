@@ -423,6 +423,14 @@ class MemoryRedis:
             self._changed.notify_all()
             return len(self.lists[key])
 
+    async def lpush(self, key, *values):
+        async with self._changed:
+            items = self.lists.setdefault(key, [])
+            for v in values:
+                items.insert(0, self._b(v))
+            self._changed.notify_all()
+            return len(items)
+
     async def lrem(self, key, count, value):
         items = self.lists.get(key, [])
         value = self._b(value)
