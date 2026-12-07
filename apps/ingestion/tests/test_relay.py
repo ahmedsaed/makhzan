@@ -507,3 +507,62 @@ async def test_a_fetcher_outage_at_cycle_end_archives_nothing_and_counts_no_atte
         assert (archive, hold) == ([], True)
         assert confirmer.report["paused"].startswith(relay_mod.RELAY_STOP)
         assert "gave_up" not in confirmer.report and "attempt" not in confirmer.report
+
+
+# --------------------------------------------------------------------------- #
+# The probe, sent from the site as the source's runs are
+# --------------------------------------------------------------------------- #
+
+
+async def test_the_probe_asks_a_relayed_shop_from_its_site_as_makhzanbot_only(redis, monkeypatch):
+    """Nothing of a relayed shop's probe leaves this server: robots.txt and the
+    page go through the site's fetcher, makhzanbot only, so what it reads is
+    what the shop's runs see (owner, 2026-12-07)."""
+    from worker import probe as probe_mod
+
+    monkeypatch.setenv("SITE_URL", "https://makhzan.example")
+    shop = Shop(lambda r: _resp(200, b"<html></html>"))
+    served = asyncio.create_task(_fetcher(redis, shop))
+
+    async def no_wait(seconds):
+        return None
+
+    target = probe_mod.Target("shop", f"{HOST}/shop", MAKHZANBOT, egress=f"site:{SITE}")
+    rows, _ = await probe_mod.probe([target], sign=False, gate=probe_mod._Gate(0, sleep=no_wait))
+    assert await served == 1
+    (sent,) = shop.seen
+    assert sent.headers["user-agent"].startswith("makhzanbot/")
+    cells = rows[0].cells
+    assert cells["makhzanbot"].status == 200
+    assert cells["browser"].text() == "not sent"
+    assert cells["ipv6"].text() == f"via site {SITE}"
+
+
+async def test_the_relayed_probe_signs_only_the_signed_column(redis, monkeypatch):
+    """The broker signs from the run's identity (the context), not the client's:
+    the probe sets it per column, or its "signed" cell is an unsigned request."""
+    from worker import probe as probe_mod
+
+    key = _key_env(monkeypatch)
+    shop = Shop(lambda r: _resp(200, b"<html></html>"))
+    served = asyncio.create_task(_fetcher(redis, shop, count=3, signer=botauth.Signer(key)))
+
+    async def no_wait(seconds):
+        return None
+
+    target = probe_mod.Target("shop", f"{HOST}/shop", MAKHZANBOT, egress=f"site:{SITE}")
+    rows, _ = await probe_mod.probe([target], sign=True, gate=probe_mod._Gate(0, sleep=no_wait))
+    await served
+    plain, signed = (r for r in shop.seen if r.url.path == "/shop")
+    assert "signature" not in plain.headers
+    assert "signature" in signed.headers
+    assert rows[0].cells["signed"].status == 200
+
+
+def test_a_probe_target_carries_the_sources_egress(monkeypatch):
+    from worker import probe as probe_mod
+
+    monkeypatch.setenv("SITE_URL", "https://makhzan.example")
+    adapter = build_adapter(_source(egress="site:eg", identity=MAKHZANBOT))
+    target = probe_mod.target_for(adapter, {"shop": f"{HOST}/"})
+    assert target.egress == "site:eg" and target.site == "eg"
