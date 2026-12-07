@@ -332,7 +332,7 @@ export const crawlingContent = {
       },
       {
         heading: "If your site refuses our crawler",
-        body: "We write to you rather than work around it: we never disguise our requests, change addresses or retry harder to get past a block.",
+        body: "We write to you rather than work around it: we never disguise our requests or retry harder to get past a block, and we don't change address to get around a block aimed at us. Some shops are read from an address in Egypt.",
       },
       {
         heading: "Not listed yet?",
