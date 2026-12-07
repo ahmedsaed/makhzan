@@ -44,8 +44,9 @@ Platform behaviour handled here, none of it specific to one shop:
     "L.E"), never assumed. Zero is stored unpriced, as everywhere.
   - **Stock.** The card's "Stock:" stat is OpenCart's stock status: "In
     Stock", or for a product with no quantity the status the shop chose ("Out
-    Of Stock", "Pre-Order", "2-3 Days"). "N-M Days" is orderable with a delay
-    and read as made to order. A card without the stat says nothing; a Journal
+    Of Stock", "Pre-Order", "2-3 Days", "Coming soon"). "N-M Days" is orderable
+    with a delay and read as made to order, and "Coming soon" as arriving soon,
+    as Odoo's ribbon of that name is. A card without the stat says nothing; a Journal
     "Out Of Stock" label still counts. `stock_signal = false` reads none of it.
   - **Model.** OpenCart's "Model" field, which some shops show as a stat, is
     kept as an attribute and used as the part number only when the source
@@ -361,6 +362,8 @@ class OpenCartAdapter(SourceAdapter):
             folded = status.strip().lower()
             if _DAYS.match(folded):
                 return "made to order"  # orderable, shipped in the days stated
+            if folded == "coming soon":
+                return "arriving soon"  # not in hand yet: never "in stock", never unknown
             return status.strip()
         if any("out of stock" in label.lower() for label in labels):
             return "out of stock"

@@ -164,6 +164,19 @@ def test_a_card_without_the_stat_says_nothing_unless_labelled():
     assert OpenCartAdapter._stock("Pre-Order", []) == "Pre-Order"
 
 
+def test_coming_soon_is_arriving_soon():
+    status = OpenCartAdapter._stock("Coming soon", ["Coming soon"])
+    assert status == "arriving soon"
+    item = normalize_item(_item_with_stock(status))
+    assert item.stock_signal == StockSignal.MADE_TO_ORDER
+
+
+def _item_with_stock(status):
+    from makhzan_schemas.contracts import RawItem
+
+    return RawItem(source="t", external_id="1", title="Fan", availability_text=status)
+
+
 # --------------------------------------------------------------------------- #
 # The end of a partition
 # --------------------------------------------------------------------------- #
