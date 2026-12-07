@@ -281,6 +281,18 @@ def test_a_shopify_service_is_not_a_product():
     assert not_a_product(raw.title, adapter.source_categories(raw)) == "filed as a service"
 
 
+def test_a_shop_can_name_its_own_service_categories():
+    """Shield Souq files a printing fee under "Custom Printing Service"."""
+    adapter = ShopifyAdapter(
+        "t", "https://example.test", SUPPLIER, service_categories=["Custom Printing Service"]
+    )
+    raw = adapter._to_raw(_shopify_product("custom printing service"))
+    skip = not_a_product(raw.title, adapter.source_categories(raw), adapter.service_categories)
+    assert skip == "filed as a service"
+    # Everywhere else the name is a product's category like any other.
+    assert not_a_product(raw.title, adapter.source_categories(raw)) is None
+
+
 # --------------------------------------------------------------------------- #
 # Odoo browsed by category
 # --------------------------------------------------------------------------- #

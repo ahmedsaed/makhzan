@@ -857,7 +857,10 @@ the code's and decides only pairs whose rendered text is unchanged.
 
 **Non-products are skipped before they are stored** (`normalize.not_a_product`):
 placeholder titles ("Item", "point1"), delivery fees, and anything the shop files
-under exactly "Services". Narrow on purpose — a false positive deletes real stock.
+under exactly "Services" (or a name of its own listed in the source's
+`service_categories`, Shopify only today: Shield Souq's "Custom Printing
+Service"). Services are not listed until they are modelled (tracker,
+makhzan-config#4). Narrow on purpose — a false positive deletes real stock.
 It reads `source_categories`, so an adapter that does not implement it is never
 checked for services.
 

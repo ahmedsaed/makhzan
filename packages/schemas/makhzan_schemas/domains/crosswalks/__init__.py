@@ -60,6 +60,11 @@ _CONFUSABLES = str.maketrans(
         "“": '"',  # left double quote
         "”": '"',  # right double quote
         " ": " ",  # non-breaking space
+        # Invisible characters a CMS leaves in a name typed or pasted into it: one
+        # shop's category names end in a zero-width space, which no key can match.
+        "​": "",  # zero-width space
+        "⁠": "",  # word joiner
+        "﻿": "",  # zero-width no-break space (byte-order mark)
     }
 )
 

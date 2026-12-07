@@ -152,6 +152,18 @@ export const SAFETY_ICONS: Record<string, Glyph> = {
       </>
     ),
   },
+  "safety:lockout-tagout": {
+    label: "Lockout / Tagout",
+    kind: "category",
+    body: (
+      <>
+        <rect x="5" y="11" width="11" height="9" rx="1.5" />
+        <path d="M7.5 11V8a3 3 0 0 1 6 0v3" />
+        <path d="M10.5 14.5v2" />
+        <path d="M16 15.5h3l2 2-2 2h-3" />
+      </>
+    ),
+  },
   "safety:fire-extinguishers": {
     label: "Fire Extinguishers",
     kind: "category",
