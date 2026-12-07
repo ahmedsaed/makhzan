@@ -178,8 +178,11 @@ def refusal(url: str) -> str | None:
 async def _get(identity: Identity, url: str, gate: _Gate) -> tuple[Cell, httpx.Response | None]:
     await gate.wait(url)
     try:
-        async with make_client(identity=identity) as client:
-            response = await client.get(url)
+        # The identity is set as the context too, as a run sets it: a relayed
+        # transport asks the broker to sign from the context, not the client.
+        with using_identity(identity):
+            async with make_client(identity=identity) as client:
+                response = await client.get(url)
     except httpx.HTTPError as exc:
         if isinstance(exc, httpx.TimeoutException):
             http.note_trouble(host_of(url))
@@ -499,7 +502,8 @@ robots DISALLOWS          → the shop's robots.txt rules this page out for makh
                             (every identity obeys it); its page was not asked.
 ipv6 via site eg          → a relayed shop: robots.txt and its page were sent from
                             that site's fetcher, as makhzanbot only (browser not sent).
-                            ERR FetcherUnavailable means no fetcher of the site answered.
+                            No fetcher of the site answering stops the shop's row (see
+                            the notes below the table): its other cells read "not asked".
 """
 
 

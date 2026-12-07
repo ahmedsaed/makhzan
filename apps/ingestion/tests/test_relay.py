@@ -538,6 +538,27 @@ async def test_the_probe_asks_a_relayed_shop_from_its_site_as_makhzanbot_only(re
     assert cells["ipv6"].text() == f"via site {SITE}"
 
 
+async def test_the_relayed_probe_signs_only_the_signed_column(redis, monkeypatch):
+    """The broker signs from the run's identity (the context), not the client's:
+    the probe sets it per column, or its "signed" cell is an unsigned request."""
+    from worker import probe as probe_mod
+
+    key = _key_env(monkeypatch)
+    shop = Shop(lambda r: _resp(200, b"<html></html>"))
+    served = asyncio.create_task(_fetcher(redis, shop, count=3, signer=botauth.Signer(key)))
+
+    async def no_wait(seconds):
+        return None
+
+    target = probe_mod.Target("shop", f"{HOST}/shop", MAKHZANBOT, egress=f"site:{SITE}")
+    rows, _ = await probe_mod.probe([target], sign=True, gate=probe_mod._Gate(0, sleep=no_wait))
+    await served
+    plain, signed = (r for r in shop.seen if r.url.path == "/shop")
+    assert "signature" not in plain.headers
+    assert "signature" in signed.headers
+    assert rows[0].cells["signed"].status == 200
+
+
 def test_a_probe_target_carries_the_sources_egress(monkeypatch):
     from worker import probe as probe_mod
 
