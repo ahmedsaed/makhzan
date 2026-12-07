@@ -28,6 +28,14 @@ export const DEPARTMENT_ICONS: Readonly<Record<string, ReactElement>> = {
       <path d="M20.5 5.5h0M20.5 9h0M18 8h0" />
     </>
   ),
+  "computer-hardware": (
+    <>
+      <rect x="3" y="3" width="18" height="10" rx="1.5" />
+      <path d="M12 13v2M9 15h6" />
+      <rect x="3" y="17.5" width="18" height="4" rx="1" />
+      <path d="M6 19.5h0M9 19.5h6M18 19.5h0" />
+    </>
+  ),
   electrical: (
     <>
       <circle cx="12" cy="12" r="9" />

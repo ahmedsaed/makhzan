@@ -930,6 +930,15 @@ makhzan-config#4). Narrow on purpose — a false positive deletes real stock.
 It reads `service_categories_of` (`source_categories`, less a Shopify shop's
 tags), so an adapter that does not implement them is never checked for services.
 
+**Two per-shop settings for what a shop shows that is not a listing**
+(any adapter; the registry sets them; owner, 2026-12-07, for the PC shops):
+`skip_categories` names categories whose listings are not stored at all
+(used and open-box stock; matched like the services skip, folded, filed
+categories only), and `placeholder_prices` lists amounts a shop shows instead
+of a price (Compumarts' 1 EGP on out-of-stock items and 1,070,000 on others):
+such a price is stored as none, like price-on-request, with what was shown
+kept as `attributes.placeholder_price` and the "was" price dropped.
+
 Suppliers do publish SKUs, and they are usually **private catalogue codes, not
 MPNs** (one shop uses numeric ids, another descriptive ones). Across the
 electronics shops' ~10k SKUs only 15 are shared by two suppliers, and those are
@@ -1025,6 +1034,9 @@ behind each layout decision, the page tree and URLs, the style tokens, and rules
 they catch prop and state changes the build does not.
 
 Known gaps worth naming: identifiers are read for electronics, tools, chemicals
-and seals-bearings only. The other 13 domains have their own taxonomies but no
+and seals-bearings only. The other 14 domains have their own taxonomies but no
 identifier rules (their codes are family-level or sizes, and each is one shop
 today), so their listings group less (`docs/DOMAIN_GENERALIZATION.md`).
+Computer hardware (2026-12-07) is the one where this costs most: four shops
+selling the same parts, and no identifier rules yet, so its listings do not
+group across shops until the owner designs its matching.

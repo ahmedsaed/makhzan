@@ -85,6 +85,9 @@ UNKNOWN_CURRENCY = "XXX"
 
 #: `attributes` key of a price shown in another currency, stored unpriced.
 FOREIGN_PRICE = "foreign_price"
+#: `attributes` key of a placeholder the shop showed instead of a price
+#: (`placeholder_prices` in its source config), stored unpriced.
+PLACEHOLDER_PRICE = "placeholder_price"
 
 
 def currency_of(shown: str | None) -> str | None:

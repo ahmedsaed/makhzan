@@ -512,6 +512,14 @@ class SourceAdapter(ABC):
     #: Set from a source's config by the registry, so any adapter takes it.
     target_cycle_days: float | None = None
 
+    #: This shop's category names whose listings are not stored at all (the
+    #: owner's call per shop: used and open-box stock). Folded like crosswalk
+    #: keys (`crosswalks.normalize_category_name`); set by the registry.
+    skip_categories: frozenset[str] = frozenset()
+    #: Prices this shop shows instead of a price (EGP, as parsed), stored as
+    #: no price; set by the registry.
+    placeholder_prices: frozenset = frozenset()
+
     #: The most requests one run sends this source, every kind together:
     #: pages, robots.txt, retries, redirects, confirmations and product pages
     #: (`worker.http.RequestCapReached`). The sweep stops early enough to leave

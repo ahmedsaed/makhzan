@@ -8,8 +8,18 @@ import type { Category } from "@/lib/api";
 
 export type Department = { domain: string; label: string; count: number };
 
+/**
+ * Departments whose slug is one name rather than two joined by "&", so the rule
+ * below would misread it ("computer-hardware" is not "Computer & Hardware").
+ * Each matches its profile's `name_en`.
+ */
+const LABELS: Readonly<Record<string, string>> = {
+  "computer-hardware": "Computer Hardware",
+};
+
 /** "seals-bearings" → "Seals & Bearings". */
 export function departmentLabel(domain: string): string {
+  if (Object.hasOwn(LABELS, domain)) return LABELS[domain];
   return domain
     .split("-")
     .map((part) => part.charAt(0).toUpperCase() + part.slice(1))

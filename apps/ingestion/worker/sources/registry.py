@@ -14,10 +14,11 @@ changed row without a restart.
 from __future__ import annotations
 
 import importlib
+from decimal import Decimal
 import logging
 
 from makhzan_schemas.db import SessionLocal
-from makhzan_schemas.domains.crosswalks import load_crosswalk
+from makhzan_schemas.domains.crosswalks import load_crosswalk, normalize_category_name
 from makhzan_schemas.models import Source
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -134,6 +135,23 @@ def build_adapter(source: Source) -> SourceAdapter:
         # source that fell behind from being asked for its whole remaining
         # cycle in one run. Without one there is no upper bound at all.
         raise ValueError("target_cycle_days needs max_pages_per_run as its ceiling")
+    skip_categories = options.pop("skip_categories", None)
+    if skip_categories is not None and (
+        not isinstance(skip_categories, list | tuple)
+        or not all(isinstance(name, str) and name.strip() for name in skip_categories)
+    ):
+        raise ValueError(f"skip_categories must be a list of names, got {skip_categories!r}")
+    placeholder_prices = options.pop("placeholder_prices", None)
+    if placeholder_prices is not None and (
+        not isinstance(placeholder_prices, list | tuple)
+        or any(
+            isinstance(p, bool) or not isinstance(p, int | float) or p < 0
+            for p in placeholder_prices
+        )
+    ):
+        raise ValueError(
+            f"placeholder_prices must be a list of amounts, got {placeholder_prices!r}"
+        )
     max_requests = options.pop("max_requests_per_run", None)
     if max_requests is not None and (
         isinstance(max_requests, bool) or not isinstance(max_requests, int) or max_requests < 1
@@ -169,6 +187,11 @@ def build_adapter(source: Source) -> SourceAdapter:
     if target_cycle_days is not None:
         # Read by the pipeline, never by the adapter: set rather than passed in.
         adapter.target_cycle_days = float(target_cycle_days)
+    if skip_categories:
+        # Read by the pipeline, never by the adapter.
+        adapter.skip_categories = frozenset(normalize_category_name(n) for n in skip_categories)
+    if placeholder_prices:
+        adapter.placeholder_prices = frozenset(Decimal(str(p)) for p in placeholder_prices)
     if max_requests is not None:
         # Read by the pipeline (the run's request log), never by the adapter.
         if adapter.cycle_data_parts():

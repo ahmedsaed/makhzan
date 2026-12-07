@@ -16,6 +16,11 @@ describe("department labels", () => {
   it("labels the photography department from its slug", () => {
     expect(departmentLabel("photography")).toBe("Photography");
   });
+
+  it("labels computer hardware as one name, not two joined by '&'", () => {
+    expect(departmentLabel("computer-hardware")).toBe("Computer Hardware");
+    expect(departmentLabel("seals-bearings")).toBe("Seals & Bearings");
+  });
 });
 
 const cat = (

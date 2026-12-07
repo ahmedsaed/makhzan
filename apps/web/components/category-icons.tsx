@@ -17,6 +17,7 @@ import { GARDEN_ICONS } from "@/components/category-icon-sets/garden";
 import { CLEANING_ICONS } from "@/components/category-icon-sets/cleaning";
 import { ELECTRONICS_ICONS } from "@/components/category-icon-sets/electronics";
 import { PHOTOGRAPHY_ICONS } from "@/components/category-icon-sets/photography";
+import { COMPUTER_HARDWARE_ICONS } from "@/components/category-icon-sets/computer-hardware";
 import type { Glyph, GlyphKind } from "@/components/category-icon-sets/types";
 import { departmentIcon } from "@/components/department-icon";
 
@@ -72,6 +73,7 @@ export const CATEGORY_ICONS: Readonly<Record<string, Glyph>> = {
   ...CHEMICALS_ICONS,
   ...MACHINERY_ICONS,
   ...SEALS_BEARINGS_ICONS,
+  ...COMPUTER_HARDWARE_ICONS,
 };
 
 /** Departments whose groups and categories are drawn. */

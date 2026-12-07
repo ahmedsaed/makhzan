@@ -66,7 +66,7 @@ from makhzan_schemas.crawl_relay import site_of
 
 from worker.egress import configured_pool, using_egress
 from worker.identity import Identity, identity_for, using_identity
-from worker.normalize import FOREIGN_PRICE, REVIEW_THRESHOLD, not_a_product
+from worker.normalize import FOREIGN_PRICE, PLACEHOLDER_PRICE, REVIEW_THRESHOLD, not_a_product
 from worker import recheck
 from worker.pause import paused_reason
 from worker.sources.base import CONTACT_PART, ConfirmStopped, SourceAdapter, SupplierInfo
@@ -447,10 +447,25 @@ async def _ingest_item(
     skip = not_a_product(raw.title, adapter.service_categories_of(raw), adapter.service_categories)
     if skip:
         return skip
+    if adapter.skip_categories and any(
+        normalize_category_name(name) in adapter.skip_categories
+        for name in adapter.service_categories_of(raw)
+    ):
+        # Stock the owner chose not to list from this shop (used, open box).
+        return "filed under a skipped category"
     mapped = adapter.category_for(raw)
     domain = mapped[0] if mapped else default_domain
     slug = mapped[1] if mapped else None
     norm = adapter.normalize(raw, domain)
+    if norm.price is not None and norm.price in adapter.placeholder_prices:
+        # A number the shop shows instead of a price (1 EGP on everything out
+        # of stock, 99,999,999 on what it will not sell): stored unpriced, as
+        # price-on-request is, and kept so the listing says what was shown.
+        norm.attributes = {
+            **{k: v for k, v in (norm.attributes or {}).items() if k != "compare_at_price"},
+            PLACEHOLDER_PRICE: str(norm.price),
+        }
+        norm.price = None
     if foreign_prices is not None and (shown := (norm.attributes or {}).get(FOREIGN_PRICE)):
         # Stored unpriced (worker/normalize.py); counted per currency for the run.
         foreign_prices[f"{FOREIGN_PRICE}:{shown.get('currency')}"] += 1
