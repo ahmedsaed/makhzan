@@ -31,8 +31,18 @@ def _cell_text(node: Node) -> str:
     return _SPACES.sub(" ", node.text(separator=" ")).strip()
 
 
+def _cells(row: Node) -> list[Node]:
+    """A row's cells in document order.
+
+    Not `row.css("td, th")`: selectolax returns every match of the first
+    selector, then of the second, so `<th>Brand</th><td>AMD</td>` came back
+    as AMD, Brand and was read as the spec "AMD: Brand".
+    """
+    return [cell for cell in row.iter() if cell.tag in ("td", "th")]
+
+
 def _row_text(row: Node) -> str:
-    cells = [c for c in (_cell_text(cell) for cell in row.css("td, th")) if c]
+    cells = [c for c in (_cell_text(cell) for cell in _cells(row)) if c]
     if len(cells) == 2:
         # A two-column row is a name and a value — read it as one.
         return f"{_strip_label(cells[0])}: {cells[1]}"
@@ -191,7 +201,7 @@ def specs_from_html(html: str | None) -> dict[str, str]:
     specs: dict[str, str] = {}
 
     for table in tree.css("table"):
-        rows = [[_cell_text(c) for c in tr.css("td, th")] for tr in table.css("tr")]
+        rows = [[_cell_text(c) for c in _cells(tr)] for tr in table.css("tr")]
         rows = [r for r in rows if len(r) == 2 and all(r)]
         if not rows:
             continue
