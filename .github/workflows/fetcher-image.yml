@@ -1,0 +1,91 @@
+name: Crawl fetcher image
+
+# The crawl fetcher (apps/fetcher, docs/crawler-fetch-broker.md): a python-slim image with httpx
+# and the module, nothing else. Every run builds it and smoke-tests the very image built (its
+# --check, the pinned versions installed, no network); on main, that same tested image is pushed
+# to GHCR and only then tagged latest, which is what the home server runs.
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "apps/fetcher/**"
+      - "apps/ingestion/poetry.lock"
+      - ".github/workflows/fetcher-image.yml"
+  pull_request:
+    paths:
+      - "apps/fetcher/**"
+      - "apps/ingestion/poetry.lock"
+      - ".github/workflows/fetcher-image.yml"
+  workflow_dispatch:
+
+concurrency:
+  group: fetcher-image-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions: {}
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      packages: write
+    env:
+      PUSH: ${{ github.event_name != 'pull_request' && github.ref == 'refs/heads/main' }}
+      LOCAL: local/crawl-fetcher:tested
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Repository name for GHCR
+        id: prep
+        run: echo "repo=ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/makhzan/crawl-fetcher" >> "$GITHUB_OUTPUT"
+
+      - name: Build
+        run: docker build --build-arg REVISION="$GITHUB_SHA" -t "$LOCAL" apps/fetcher
+
+      # Without network, as the image's own non-root user, read-only: the configuration check
+      # passes on a dummy token and allow-list, and the installed versions are the pinned ones.
+      - name: Smoke test (no network)
+        run: |
+          docker run --rm --network none --read-only --cap-drop ALL \
+            --security-opt no-new-privileges \
+            -e FETCHER_BROKER_URL=http://broker.invalid:8100/crawl/v1 \
+            -e FETCHER_ALLOW_HOSTS=shop.example.test \
+            -e FETCHER_TOKEN_FILE=/dev/stdin -i \
+            "$LOCAL" --check <<<"$(printf 't%.0s' {1..43})" | tee check.txt
+          grep -qx "httpx $(sed -n 's/^httpx==//p' apps/fetcher/requirements.txt)" check.txt
+          grep -qx "httpcore $(sed -n 's/^httpcore==//p' apps/fetcher/requirements.txt)" check.txt
+          test "$(docker run --rm --network none --entrypoint id "$LOCAL" -u)" = 1000
+
+      - name: Log in to GHCR
+        if: env.PUSH == 'true'
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      # The image tested above, pushed as is: sha- tags, then latest.
+      - name: Push the tested image
+        if: env.PUSH == 'true'
+        env:
+          REPO: ${{ steps.prep.outputs.repo }}
+        run: |
+          short="${GITHUB_SHA::7}"
+          for tag in "sha-$GITHUB_SHA" "sha-$short" latest; do
+            docker tag "$LOCAL" "$REPO:$tag"
+            docker push "$REPO:$tag"
+          done
+          digest=$(docker image inspect -f '{{index .RepoDigests 0}}' "$REPO:latest")
+          {
+            echo "### crawl-fetcher"
+            echo
+            echo "Built from \`$GITHUB_SHA\`, smoke test passed."
+            echo '```bash'
+            echo "docker pull $digest"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"

@@ -212,6 +212,7 @@ async def crawl_view(session) -> dict:
         "identity": await status.collect_crawler_identity(session, None),
         "robots": await status.collect_robots_health(session, None),
         "egress": await status.collect_egress(session, None),
+        "fetchers": await status.collect_fetchers(session),
         "stale_copy_days": status.STALE_COPY_WARN_DAYS,
         "drift": await status.collect_crosswalk_drift(session, None),
         "details": details,
@@ -326,6 +327,20 @@ def attention(view: dict) -> list[dict]:
                     )
                 )
 
+    for site, entry in ((view.get("fetchers") or {}).get("sites") or {}).items():
+        if entry["down"]:
+            items.append(
+                _item(
+                    "crit",
+                    f"site {site}: no fetcher",
+                    "no fetcher of this site seen in "
+                    f"{status.FETCHER_STALE.seconds // 60} min; "
+                    + ", ".join(s["source"] for s in entry["sources"])
+                    + " stop at their first request",
+                    "/crawl#fetchers",
+                )
+            )
+
     for row in (view.get("egress") or {}).get("sources", []):
         if row["flagged"]:
             items.append(
@@ -431,6 +446,7 @@ async def overview(session, counts: dict) -> dict:
         "runs_all": await status.collect_recent_runs(session, None, 60),
         "robots": await status.collect_robots_health(session, None),
         "egress": await status.collect_egress(session, None),
+        "fetchers": await status.collect_fetchers(session),
         "stale_copy_days": status.STALE_COPY_WARN_DAYS,
         "drift": await status.collect_crosswalk_drift(session, None),
         "details": details,

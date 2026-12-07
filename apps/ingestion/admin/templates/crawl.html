@@ -202,6 +202,26 @@
   {% endfor %}
 </section>
 
+<section class="panel" id="fetchers">
+  <header><div><h2>Fetchers</h2><p>Machines on another site that send the requests of shops with <span class="mono">egress = "site:&lt;name&gt;"</span>, relayed by the broker (docs/crawler-fetch-broker.md). Without a live fetcher those shops' runs stop at their first request; nothing is sent from here instead. Last {{ c.fetchers.days }} days.</p></div></header>
+  <div class="tw"><table><thead><tr><th>Fetcher</th><th>Site</th><th>Last seen</th><th>HTTP stack</th></tr></thead><tbody>
+    {% for f in c.fetchers.fetchers %}
+    <tr><td class="mono">{{ f.name }}</td><td class="mono">{{ f.site }}</td>
+      <td>{% if f.revoked %}<span class="muted">revoked</span>{% elif f.live %}<span class="chip c-ok plain">{{ f.last_seen|age }}</span>{% else %}<span class="chip c-crit">{{ f.last_seen|age }}</span>{% endif %}</td>
+      <td class="wrap">{% if f.differs %}<span class="chip c-warn plain">differs</span> <span class="small">{% for k, v in f.differs.items() %}{{ k }} {{ v }} (worker {{ c.fetchers.own[k] }}){% if not loop.last %}, {% endif %}{% endfor %}</span>{% elif f.hello %}<span class="muted small">httpx {{ f.hello.httpx }}, {{ f.hello.openssl }}</span>{% else %}<span class="muted">no hello yet</span>{% endif %}</td></tr>
+    {% else %}<tr><td colspan="4" class="muted">No fetcher registered (<span class="mono">./makhzan fetcher add NAME --site SITE</span>).</td></tr>{% endfor %}
+  </tbody></table></div>
+  {% if c.fetchers.sites %}
+  <div class="tw"><table><thead><tr><th>Site</th><th>Shops</th><th class="num">Relayed</th><th>Not answered</th></tr></thead><tbody>
+    {% for site, e in c.fetchers.sites.items() %}
+    <tr><td class="mono">{{ site }}{% if e.down %} <span class="chip c-crit">no fetcher</span>{% endif %}</td><td class="mono wrap">{% for s in e.sources %}{{ s.source }}{% if not s.enabled %} (disabled){% endif %}{% if not loop.last %}, {% endif %}{% else %}<span class="muted">none now</span>{% endfor %}</td>
+      <td class="num">{{ e.relayed|num }}</td>
+      <td class="wrap">{% if e.failed %}<span class="chip c-warn plain">{{ e.failed|num }}</span> <span class="muted small">{% for k, n in e.by_kind.items() if k != "response" %}{{ k }} {{ n }}{% if not loop.last %}, {% endif %}{% endfor %}</span>{% else %}0{% endif %}</td></tr>
+    {% endfor %}
+  </tbody></table></div>
+  {% endif %}
+</section>
+
 <section class="panel" id="drift">
   <header><div><h2>Crosswalk drift</h2><p>Crosswalks live in the private configuration. Both buttons copy a snippet to paste there; nothing is written from this page.</p></div></header>
   <div class="drift">

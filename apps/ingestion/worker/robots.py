@@ -44,7 +44,7 @@ from worker.http import (
     note_trouble,
     take_turn,
 )
-from worker.egress import transport_for_run
+from worker.egress import is_relayed, transport_for_run
 from worker.identity import ROBOTS_TOKEN, current_identity
 
 #: Re-read a host's robots.txt this often. A sweep of one source runs for hours,
@@ -413,7 +413,8 @@ class RobotsCache:
                 timeout=TIMEOUT_SECONDS,
                 follow_redirects=False,
                 headers=dict(identity.headers),
-                auth=identity.auth,
+                # Relayed, the broker signs at lease time (worker/relay.py).
+                auth=None if is_relayed(transport) else identity.auth,
                 **({"transport": transport} if transport is not None else {}),
             ) as client:
                 response = await client.get(f"{host}/robots.txt")

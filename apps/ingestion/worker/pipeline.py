@@ -61,9 +61,11 @@ from worker.http import (
     logging_requests,
     set_host_pace,
 )
+from makhzan_schemas.crawl_relay import site_of
+
 from worker.egress import configured_pool, using_egress
 from worker.identity import Identity, identity_for, using_identity
-from worker.normalize import REVIEW_THRESHOLD, not_a_product
+from worker.normalize import FOREIGN_PRICE, REVIEW_THRESHOLD, not_a_product
 from worker import recheck
 from worker.pause import paused_reason
 from worker.sources.base import CONTACT_PART, ConfirmStopped, SourceAdapter, SupplierInfo
@@ -91,11 +93,36 @@ def _refused_by_own_host(exc: Exception, adapter: SourceAdapter) -> bool:
     stops instead of logging one identical error per partition and sleeping the
     pace between them.
     """
+    from worker.relay import FetcherUnavailable
     from worker.robots import RobotsUnavailable
 
+    if isinstance(exc, FetcherUnavailable):
+        # The site sent nothing, whichever host the request was for (a redirect
+        # hop to another host included): every later page would wait the same.
+        return True
     if not adapter.base_url or not isinstance(exc, RobotsUnavailable | HostBackingOff):
         return False
     return exc.host == host_of(adapter.base_url)
+
+
+def _halt_reason(reason: str) -> str:
+    """`stats.stopped` for a run its host refused, or whose site sent nothing.
+
+    A relayed run (worker/relay.py) stops the same way when no fetcher of its
+    site takes its requests; that is not the shop refusing, so it says so.
+    """
+    from worker.relay import RELAY_STOP
+
+    if reason.startswith(RELAY_STOP):
+        return reason
+    return f"refused by its host: {reason}"
+
+
+def _relay_stop(reason: str) -> bool:
+    """Whether `reason` is a relayed run's site sending nothing (no fetcher)."""
+    from worker.relay import RELAY_STOP
+
+    return reason.startswith(RELAY_STOP)
 
 
 def _refused_unsent(exc: Exception, log: RequestLog | None, before: int | None) -> bool:
@@ -371,6 +398,7 @@ async def _ingest_item(
     categories: Counter | None = None,
     via: str = "sweep",
     seen_in_cycle: str | None = None,
+    foreign_prices: Counter | None = None,
 ) -> str | None:
     """Normalize and upsert one item, or route it to review. Raises on bad items.
 
@@ -408,6 +436,9 @@ async def _ingest_item(
     domain = mapped[0] if mapped else default_domain
     slug = mapped[1] if mapped else None
     norm = adapter.normalize(raw, domain)
+    if foreign_prices is not None and (shown := (norm.attributes or {}).get(FOREIGN_PRICE)):
+        # Stored unpriced (worker/normalize.py); counted per currency for the run.
+        foreign_prices[f"{FOREIGN_PRICE}:{shown.get('currency')}"] += 1
     if token := adapter.change_token(raw):
         # Free: read off the list page. The details stage compares it with the
         # one stored when the product page was last read.
@@ -824,6 +855,7 @@ async def _sweep_partition(
                     record_history=not ephemeral,  # a `limit=` run leaves no history
                     categories=None if ephemeral else categories,
                     seen_in_cycle=seen_in_cycle,
+                    foreign_prices=tally,
                 )
                 if skipped and not_products is not None:
                     not_products[f"{raw.title} ({skipped})"] += 1
@@ -1047,6 +1079,8 @@ class Confirmer:
         if self._poll_pause is not None and (why := await self._poll_pause()):
             return self._paused(why, offered)
         if refused := self._may_send():
+            if _relay_stop(refused):
+                return self._paused(refused, offered)
             return failed(refused)
 
         async def poll() -> bool:
@@ -1065,6 +1099,11 @@ class Confirmer:
         except Exception as exc:  # noqa: BLE001 — a failed check must not archive
             self.requests.update(fetcher.requests)
             message = f"{type(exc).__name__}: {exc}"
+            if _relay_stop(str(exc)):
+                # Our fetcher was down, not the shop: like a pause, no attempt
+                # counted, so an outage never archives stock unconfirmed.
+                self.errors.append(f"confirm before archiving: {message}"[:300])
+                return self._paused(str(exc), offered)
             self.errors.append(f"confirm before archiving: {message}"[:300])
             return failed(message)
         self.requests.update(fetcher.requests)
@@ -1630,6 +1669,9 @@ def _egress_stats(adapter: SourceAdapter, log: RequestLog) -> dict:
     hosts = log.egress_stats()
     if adapter.egress == "ipv4" and not hosts:
         return {}
+    if (site := site_of(adapter.egress)) is not None:
+        # Relayed through that site's fetchers (worker/relay.py): no pool.
+        return {"mode": adapter.egress, "site": site, "hosts": hosts}
     return {"mode": adapter.egress, "pool": len(configured_pool()), "hosts": hosts}
 
 
@@ -1784,7 +1826,7 @@ async def _logged_run(
         await session.commit()
         stopped: str | None = None
         if halt:
-            fetch_failed, stopped = True, f"refused by its host: {halt[0]}"
+            fetch_failed, stopped = True, _halt_reason(halt[0])
             partitions = []
 
         # Listings a person asked to be read first, where the adapter can read
@@ -1805,7 +1847,7 @@ async def _logged_run(
                 cat_index,
                 errors=errors,
                 may_send=lambda: (
-                    f"refused by its host: {halt[0]}"
+                    _halt_reason(halt[0])
                     if halt
                     else (
                         "time budget spent"
@@ -1819,7 +1861,7 @@ async def _logged_run(
             )
             if halt:
                 # The host refused the re-check: every page would be refused too.
-                fetch_failed, stopped = True, f"refused by its host: {halt[0]}"
+                fetch_failed, stopped = True, _halt_reason(halt[0])
                 partitions = []
             if recheck_sent:
                 sent_extra.update(recheck_sent)
@@ -1868,7 +1910,7 @@ async def _logged_run(
             if halt:
                 # Every later partition would be refused the same way, sending
                 # nothing: one error, not one per partition, and no idle pauses.
-                stopped = f"refused by its host: {halt[0]}"
+                stopped = _halt_reason(halt[0])
                 break
 
         if paused and stopped is None:
@@ -1891,7 +1933,7 @@ async def _logged_run(
                     errors=errors,
                     already_sent=lambda: bool(tally["pages"] or cycle_requests),
                     may_send=lambda: (
-                        f"refused by its host: {halt[0]}"
+                        _halt_reason(halt[0])
                         if halt
                         else (
                             "time budget spent"
@@ -1969,6 +2011,13 @@ async def _logged_run(
         if not_products:
             # Named, so a wrongly skipped real product is visible in the run.
             stats["not_products"] = dict(not_products.most_common(25))
+        if foreign := {
+            key.split(":", 1)[1]: n
+            for key, n in tally.items()
+            if key.startswith(f"{FOREIGN_PRICE}:") and n
+        }:
+            # Prices shown in another currency, stored unpriced: by currency.
+            stats["foreign_prices"] = foreign
         if details:
             stats["details"] = details
         if requests := _requests_sent(

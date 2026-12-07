@@ -390,9 +390,29 @@ async def targets_from_sources(
     for adapter in all_enabled():
         if source_filter and adapter.source_id != source_filter:
             continue
+        if why := relayed(adapter):
+            print(f"  {why}", file=sys.stderr)
+            continue
         if target := target_for(adapter, sites):
             targets.append(target)
     return targets
+
+
+def relayed(adapter) -> str | None:
+    """Why a source is not probed from here: it is read from a site's fetcher.
+
+    The probe sends from this server, and its robots.txt reading and its host
+    trouble go into the same per-host tables the crawl uses: a cloud-side 403
+    would stand in for the robots.txt the site's fetcher reads. Until the probe
+    can send through a fetcher, such a source is tested with a `limit=` run.
+    """
+    value = getattr(adapter, "egress", "") or ""
+    if value.startswith(egress.SITE_PREFIX):
+        return (
+            f"{adapter.source_id} is read from site {egress.site_of(value)!r}: "
+            "the probe sends from this server only; test it with a limit= run"
+        )
+    return None
 
 
 def target_for(adapter, sites: dict[str, str]) -> Target | None:

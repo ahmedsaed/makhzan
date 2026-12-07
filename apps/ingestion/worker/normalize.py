@@ -58,6 +58,49 @@ def clean_description(text: str | None) -> str | None:
     return cleaned or None
 
 
+#: What a shop may print beside a price, folded (lowercase, no spaces), to an
+#: ISO 4217 code. Egyptian shops write the pound many ways; anything else is
+#: another currency, and a symbol not listed here is `UNKNOWN_CURRENCY`.
+_CURRENCY_SYMBOLS = {
+    "le": "EGP",
+    "l.e": "EGP",
+    "l.e.": "EGP",
+    "e£": "EGP",
+    "egp": "EGP",
+    "ج.م": "EGP",
+    "ج.م.": "EGP",
+    "جم": "EGP",
+    "جنيه": "EGP",
+    "€": "EUR",
+    "$": "USD",
+    "us$": "USD",
+    "£": "GBP",
+    "ر.س": "SAR",
+    "د.إ": "AED",
+}
+
+#: ISO 4217's "no currency": a symbol we cannot read. Never EGP, so a price
+#: shown beside it is stored unpriced (`normalize_item`) and counted.
+UNKNOWN_CURRENCY = "XXX"
+
+#: `attributes` key of a price shown in another currency, stored unpriced.
+FOREIGN_PRICE = "foreign_price"
+
+
+def currency_of(shown: str | None) -> str | None:
+    """The ISO code for what a shop printed beside a price, or None when it printed nothing.
+
+    A three-letter code is taken as written ("EUR"); a symbol is looked up
+    ("€", "LE"); anything else is `UNKNOWN_CURRENCY`, never EGP.
+    """
+    folded = re.sub(r"\s+", "", (shown or "").replace("\xa0", " ")).lower()
+    if not folded:
+        return None
+    if re.fullmatch(r"[a-z]{3}", folded):
+        return folded.upper()
+    return _CURRENCY_SYMBOLS.get(folded, UNKNOWN_CURRENCY)
+
+
 def parse_price(price_text: str | None) -> Decimal | None:
     if not price_text:
         return None
@@ -146,6 +189,22 @@ def normalize_item(raw: RawItem, domain: str | None = None) -> NormalizedListing
     # A missing/zero price is common on real sites (unpriced / "price on request")
     # — it's shown as unavailable, NOT treated as an extraction error.
     price = parse_price(raw.price_text)
+    currency = (raw.currency or DEFAULT_CURRENCY).upper()[:3]
+    # An adapter-supplied part number is remembered, so the regroup that
+    # owns `part_number` (grouping.assign_identifiers) keeps it.
+    attributes = (
+        {**(raw.raw or {}), "adapter_part_number": raw.part_number} if raw.part_number else raw.raw
+    )
+    if price is not None and currency != DEFAULT_CURRENCY:
+        # The directory compares prices in pounds only. A price in another
+        # currency (a shop serving a euro pricelist to an address abroad) is
+        # stored unpriced, never as pounds, and kept here so the run counts it
+        # (`stats.foreign_prices`) and `make status` shows it.
+        attributes = {
+            **{k: v for k, v in (attributes or {}).items() if k != "compare_at_price"},
+            FOREIGN_PRICE: {"currency": currency, "price": str(price)},
+        }
+        price = None
 
     stock = parse_stock(raw.availability_text)
 
@@ -180,18 +239,12 @@ def normalize_item(raw: RawItem, domain: str | None = None) -> NormalizedListing
         part_number=raw.part_number or _first_identifier(domain, title, raw.raw),
         brand=raw.brand,
         price=price,
-        currency=(raw.currency or DEFAULT_CURRENCY).upper()[:3],
+        currency=currency,
         unit=raw.unit_text,
         stock_signal=stock,
         category_slug=None,  # category mapping is a later step
         images=raw.images,
-        # An adapter-supplied part number is remembered, so the regroup that
-        # owns `part_number` (grouping.assign_identifiers) keeps it.
-        attributes=(
-            {**(raw.raw or {}), "adapter_part_number": raw.part_number}
-            if raw.part_number
-            else raw.raw
-        ),
+        attributes=attributes,
         confidence=confidence,
         review_reasons=reasons,
     )

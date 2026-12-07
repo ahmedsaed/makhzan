@@ -27,7 +27,7 @@ from datetime import datetime, timedelta, timezone
 from makhzan_schemas import crawl
 from makhzan_schemas.db import SessionLocal
 from makhzan_schemas.domains.crosswalks import fold_names, load_crosswalk, normalize_category_name
-from makhzan_schemas.enums import IngestionStatus, ListingStatus, ReviewStatus
+from makhzan_schemas.enums import DEFAULT_CURRENCY, IngestionStatus, ListingStatus, ReviewStatus
 from makhzan_schemas.models import (
     IngestionRun,
     Listing,
@@ -797,6 +797,8 @@ async def collect_egress(session, source_filter: str | None, days: int = 30) -> 
     rows = []
     for source_id, config, enabled in sources:
         configured = (config or {}).get("egress", "ipv4")
+        if str(configured).startswith("site:"):
+            continue  # relayed through a site: FETCHERS (`collect_fetchers`) shows it
         window = {"ipv6": 0, "ipv4": 0, "fallback": 0}
         weekly = {"ipv6": 0, "fallback": 0}
         reasons: dict[str, int] = {}
@@ -1378,6 +1380,10 @@ async def collect_catalog(session, source_filter: str | None) -> list[dict]:
                 func.count(Listing.id).filter(Listing.price.is_(None), on_request),
                 func.max(Listing.last_verified_at),
                 func.count(Listing.id).filter(~Listing.from_listed_source()),
+                # Shown in another currency, so stored unpriced (worker/normalize.py).
+                func.count(Listing.id).filter(
+                    Listing.price.is_(None), Listing.currency != DEFAULT_CURRENCY
+                ),
             )
             .join(Listing, Listing.supplier_id == Supplier.id)
             .group_by(Supplier.slug, Listing.domain)
@@ -1386,7 +1392,12 @@ async def collect_catalog(session, source_filter: str | None) -> list[dict]:
     ).all()
     keys = ("shop", "domain", "total", "archived", "uncategorized", "unpriced", "on_request")
     return [
-        {**dict(zip(keys, row[:7], strict=True)), "verified": row[7], "hidden": row[8]}
+        {
+            **dict(zip(keys, row[:7], strict=True)),
+            "verified": row[7],
+            "hidden": row[8],
+            "foreign_currency": row[9],
+        }
         for row in rows
         if not source_filter or source_filter in row[0]
     ]
@@ -1416,6 +1427,11 @@ async def catalog(session, source_filter: str | None) -> None:
             f"  {r['shop']:22s} {r['domain']:12s} {r['total']:>7} {r['archived']:>9} {uncat}"
             f" {noprice} {r['on_request']:>7}  {_age(r['verified'])}"
             + (f"  {YELLOW}{r['hidden']} hidden (listed = false){RESET}" if r["hidden"] else "")
+            + (
+                f"  {RED}{r['foreign_currency']} priced in another currency, stored unpriced{RESET}"
+                if r["foreign_currency"]
+                else ""
+            )
         )
     await price_history(session)
 
@@ -1548,6 +1564,131 @@ def collect_queue_depth() -> dict:
         return {"url": url, "queued": None, "error": type(exc).__name__}
 
 
+#: A fetcher long-polls the broker every 25 s; unseen for longer than this, it is down.
+FETCHER_STALE = timedelta(minutes=5)
+
+#: The packages whose versions make a request's fingerprint, compared with each fetcher's.
+_STACK = ("httpx", "httpcore", "h11", "certifi")
+
+
+def _own_stack() -> dict[str, str]:
+    """This process's HTTP stack: what the worker sends a direct request with."""
+    import ssl
+    import sys
+    from importlib import metadata
+
+    out = {"python": sys.version.split()[0], "openssl": ssl.OPENSSL_VERSION}
+    for name in _STACK:
+        try:
+            out[name] = metadata.version(name)
+        except metadata.PackageNotFoundError:
+            out[name] = "missing"
+    return out
+
+
+async def collect_fetchers(session, source_filter: str | None = None, days: int = 7) -> dict:
+    """Crawl fetchers and the requests relayed through them (worker/relay.py).
+
+    Per fetcher: its site, when the broker last saw it, and where its HTTP
+    stack (its last hello) differs from this one's, which a shop's edge would
+    see as a different client. Per site: the sources sending from it, and over
+    `days` the requests relayed and how they ended, read from the runs'
+    `stats.egress`. A site that has sources and no fetcher seen within
+    `FETCHER_STALE` is `down`: its runs stop at their first request.
+    """
+    from makhzan_schemas.crawl_relay import site_of
+    from makhzan_schemas.models import CrawlFetcher
+
+    now = datetime.now(timezone.utc)
+    own = _own_stack()
+    rows = []
+    for f in await session.scalars(select(CrawlFetcher).order_by(CrawlFetcher.name)):
+        hello = f.last_hello or {}
+        differs = {
+            key: hello[key]
+            for key in ("python", "openssl", *_STACK)
+            if hello.get(key) not in (None, own[key])
+        }
+        rows.append(
+            {
+                "name": f.name,
+                "site": f.site,
+                "revoked": f.revoked_at,
+                "last_seen": f.last_seen_at,
+                "live": f.revoked_at is None
+                and f.last_seen_at is not None
+                and now - f.last_seen_at <= FETCHER_STALE,
+                "hello": hello,
+                "differs": differs,
+            }
+        )
+
+    query = select(Source.source_id, Source.config, Source.enabled)
+    if source_filter:
+        query = query.where(Source.source_id == source_filter)
+    sites: dict[str, dict] = {}
+    for source_id, config, enabled in (await session.execute(query)).all():
+        site = site_of((config or {}).get("egress"))
+        if site is None:
+            continue
+        entry = sites.setdefault(site, {"sources": [], "relayed": 0, "by_kind": {}})
+        entry["sources"].append({"source": source_id, "enabled": enabled})
+
+    runs = select(IngestionRun.stats["egress"]).where(
+        IngestionRun.stats["egress"]["site"].isnot(None),
+        IngestionRun.started_at >= now - timedelta(days=days),
+    )
+    if source_filter:
+        runs = runs.where(IngestionRun.source == source_filter)
+    for (egress,) in (await session.execute(runs)).all():
+        site = (egress or {}).get("site")
+        if not site:
+            continue
+        entry = sites.setdefault(site, {"sources": [], "relayed": 0, "by_kind": {}})
+        for host in (egress.get("hosts") or {}).values():
+            entry["relayed"] += host.get("relayed", 0)
+            for kind, n in (host.get("relay") or {}).items():
+                entry["by_kind"][kind] = entry["by_kind"].get(kind, 0) + n
+    for site, entry in sites.items():
+        entry["failed"] = sum(n for kind, n in entry["by_kind"].items() if kind != "response")
+        entry["fetchers"] = [f["name"] for f in rows if f["site"] == site and not f["revoked"]]
+        entry["down"] = bool(entry["sources"]) and not any(
+            f["live"] for f in rows if f["site"] == site
+        )
+    return {"days": days, "fetchers": rows, "sites": dict(sorted(sites.items())), "own": own}
+
+
+async def fetchers(session, source_filter: str | None = None) -> None:
+    data = await collect_fetchers(session, source_filter)
+    if not data["fetchers"] and not data["sites"]:
+        return
+    _header(f"FETCHERS (relayed requests, last {data['days']} days)")
+    for f in data["fetchers"]:
+        line = f"  {f['name']:22s} site {f['site']:6s}"
+        if f["revoked"]:
+            print(f"{line} {DIM}revoked {f['revoked']:%Y-%m-%d}{RESET}")
+            continue
+        colour = GREEN if f["live"] else RED
+        line += f" {colour}last seen {_age(f['last_seen'])}{RESET}"
+        if f["differs"]:
+            shown = ", ".join(f"{k} {v} (worker {data['own'][k]})" for k, v in f["differs"].items())
+            line += f"  {YELLOW}stack differs: {shown}{RESET}"
+        print(line)
+    for site, entry in data["sites"].items():
+        names = ", ".join(s["source"] for s in entry["sources"]) or "no source now"
+        line = f"  site {site:6s} {names}: relayed {entry['relayed']}"
+        if entry["failed"]:
+            kinds = ", ".join(
+                f"{k} {n}" for k, n in sorted(entry["by_kind"].items()) if k != "response"
+            )
+            line += f", {YELLOW}{entry['failed']} not answered ({kinds}){RESET}"
+        if entry["down"]:
+            line += (
+                f"  {RED}no fetcher seen in {FETCHER_STALE.seconds // 60} min: its runs stop{RESET}"
+            )
+        print(line)
+
+
 def queue_depth() -> None:
     _header("WORKER QUEUE")
     data = collect_queue_depth()
@@ -1601,6 +1742,7 @@ async def main(argv: list[str] | None = None) -> None:
         await crawler_identity(session, args.source)
         await robots_health(session, args.source)
         await egress(session, args.source)
+        await fetchers(session, args.source)
         await recent_runs(session, args.source, args.runs)
         await rechecks(session)
         await crosswalk_drift(session, args.source)

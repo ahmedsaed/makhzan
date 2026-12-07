@@ -162,12 +162,16 @@ services:
       dockerfile: apps/api/Dockerfile
       target: prod
     <<: *restart
-    # Only what it uses, not the whole env file: the broker faces the
-    # internet, so it holds no signing key, search key or report salt.
-    # Interpolated from the same --env-file every other service reads.
+    # Only what it uses, not the whole env file: no search key or report
+    # salt. It does hold the crawler's signing key (owner, 2026-12-07): it
+    # signs each relayed crawl request as a fetcher leases it, so the key
+    # stays on this server (docs/crawler-fetch-broker.md). Reached only over
+    # Tailscale (BROKER_BIND). Interpolated from the same --env-file every
+    # other service reads.
     environment:
       DATABASE_URL: ${DATABASE_URL}
       REDIS_URL: ${REDIS_URL:-redis://redis:6379}
+      MAKHZANBOT_SIGNING_KEY: ${MAKHZANBOT_SIGNING_KEY:-}
       AI_BROKER_ADMIN_TOKEN_SHA256: ${AI_BROKER_ADMIN_TOKEN_SHA256:-}
       AI_BROKER_MAX_BODY: ${AI_BROKER_MAX_BODY:-262144}
       REBUILD_WINDOW_SECONDS: ${REBUILD_WINDOW_SECONDS:-600}

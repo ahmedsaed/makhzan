@@ -9,7 +9,7 @@
 # config ruff discovers for files outside any project (scripts/), which once made
 # `make lint` pass while CI failed on the same commit.
 RUFF = $(shell cd apps/ingestion && poetry env info --path)/bin/ruff
-LINT_PATHS = packages apps/api apps/ingestion scripts ml
+LINT_PATHS = packages apps/api apps/ingestion apps/fetcher scripts ml
 
 DB_URL ?= postgresql+asyncpg://makhzan:makhzan@localhost:5432/makhzan
 MEILI_URL ?= http://localhost:7700
@@ -32,7 +32,7 @@ export PYTHONPATH := $(PRIVATE_CONFIG)$(if $(PYTHONPATH),:$(PYTHONPATH))
 PRIVATE_TESTS := $(wildcard $(PRIVATE_CONFIG)/tests)
 endif
 
-.PHONY: help setup infra migrate deps test test-ingestion test-api test-worker lint fmt api web worker ingest sources status freshness probe reindex regroup-dry-run retire-redirects reports overrides categories-seen ai broker admin pause db-pull db-load db-refresh deploy clean
+.PHONY: help setup infra migrate deps test test-ingestion test-api test-worker test-fetcher lint fmt api web worker ingest sources status freshness probe reindex regroup-dry-run retire-redirects reports overrides categories-seen ai broker admin pause db-pull db-load db-refresh deploy clean
 
 help:  ## Show this help
 	@grep -hE '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN{FS=":.*?## "}{printf "  \033[36m%-10s\033[0m %s\n", $$1, $$2}'
@@ -58,7 +58,7 @@ migrate:  ## Apply database migrations and the search index's settings
 	cd packages/schemas && DATABASE_URL="$(DB_URL)" poetry run alembic upgrade head
 	cd apps/ingestion && $(RUN_ENV) poetry run python -m worker.ensure_index
 
-test: test-ingestion test-api test-worker  ## Run every Python test suite
+test: test-ingestion test-api test-worker test-fetcher  ## Run every Python test suite
 
 # The private configuration's tests check what each crosswalk maps and refuses
 # to map, so they travel with it; they run here whenever the checkout is present.
@@ -75,6 +75,11 @@ test-api:  ## Run the API test suite
 # hold the worker's pins and request hashing to.
 test-worker:  ## Run the AI worker's tests (ml/tests)
 	cd apps/ingestion && poetry run pytest -c pyproject.toml ../../ml/tests
+
+# The crawl fetcher (apps/fetcher): no database. Its dependencies are a subset of
+# the ingestion environment's, pinned to the same versions (tests/test_pins.py).
+test-fetcher:  ## Run the crawl fetcher's tests (apps/fetcher/tests)
+	cd apps/ingestion && poetry run pytest -c pyproject.toml ../fetcher/tests
 
 lint:  ## Lint and format-check exactly what CI checks
 	$(RUFF) check $(LINT_PATHS)
