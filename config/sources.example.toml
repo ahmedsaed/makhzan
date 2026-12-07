@@ -17,6 +17,10 @@
 #              nothing on the site: no products, search, offers, shop page or
 #              counts. /how-we-crawl still names it. Flipping it takes effect
 #              at the next rebuild and reindex; see CLAUDE.md.
+#   ai_matching Defaults to true. false: the shop is shown and grouped by the
+#              rules as usual, but its listings take no part in AI matching:
+#              no candidates, re-scores or audits, no broker job, and the
+#              regroup reads no AI decision involving them; see CLAUDE.md.
 #   supplier   The shop: slug and name, plus optionally website_url, name_ar,
 #              area, governorate and domain (the fallback vertical for listings
 #              the crosswalk does not place; defaults to electronics), and how

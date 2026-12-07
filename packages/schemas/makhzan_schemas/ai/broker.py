@@ -44,6 +44,7 @@ from makhzan_schemas.models import (
     AiWorker,
     GroupingOverride,
     Listing,
+    Source,
     WorkerState,
 )
 
@@ -497,15 +498,22 @@ async def _prepare(
     ):
         job.status, job.last_error = CANCELLED, "a listing is no longer active"
         return None
-    hidden = await session.scalar(
-        select(func.count())
-        .select_from(Listing)
-        .where(Listing.id.in_((job.listing_a, job.listing_b)), ~Listing.from_listed_source())
-    )
-    if hidden:
+    sources = (
+        await session.execute(
+            select(Source.listed, Source.ai_matching)
+            .join(Listing, Listing.source == Source.source_id)
+            .where(Listing.id.in_((job.listing_a, job.listing_b)))
+        )
+    ).all()
+    if any(not listed for listed, _ in sources):
         # Queued before its source was set `listed = false`: grouped into
         # nothing now, so not worth a model's time.
         job.status, job.last_error = CANCELLED, "a listing's source is hidden"
+        return None
+    if any(not ai_matching for _, ai_matching in sources):
+        # Queued before its source was set `ai_matching = false`: the regroup
+        # reads no decision about it, so not worth a model's time either.
+        job.status, job.last_error = CANCELLED, "a listing's source is out of AI matching"
         return None
     if await _overridden(session, job.listing_a, job.listing_b):
         job.status, job.last_error = CANCELLED, "a person has ruled on the pair"

@@ -49,7 +49,10 @@ What it does, in order:
    by a revocation, or its listing gone. A pair a person has ruled on
    (`grouping_overrides`, `load_overrides`) is never decided (CLAUDE.md:
    never re-ask a model about a ruled pair) and is counted; its scores are
-   still stored, as evidence. A pair `transition` does not decide is
+   still stored, as evidence. Nor is a pair naming a listing whose source
+   takes no part in AI matching (`listed = false` or `ai_matching = false`,
+   `models.ai_source`): the regroup would read no decision about it; counted,
+   its scores stored. A pair `transition` does not decide is
    counted, not queued: by the stage it owes when it has fresh scores up to
    it (Kev scored, no pplx line), or as having no fresh score at all. Either
    kind, or a stale listing, makes the report recommend `./makhzan ai
@@ -99,7 +102,7 @@ from makhzan_schemas.ai.pipelines import DECIDE, Stage, pipeline, transition
 from makhzan_schemas.ai.policy import ACTIVE, MODELS
 from makhzan_schemas.ai.render import Shown, load_shown, render
 from makhzan_schemas.db import SessionLocal
-from makhzan_schemas.models import AiDecision, AiListingState, AiScore
+from makhzan_schemas.models import AiDecision, AiListingState, AiScore, Listing
 from makhzan_schemas.overrides import load_overrides
 from sqlalchemy import func, select, tuple_
 from sqlalchemy.dialects.postgresql import insert
@@ -168,6 +171,7 @@ class Report:
     repeated_in_files: int = 0
     pairs: int = 0
     ruled: int = 0
+    outside_ai: int = 0
     planned: Counter = field(default_factory=Counter)
     planned_by: Counter = field(default_factory=Counter)
     written: Counter = field(default_factory=Counter)
@@ -199,6 +203,7 @@ class Report:
             "lines_repeating_a_request": self.repeated_in_files,
             "pairs": self.pairs,
             "pairs_ruled_by_a_person": self.ruled,
+            "pairs_source_out_of_ai_matching": self.outside_ai,
             "decisions_planned": dict(self.planned),
             "planned_by_stage": dict(self.planned_by),
             "decisions_written": dict(self.written),
@@ -408,6 +413,22 @@ async def count_stranded(
             report.stranded_listings += 1
 
 
+async def outside_ai(session: AsyncSession, ids: Iterable[uuid.UUID]) -> set[uuid.UUID]:
+    """Of `ids`, the listings whose source takes no part in AI matching: hidden
+    (`listed = false`) or opted out (`ai_matching = false`)."""
+    ordered = sorted(set(ids))
+    out: set[uuid.UUID] = set()
+    for start in range(0, len(ordered), _LOOKUP):
+        out.update(
+            await session.scalars(
+                select(Listing.id).where(
+                    Listing.id.in_(ordered[start : start + _LOOKUP]), ~Listing.from_ai_source()
+                )
+            )
+        )
+    return out
+
+
 async def _stored(
     session: AsyncSession, keys: Sequence[tuple[int, bytes]]
 ) -> dict[tuple[int, bytes], tuple[float, dict | None, datetime | None]]:
@@ -582,6 +603,7 @@ async def import_scores(
         )
         await store_scores(session, fresh, judges, report)
         overrides = await load_overrides(session)
+        excluded = await outside_ai(session, {x for key in keys for x in key})
         steps = await _steps(session, keys, shown, all_judges)
         standing, revoked = await _standing(session, keys)
         report.revoked_pairs = len(revoked)
@@ -589,6 +611,9 @@ async def import_scores(
         for key in keys:
             if overrides.kind(*key) is not None:
                 report.ruled += 1
+                continue
+            if key[0] in excluded or key[1] in excluded:
+                report.outside_ai += 1
                 continue
             step = steps.get(key, (None,))[0]
             if step is None or step.action != DECIDE:
@@ -672,12 +697,16 @@ async def verify(directory: Path, *, policy: str = "p2") -> Report:
                 # Stored before the import, from elsewhere: that row is the score.
                 report.held_before_import_p_differs += 1
         overrides = await load_overrides(session)
+        excluded = await outside_ai(session, {x for key in keys for x in key})
         steps = await _steps(session, keys, shown, all_judges)
         standing, revoked = await _standing(session, keys)
         report.revoked_pairs = len(revoked)
         for key in keys:
             if overrides.kind(*key) is not None:
                 report.ruled += 1
+                continue
+            if key[0] in excluded or key[1] in excluded:
+                report.outside_ai += 1
                 continue
             step, scores = steps.get(key, (None, None))
             if step is None or step.action != DECIDE:

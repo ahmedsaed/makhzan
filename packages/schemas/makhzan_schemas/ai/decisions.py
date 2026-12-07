@@ -28,7 +28,7 @@ from sqlalchemy.orm import aliased
 from makhzan_schemas.ai.pipelines import PIPELINES, SAME, rank
 from makhzan_schemas.ai.policy import DOMAINS, JUDGE_FLOORS
 from makhzan_schemas.enums import ListingStatus
-from makhzan_schemas.models import AiDecision, Listing, WorkerState, listed_source
+from makhzan_schemas.models import AiDecision, Listing, WorkerState, ai_source
 from makhzan_schemas.overrides import Overrides, Pair, pair
 
 STANDING, STALE, REVOKED = "standing", "stale", "revoked"
@@ -120,6 +120,8 @@ async def load_ai_same(session: AsyncSession, overrides: Overrides) -> AiSame:
     - its decision is standing and its outcome is "same";
     - both listings are active, from different shops, and in a department
       AI matching serves (`policy.DOMAINS`);
+    - both listings' sources take part in AI matching (`models.ai_source`:
+      listed, and not `ai_matching = false`);
     - no person has ruled on the pair (any standing override);
     - it is each listing's best "same" match in the other's shop (P14): for a
       listing and a shop, only the strongest decision counts (its stages'
@@ -130,8 +132,9 @@ async def load_ai_same(session: AsyncSession, overrides: Overrides) -> AiSame:
       longer in the registry is skipped, and logged.
 
     `no` holds every standing decision's pair, between two active listings in
-    any department, that a first-stage judge scored below its floor (`JUDGE_FLOORS`),
-    whatever its outcome: it can only block, never admit.
+    any department whose sources take part, that a first-stage judge scored
+    below its floor (`JUDGE_FLOORS`), whatever its outcome: it can only block,
+    never admit.
     """
     la, lb = aliased(Listing), aliased(Listing)
     active = (
@@ -143,9 +146,11 @@ async def load_ai_same(session: AsyncSession, overrides: Overrides) -> AiSame:
                 la.status == ListingStatus.ACTIVE,
                 lb.status == ListingStatus.ACTIVE,
                 # A hidden source's listing (`listed = false`) is grouped into
-                # nothing, so a decision naming it cannot act: inactive.
-                listed_source(la),
-                listed_source(lb),
+                # nothing, and one of a source with `ai_matching = false` takes
+                # no part in AI matching: a decision naming either cannot act,
+                # nor block as a "no": inactive.
+                ai_source(la),
+                ai_source(lb),
                 AiDecision.state == STANDING,
             )
         )
@@ -170,8 +175,9 @@ async def load_ai_same(session: AsyncSession, overrides: Overrides) -> AiSame:
     unknown: set[str] = set()
     skipped: dict[int, tuple[str, str | None]] = {}
     read: dict[int, Pair] = {}
-    # Standing "same" decisions not read because a listing is not active or
-    # is outside the served departments: seen, and so labelled inactive.
+    # Standing "same" decisions not read because a listing is not active, is
+    # outside the served departments, or its source is hidden or out of AI
+    # matching (`ai_source`): seen, and so labelled inactive.
     out = (
         select(AiDecision.id, AiDecision.listing_a, AiDecision.listing_b)
         .join(la, la.id == AiDecision.listing_a)
@@ -183,8 +189,8 @@ async def load_ai_same(session: AsyncSession, overrides: Overrides) -> AiSame:
                 and_(
                     la.status == ListingStatus.ACTIVE,
                     lb.status == ListingStatus.ACTIVE,
-                    listed_source(la),
-                    listed_source(lb),
+                    ai_source(la),
+                    ai_source(lb),
                     la.domain.in_(DOMAINS),
                     lb.domain.in_(DOMAINS),
                 )

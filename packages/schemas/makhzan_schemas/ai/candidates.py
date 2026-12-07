@@ -46,6 +46,10 @@ pairs a membership change made; the first run also takes the existing ones.
 hashes differ from the ones it stands for, or one of whose stages' judges is
 no longer the current one, is offered again in its pipeline. Standing "same"
 first; the old decision stays in force until the new one is written.
+
+None of them looks at a listing whose source takes no part in AI matching
+(`models.ai_source`): hidden (`listed = false`) or opted out (`ai_matching =
+false`, for shops whose titles the judges are not yet tested on).
 """
 
 from __future__ import annotations
@@ -194,9 +198,10 @@ async def load_catalogue(session: AsyncSession, domains: Iterable[str] = DOMAINS
     rows = await session.execute(
         select(Listing, Category.name_en)
         .outerjoin(Category, Category.id == Listing.category_id)
-        # A hidden source's listings (`listed = false`) are never candidates;
-        # listed again, they are new to `ai_listing_state` and found then.
-        .where(Listing.is_public(), Listing.domain.in_(list(domains)))
+        # A hidden source's listings (`listed = false`) are never candidates,
+        # nor are those of a source with `ai_matching = false`; back in, they
+        # are new to `ai_listing_state` and found then.
+        .where(Listing.is_public(), Listing.from_ai_source(), Listing.domain.in_(list(domains)))
         .order_by(Listing.id)
     )
     listings, views = [], {}
@@ -361,7 +366,9 @@ async def record_hashes(session: AsyncSession, catalogue: Catalogue, now: dateti
     and if it comes back it is new again."""
     # The same scope as `load_catalogue`, as a subquery: tens of thousands of
     # ids would not fit in one statement's parameters.
-    scope = select(Listing.id).where(Listing.is_public(), Listing.domain.in_(list(DOMAINS)))
+    scope = select(Listing.id).where(
+        Listing.is_public(), Listing.from_ai_source(), Listing.domain.in_(list(DOMAINS))
+    )
     await session.execute(delete(AiListingState).where(AiListingState.listing_id.not_in(scope)))
     rows = [
         {
@@ -535,6 +542,7 @@ class AuditTrigger:
             await session.scalars(
                 select(Listing).where(
                     Listing.is_public(),
+                    Listing.from_ai_source(),
                     Listing.domain.in_(DOMAINS),
                     Listing.product_id.is_not(None),
                 )
@@ -602,14 +610,14 @@ class RescoreTrigger:
             select(AiDecision, AiListingState.content_sha256, Listing.status)
             .join(AiListingState, AiListingState.listing_id == AiDecision.listing_a)
             .join(Listing, Listing.id == AiDecision.listing_a)
-            .where(AiDecision.state == STANDING, Listing.from_listed_source())
+            .where(AiDecision.state == STANDING, Listing.from_ai_source())
         )
         side_a = {d.id: (d, h, s) for d, h, s in rows}
         rows_b = await session.execute(
             select(AiDecision.id, AiListingState.content_sha256, Listing.status)
             .join(AiListingState, AiListingState.listing_id == AiDecision.listing_b)
             .join(Listing, Listing.id == AiDecision.listing_b)
-            .where(AiDecision.state == STANDING, Listing.from_listed_source())
+            .where(AiDecision.state == STANDING, Listing.from_ai_source())
         )
         side_b = {i: (h, s) for i, h, s in rows_b}
         # D30: the maps of the texts standing "not same" decisions were about and of the

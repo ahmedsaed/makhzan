@@ -26,7 +26,7 @@ from makhzan_schemas.models import AiDecision, AiFlag, AiJob, AiScore, AiSession
 from makhzan_schemas.overrides import pair
 from sqlalchemy import func, select, text, update
 
-from tests.factories import make_listing, make_supplier
+from tests.factories import make_listing, make_source, make_supplier
 
 H2O = MODELS["h2o"]
 PPLX = MODELS["pplx"]
@@ -520,6 +520,28 @@ async def test_a_ruled_or_archived_pair_is_cancelled_at_lease(broker, db):
     assert [(j.status, j.last_error) for j in await _jobs()] == [
         ("cancelled", "a person has ruled on the pair"),
         ("cancelled", "a listing is no longer active"),
+    ]
+
+
+async def test_a_pair_from_a_hidden_or_ai_opted_out_source_is_cancelled_at_lease(broker, db):
+    shown = await make_supplier(db, name="Shop A")
+    hidden = await make_supplier(db, name="Shop B")
+    opted_out = await make_supplier(db, name="Shop C")
+    await make_source(db, supplier=shown)
+    await make_source(db, supplier=hidden, listed=False)
+    await make_source(db, supplier=opted_out, ai_matching=False)
+    a = await make_listing(db, supplier=shown, title_en="Example HC-SR04 ultrasonic sensor")
+    b = await make_listing(db, supplier=hidden, title_en="HC-SR04 sonar module")
+    c = await make_listing(db, supplier=opted_out, title_en="HC-SR04 sonar module")
+    # Queued before the sources were set so.
+    await _queue(*pair(a.id, b.id))
+    await _queue(*pair(a.id, c.id))
+    h2o = await _worker("cpu-h2o", ["h2o"])
+    hello = await _hello(broker, h2o, "h2o")
+    assert (await _lease(broker, h2o, hello["session"], "h2o"))["jobs"] == []
+    assert [(j.status, j.last_error) for j in await _jobs()] == [
+        ("cancelled", "a listing's source is hidden"),
+        ("cancelled", "a listing's source is out of AI matching"),
     ]
 
 
