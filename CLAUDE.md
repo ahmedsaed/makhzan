@@ -100,6 +100,16 @@ page embeds (`?page=N` is cumulative — page 2 repeats page 1 — and
 `comparePrice` is the *sale* price), merchandising galleries such as "New
 Arrival" carrying no category, then a products-sitemap pass that creates nothing
 but reports, in `stats.source_report`, any product no gallery showed.
+An OpenCart shop on the Journal 3 theme (`worker/sources/opencart.py`) partitions
+by **leaf** category (a parent's page repeats its children's products), keyed
+by SEO path or id path (`107_75`), plus Journal's "All Products" page
+(`route=product/catalog`) as the whole-shop pass; the page after the last has
+no grid, and `python -m worker.sources.opencart <base_url>` lists the leaves
+from the shop's sitemap page for a crosswalk's `partitions`. Its details
+stage reads the product page by id (`card_hash` token: Journal shows no
+last-modified stamp); the page's Model/MPN/EAN lines are kept as plain
+attributes, never an identifier, as one shop copies them between products.
+No shop uses it yet.
 Adapters implement `partitions()` and `fetch_page(partition, page) -> Page`.
 
 **Suppliers are data, not code.** The worker builds its adapters from the
@@ -316,9 +326,9 @@ reads none.
 
 The change token comes free from the list page (`change_token(raw)`), and its
 kind matters: Odoo's `?unique=` is the shop's own last-write stamp
-(`token_kind = "modified"`) and moves on any edit; Wix's and the marketplace's
-are hashes of the card (`"card_hash"`) and **cannot see an edit to the
-description alone** — only `max_age_days` catches that.
+(`token_kind = "modified"`) and moves on any edit; Wix's, OpenCart's and the
+marketplace's are hashes of the card (`"card_hash"`) and **cannot see an edit
+to the description alone** — only `max_age_days` catches that.
 
 **The list-page upsert rebuilds a listing from the card, so it must carry the
 details over.** What a page gave lives in `attributes.details` (plus
@@ -930,6 +940,20 @@ makhzan-config#4). Narrow on purpose — a false positive deletes real stock.
 It reads `service_categories_of` (`source_categories`, less a Shopify shop's
 tags), so an adapter that does not implement them is never checked for services.
 
+**Two per-shop settings for what a shop shows that is not a listing**
+(the registry sets them; owner, 2026-12-07, for the PC shops):
+`skip_categories` names categories whose listings are not stored at all
+(used and open-box stock; matched like the services skip, folded, filed
+categories only). Shopify and WooCommerce only (`categories_on_every_pass`):
+Odoo's whole-shop pass and Wix's merchandising galleries name no category,
+and would store, uncategorized, what a category partition skipped. List the
+names in the crosswalk's `ignore` too, or drift reports them. Any adapter
+takes `placeholder_prices`, amounts a shop shows instead of a price
+(Compumarts' 1 EGP on out-of-stock items and 1,070,000 on others): such a
+price, the listing's or a variant's, is stored as none, like
+price-on-request, with what was shown kept as `attributes.placeholder_price`
+and the "was" price dropped.
+
 Suppliers do publish SKUs, and they are usually **private catalogue codes, not
 MPNs** (one shop uses numeric ids, another descriptive ones). Across the
 electronics shops' ~10k SKUs only 15 are shared by two suppliers, and those are
@@ -1025,6 +1049,9 @@ behind each layout decision, the page tree and URLs, the style tokens, and rules
 they catch prop and state changes the build does not.
 
 Known gaps worth naming: identifiers are read for electronics, tools, chemicals
-and seals-bearings only. The other 13 domains have their own taxonomies but no
+and seals-bearings only. The other 14 domains have their own taxonomies but no
 identifier rules (their codes are family-level or sizes, and each is one shop
 today), so their listings group less (`docs/DOMAIN_GENERALIZATION.md`).
+Computer hardware (2026-12-07) is the one where this costs most: four shops
+selling the same parts, and no identifier rules yet, so its listings do not
+group across shops until the owner designs its matching.

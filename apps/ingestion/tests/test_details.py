@@ -13,6 +13,7 @@ fixtures shaped like the real ones.
 from __future__ import annotations
 
 import time
+from decimal import Decimal
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
@@ -805,3 +806,129 @@ def test_a_cap_that_leaves_no_list_page_is_refused():
 def test_a_cap_is_refused_beside_cycle_data():
     with pytest.raises(ValueError, match="cycle data"):
         build_adapter(_row("woocommerce", max_requests_per_run=100, variations=True))
+
+
+# --------------------------------------------------------------------------- #
+# Per-shop skipped categories and placeholder prices (owner, 2026-12-07)
+# --------------------------------------------------------------------------- #
+
+
+class _PricedShop(_Shop):
+    """Cards with their own price and category: (price_text, category) by id."""
+
+    def __init__(self, cards: dict[str, tuple[str, str]]) -> None:
+        super().__init__({pid: pid for pid in cards}, enabled=False)
+        self.priced = cards
+
+    async def fetch_page(self, partition: str, page: int) -> Page:
+        items = [
+            RawItem(
+                source=self.source_id,
+                external_id=pid,
+                source_url=f"{BASE}/p/{pid}",
+                title=f"Widget {pid}",
+                price_text=price,
+                availability_text="Out of stock",
+                raw={"category": category, "compare_at_price": "2"},
+            )
+            for pid, (price, category) in self.priced.items()
+        ]
+        return Page(items, has_more=False)
+
+    def source_categories(self, raw: RawItem) -> list[str]:
+        return [raw.raw["category"]]
+
+
+async def test_a_skipped_category_is_never_stored_and_a_placeholder_price_is_no_price(clock):
+    shop = _PricedShop(
+        {
+            "new": ("1 EGP", "Laptops"),
+            "used": ("15000 EGP", "USED LAPTOP"),
+            "dear": ("1070000 EGP", "Cases"),
+            "real": ("1500 EGP", "Cases"),
+        }
+    )
+    shop.skip_categories = frozenset({"used laptop"})
+    shop.placeholder_prices = frozenset({Decimal("1"), Decimal("1070000")})
+    await run_source(shop.source_id, shop)
+
+    listings = await _listings()
+    assert "used" not in listings
+    for pid in ("new", "dear"):
+        assert listings[pid].price is None, pid
+        assert "compare_at_price" not in listings[pid].attributes
+    assert listings["new"].attributes["placeholder_price"] == "1"
+    assert listings["dear"].attributes["placeholder_price"] == "1070000"
+    assert listings["real"].price == Decimal("1500")
+    assert "placeholder_price" not in listings["real"].attributes
+
+
+def test_skip_categories_and_placeholder_prices_are_set_from_config():
+    built = build_adapter(
+        _row(
+            "shopify",
+            skip_categories=["USED  Laptop", "Open Box – Deals"],
+            placeholder_prices=[1, 1070000, 99.5],
+        )
+    )
+    assert built.skip_categories == frozenset({"used laptop", "open box - deals"})
+    assert built.placeholder_prices == frozenset(
+        {Decimal("1"), Decimal("1070000"), Decimal("99.5")}
+    )
+    woo = build_adapter(_row("woocommerce", skip_categories=["OPEN BOX DEALS"]))
+    assert woo.skip_categories == frozenset({"open box deals"})
+    # Placeholders apply to any adapter.
+    assert build_adapter(_row("odoo", placeholder_prices=[1])).placeholder_prices == {Decimal("1")}
+    plain = build_adapter(_row("odoo"))
+    assert plain.skip_categories == frozenset() and plain.placeholder_prices == frozenset()
+
+
+@pytest.mark.parametrize("adapter", ["odoo", "wix"])
+def test_skip_categories_is_refused_where_a_pass_carries_no_category(adapter):
+    """Odoo's whole-shop pass and Wix's merchandising galleries name no category,
+    so they would store, uncategorized, what a category partition skipped."""
+    extra = {"galleries": ["/shop"]} if adapter == "wix" else {}
+    with pytest.raises(ValueError, match="skip_categories"):
+        build_adapter(_row(adapter, skip_categories=["Used"], **extra))
+
+
+def test_a_placeholder_price_is_cleared_from_every_variant():
+    from makhzan_schemas.contracts import NormalizedListing
+
+    from worker.pipeline import _drop_placeholder_prices
+
+    norm = NormalizedListing(
+        source="s",
+        external_id="1",
+        title_en="Case",
+        price=None,
+        currency="EGP",
+        attributes={
+            "variants": [
+                {"title": "Black", "price": "25000.00", "in_stock": True},
+                {"title": "White", "price": "1070000.00", "in_stock": False},
+                {"title": "Red", "price": "1", "in_stock": True},
+            ]
+        },
+    )
+    _drop_placeholder_prices(norm, frozenset({Decimal("1"), Decimal("1070000")}))
+    assert norm.attributes["variants"] == [
+        {"title": "Black", "price": "25000.00", "in_stock": True},
+        {"title": "White", "in_stock": False},
+        {"title": "Red", "in_stock": True},
+    ]
+
+
+@pytest.mark.parametrize(
+    "config",
+    [
+        {"skip_categories": "USED"},
+        {"skip_categories": ["", "x"]},
+        {"placeholder_prices": [True]},
+        {"placeholder_prices": ["1"]},
+        {"placeholder_prices": [-1]},
+    ],
+)
+def test_bad_skip_or_placeholder_settings_are_errors(config):
+    with pytest.raises(ValueError):
+        build_adapter(_row("shopify", **config))

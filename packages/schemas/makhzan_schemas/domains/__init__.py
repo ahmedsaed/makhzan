@@ -12,6 +12,7 @@ from makhzan_schemas.domains.base import (
 from makhzan_schemas.domains.automotive import AUTOMOTIVE
 from makhzan_schemas.domains.chemicals import CHEMICALS
 from makhzan_schemas.domains.cleaning import CLEANING
+from makhzan_schemas.domains.computer_hardware import COMPUTER_HARDWARE
 from makhzan_schemas.domains.electrical import ELECTRICAL
 from makhzan_schemas.domains.electronics import ELECTRONICS
 from makhzan_schemas.domains.garden import GARDEN
@@ -35,6 +36,7 @@ __all__ = [
     "AUTOMOTIVE",
     "CHEMICALS",
     "CLEANING",
+    "COMPUTER_HARDWARE",
     "ELECTRICAL",
     "ELECTRONICS",
     "GARDEN",

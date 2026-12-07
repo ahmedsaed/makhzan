@@ -32,6 +32,7 @@ const SECTIONS: [string, string][] = [
   ["security", "Security"],
   ["garden", "Garden"],
   ["cleaning", "Cleaning"],
+  ["computer-hardware", "Computer Hardware"],
 ];
 
 const TILES = [
@@ -52,6 +53,7 @@ const TILES = [
   "timber",
   "welding",
   "photography",
+  "computer-hardware",
 ];
 
 /** Icons the artist is least sure of: said so on the sheet, with why. */
@@ -170,7 +172,8 @@ const WEAK: Record<string, string> = {
   "machinery:machine-connectors": "A plug entering a socket; generic.",
   "machinery:hydraulic-components":
     "A valve block with two cartridges and ports; obscure outside the trade.",
-  "chemicals:rust-removers": "A bolt with flaking rust; may read as a plain bolt (a redraw read worse, so kept).",
+  "chemicals:rust-removers":
+    "A bolt with flaking rust; may read as a plain bolt (a redraw read worse, so kept).",
   "chemicals:adhesive-tapes": "A strip with a torn end and a peel curl; no roll.",
   "materials:metal-stock": "An angle profile standing for all stock.",
   "materials:polyester-resins": "A boat hull for fibreglass; says boats.",
@@ -178,6 +181,32 @@ const WEAK: Record<string, string> = {
   "safety:head-protection": "A helmet in profile with a peak; still hard-hat-like.",
   "safety:welding-protection": "A leather apron; the welding mask is the department tile.",
   "automotive:alignment": "A wheel with angle arrows; the arrows are small.",
+  "computer-hardware:pc-components":
+    "A board with socket, RAM slots and a PCIe slot; close to Motherboards.",
+  "computer-hardware:motherboards": "A board with rear ports; close to the PC Components group.",
+  "computer-hardware:processors":
+    "A lidded square with a corner mark; no pins, unlike the electronics tile's chip.",
+  "computer-hardware:memory": "A stick with chips and gold pins; close to electronics' modules.",
+  "computer-hardware:case-fans":
+    "A framed fan with screw holes; close to electronics' fans & cooling.",
+  "computer-hardware:cpu-coolers": "A fin stack beside a side-on fan; reads as a heatsink.",
+  "computer-hardware:power-supplies":
+    "A box with a fan and a socket; electrical's power supply is a box with a diagonal.",
+  "computer-hardware:storage": "A database cylinder: a symbol where its siblings are objects.",
+  "computer-hardware:computers": "A laptop; close to the Laptops category.",
+  "computer-hardware:laptops": "A laptop with a deck and touchpad; close to the Computers group.",
+  "computer-hardware:displays":
+    "A monitor on a stand; close to the department tile and to Monitors.",
+  "computer-hardware:monitors": "A curved monitor, to stand apart from the Displays group.",
+  "computer-hardware:monitor-accessories": "An arm clamped to a desk holding a monitor side-on.",
+  "computer-hardware:flash-memory": "An SD card; flash drives are not shown.",
+  "computer-hardware:network-switches":
+    "A 1U box with a row of ports; close to security's recorders.",
+  "computer-hardware:routers": "A box with two antennas; close to security's recorders.",
+  "computer-hardware:network-adapters": "A card on its bracket; close to the graphics card.",
+  "computer-hardware:cables-adapters": "A USB plug on a cable; adapters and hubs are not shown.",
+  "computer-hardware:laptop-accessories": "A laptop sleeve; close to photography's camera bag.",
+  "computer-hardware:pc-accessories": "A backpack standing for all accessories.",
   "rigging:hoists": "A body with a J hook; no chain.",
   "rigging:lever-hoists": "Body, lever and hook; close to the hoists group.",
   "security:biometrics": "A fingerprint in a scan frame.",
@@ -281,7 +310,7 @@ figcaption em{font-style:normal;color:var(--warn);font-size:11.5px}
 <header><div><h1>Category icons, all departments</h1>
 <p>Every department&#39;s icons and every department tile. Each icon at 24 px and 48 px. Orange-bordered cells are the ones I think are weak, with why; a green edge and the word redrawn mark the second drawing pass.</p></div>
 <button id="t" type="button">Light</button></header>
-<section><h2>Department tiles <small>17</small></h2><div class="grid">${tiles}</div></section>
+<section><h2>Department tiles <small>${TILES.length}</small></h2><div class="grid">${tiles}</div></section>
 ${sections}
 </div><script>
 var r=document.documentElement,b=document.getElementById('t');

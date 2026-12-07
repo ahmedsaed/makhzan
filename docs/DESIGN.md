@@ -54,7 +54,7 @@ Measured on 60.9k active listings (November 2026).
 ├── /search?q=…                 Results (list or grid), top categories, filters
 │   └── /products/{id}-{slug}   Product: one shop, or several (offers list)
 │       └── shop's own page ↗   the only exit
-├── /departments                All 17 departments as a directory: each with its categories as links
+├── /departments                All 18 departments as a directory: each with its categories as links
 │   └── /departments/{department}         The department's tree beside its products
 │       └── /departments/{department}/{category}   the same page, narrowed (a group or a category)
 ├── /shops                      Every shop: products, in stock, last checked (cards on desktop)
@@ -101,7 +101,7 @@ pages.
 "rechecked about weekly"; figures for products, shops, departments and categories on desktop)
 and a row of example searches, each checked to return results. Then the departments: on
 phones as rows (an object photo, the department, its count, its top categories in words),
-the top 8 then "All 17 departments"; from `md` as cards, four across on desktop, whose
+the top 8 then "All 18 departments"; from `md` as cards, four across on desktop, whose
 biggest categories are links, with the remaining departments named underneath. Then "Sold
 by several shops" (a row of products with 2+ shops and their price ranges), the shops
 (products, in stock, last checked), "How makhzan works" in three steps (beside the
