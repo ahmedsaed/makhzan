@@ -33,6 +33,11 @@ TAXONOMY: list[tuple[str, str, str, str | None]] = [
     ("fall-protection", "Fall Protection", "الحماية من السقوط", "personal-protection"),
     ("first-aid", "First Aid", "الإسعافات الأولية", "personal-protection"),
     ("safety-signage", "Safety Signage", "لافتات التحذير", "personal-protection"),
+    # Isolating a machine's energy before work on it: safety padlocks, hasps that
+    # take several locks, breaker, valve and plug lockouts, danger tags, and the
+    # stations and kits they come in. A plain door or gate padlock is
+    # security:locks.
+    ("lockout-tagout", "Lockout / Tagout", "العزل والإقفال", "personal-protection"),
     ("fire-extinguishers", "Fire Extinguishers", "طفايات الحريق", "fire-protection"),
     ("fire-alarms", "Fire Alarms & Evacuation", "إنذار وإخلاء", "fire-protection"),
     ("fire-cabinets", "Cabinets, Reels & Racks", "خزائن وبكرات الحريق", "fire-protection"),
@@ -50,7 +55,19 @@ SAFETY = register_profile(
         name_en="Safety & Protection",
         name_ar="السلامة والوقاية",
         taxonomy=TAXONOMY,
-        category_rules=[],
+        # Guesses only for a safety shop whose crosswalk missed (inference runs
+        # under the supplier's default domain). Safety Masr files its lockout
+        # padlocks and cable lockouts under "work site safety" beside window film
+        # and gas detectors, so only the title can say (owner, 2026-12-07). Bare
+        # "padlock" and "hasp" are not here: a plain padlock is security:locks.
+        # A keyword's end is free, so "lock out" also reads "Door Lock Outdoor":
+        # the vetoes refuse that spelling only.
+        category_rules=[
+            (
+                "lockout-tagout",
+                ["lockout", "lock out", "tagout", "tag out", "!lock outdoor", "!tag outdoor"],
+            )
+        ],
         search_attributes=("title_en", "title_ar", "brand"),
         identifier_label_en="Standard / size",
         identifier_label_ar="المواصفة والمقاس",

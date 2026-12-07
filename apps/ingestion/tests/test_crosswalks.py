@@ -40,6 +40,8 @@ from makhzan_schemas.domains.crosswalks import (
         ("Hand &amp; Repair Tools", "Hand & Repair Tools"),
         ("Sensors", "  sensors  "),
         ('Kits "Packages"', "Kits “Packages”"),
+        # A shop's category name that ends in a zero-width space.
+        ("عدد يدوية", "عدد يدوية​"),
     ],
 )
 def test_punctuation_a_cms_rewrites_does_not_break_a_mapping(authored, live):

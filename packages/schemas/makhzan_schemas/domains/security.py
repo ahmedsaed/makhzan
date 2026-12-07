@@ -19,6 +19,11 @@ TAXONOMY: list[tuple[str, str, str, str | None]] = [
     ("recorders", "Recorders", "أجهزة التسجيل", "surveillance"),
     ("remote-controls", "Remote Controls", "أجهزة التحكّم", "security-equipment"),
     ("cash-handling", "Cash Handling", "أجهزة عدّ النقود", "security-equipment"),
+    # Mechanical locks: padlocks (keyed and combination), hasps and staples,
+    # door locks and cylinders, cable and bike locks. Electric and fingerprint
+    # door locks are door-access; safety lockout padlocks are safety's
+    # lockout-tagout (owner, 2026-12-07).
+    ("locks", "Locks & Padlocks", "الأقفال", "security-equipment"),
 ]
 
 SECURITY = register_profile(

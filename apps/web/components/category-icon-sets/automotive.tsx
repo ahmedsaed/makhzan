@@ -150,4 +150,25 @@ export const AUTOMOTIVE_ICONS: Record<string, Glyph> = {
       </>
     ),
   },
+  "automotive:vehicle-filters": {
+    label: "Vehicle Filters",
+    kind: "category",
+    body: (
+      <>
+        <rect x="6" y="5" width="12" height="15" rx="2" />
+        <path d="M9 3h6v2H9zM9 9v7M12 9v7M15 9v7" />
+      </>
+    ),
+  },
+  "automotive:wiper-blades": {
+    label: "Wiper Blades",
+    kind: "category",
+    body: (
+      <>
+        <path d="M3 19.5a12 12 0 0 1 18 0" />
+        <path d="M12 19.5 6 8.5" />
+        <path d="M4.5 9.5 7.5 7.5" />
+      </>
+    ),
+  },
 };

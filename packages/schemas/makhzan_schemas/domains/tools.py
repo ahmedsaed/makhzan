@@ -44,7 +44,11 @@ TAXONOMY: list[tuple[str, str, str, str | None]] = [
     ("grinders", "Grinders & Cutters", "صاروخ وقواطع", "power-tools"),
     ("sanders-polishers", "Sanders & Polishers", "صنفرة وتلميع", "power-tools"),
     ("demolition", "Rotary Hammers & Demolition", "هيلتي وهدم", "power-tools"),
-    ("welding-tools", "Welding & Soldering Equipment", "معدات لحام", "power-tools"),
+    # Soldering irons and stations, solder, butane torches, spot welders and
+    # plastic-pipe (PPR) fusion welders. Arc, MIG and TIG machines are
+    # welding:welding-machines, never here (owner, 2026-12-07: keep the two
+    # apart; the label used to say "Welding & Soldering" and invited both).
+    ("welding-tools", "Soldering & Pipe Welding", "لحام القصدير والمواسير", "power-tools"),
     ("power-tools-other", "Other Power Tools", "أدوات كهربائية أخرى", "power-tools"),
     # Measurement
     ("tape-rules", "Tape Measures & Rules", "شرائط قياس ومساطر", "measurement"),

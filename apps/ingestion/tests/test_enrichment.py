@@ -308,6 +308,14 @@ def test_a_product_without_options_records_none():
     assert "options" not in raw.raw and "variants" not in raw.raw
 
 
+def test_a_product_without_options_records_none_in_an_arabic_shop():
+    """Shopify names the placeholder option in the shop's default language."""
+    product = _product()
+    product["options"] = [{"name": "العنوان", "position": 1, "values": ["Default Title"]}]
+    raw = _volta()._to_raw(product)
+    assert "options" not in raw.raw and "variants" not in raw.raw
+
+
 # --------------------------------------------------------------------------- #
 # Odoo
 # --------------------------------------------------------------------------- #

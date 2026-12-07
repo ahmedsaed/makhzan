@@ -484,6 +484,10 @@ class SourceAdapter(ABC):
     #: cycle are skipped, so consecutive runs work through the rest and the cycle
     #: closes once every partition has been swept.
     max_partitions_per_run: int | None = None
+    #: This shop's own category names that mean "a service, not stock", beyond
+    #: the "Services" every shop is checked for (`normalize.not_a_product`).
+    #: Set from sources.toml by adapters that accept the key.
+    service_categories: tuple[str, ...] = ()
 
     #: True when the source's categories cover its whole catalogue, so a crosswalk
     #: miss means "genuinely unmapped" rather than "this listing was tagged by
@@ -547,6 +551,14 @@ class SourceAdapter(ABC):
         with a crosswalk should implement this; the rest need not.
         """
         return []
+
+    def service_categories_of(self, raw: RawItem) -> list[str]:
+        """The names the "Services" skip reads (`normalize.not_a_product`).
+
+        `source_categories` unless an adapter reads a tag cloud there: a tag is
+        not where a shop files a product, and skipping one wrongly deletes stock.
+        """
+        return self.source_categories(raw)
 
     def knows_category(self, raw: RawItem) -> bool:
         """Whether this sweep is in a position to say what the item's category is.

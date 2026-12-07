@@ -487,7 +487,13 @@ way this shows up.
 Shopify sources crosswalk on `product_type` instead. It is a single value per
 product, so there is no ordering question — but it is free text, and a shop will
 spell it "Sensor", "sensor" and "SENSOR". `ShopifyAdapter` folds case; write the
-table lowercase.
+table lowercase. Two opt-in keys widen what it reads, both tag clouds, never
+authoritative: `collections = true` (one request per collection) and
+`tags = true` (free, in the feed; a list or a comma-separated string). The
+crosswalk is offered product_type, then collections by title, then tags
+alphabetically, `prefer` ranking across all of them; `source_categories`
+reports every one, so drift sees tags too; the "Services" skip does not
+(`service_categories_of`: a tag is not where a shop files a product).
 
 Keyword guessing belongs offline, when authoring the crosswalk, where a human can
 read and correct the result.
@@ -899,9 +905,12 @@ the code's and decides only pairs whose rendered text is unchanged.
 
 **Non-products are skipped before they are stored** (`normalize.not_a_product`):
 placeholder titles ("Item", "point1"), delivery fees, and anything the shop files
-under exactly "Services". Narrow on purpose — a false positive deletes real stock.
-It reads `source_categories`, so an adapter that does not implement it is never
-checked for services.
+under exactly "Services" (or a name of its own listed in the source's
+`service_categories`, Shopify only today: Shield Souq's "Custom Printing
+Service"). Services are not listed until they are modelled (tracker,
+makhzan-config#4). Narrow on purpose — a false positive deletes real stock.
+It reads `service_categories_of` (`source_categories`, less a Shopify shop's
+tags), so an adapter that does not implement them is never checked for services.
 
 Suppliers do publish SKUs, and they are usually **private catalogue codes, not
 MPNs** (one shop uses numeric ids, another descriptive ones). Across the
