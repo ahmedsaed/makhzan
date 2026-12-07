@@ -67,7 +67,12 @@ TAXONOMY: list[tuple[str, str, str, str | None]] = [
     ("network-adapters", "Network Adapters", "كروت الشبكة", "networking"),
     ("network-cables", "Network Cables", "كابلات الشبكة", "networking"),
     # Accessories
-    ("cables-adapters", "Cables, Adapters & Hubs", "الكابلات والمحولات والموزعات", "pc-accessories"),
+    (
+        "cables-adapters",
+        "Cables, Adapters & Hubs",
+        "الكابلات والمحولات والموزعات",
+        "pc-accessories",
+    ),
     ("laptop-accessories", "Laptop Accessories", "إكسسوارات اللابتوب", "pc-accessories"),
 ]
 
