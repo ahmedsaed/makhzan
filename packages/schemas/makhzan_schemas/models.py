@@ -320,6 +320,12 @@ class Listing(TimestampMixin, Base):
         return listed_source(cls)
 
     @classmethod
+    def from_ai_source(cls):
+        """SQL: the listing's source takes part in AI matching: listed, and not
+        `ai_matching = false`. See `ai_source` for an aliased listing."""
+        return ai_source(cls)
+
+    @classmethod
     def is_public(cls):
         """SQL: what the site may show as an offer: active, from a listed source."""
         return and_(cls.status == ListingStatus.ACTIVE, listed_source(cls))
@@ -590,6 +596,12 @@ class Source(TimestampMixin, Base):
     #: hidden sources name has no page (`Listing.from_listed_source`,
     #: `Supplier.is_shown`). /how-we-crawl still names it: we do crawl it.
     listed: Mapped[bool] = mapped_column(default=True, server_default=true(), nullable=False)
+    #: sources.toml's `ai_matching` (default true), rewritten by every sync.
+    #: False keeps the source's listings out of AI matching altogether: no
+    #: producer offers them, the broker cancels a job naming one, and the
+    #: regroup reads no AI decision involving one (`ai_source`). Nothing is
+    #: hidden: rules grouping, search and the site are unchanged.
+    ai_matching: Mapped[bool] = mapped_column(default=True, server_default=true(), nullable=False)
     #: SupplierInfo fields: slug, name, domain, website_url, name_ar, ...
     supplier: Mapped[dict] = mapped_column(JSONB, nullable=False)
     #: Adapter keyword arguments — pacing, crosswalk name, platform options.
@@ -1474,3 +1486,12 @@ def listed_source(listing) -> object:
     """SQL: `listing` (the Listing class or an alias of it) comes from a source
     that is not hidden. A source with no row in `sources` counts as listed."""
     return listing.source.not_in(select(Source.source_id).where(Source.listed.is_(False)))
+
+
+def ai_source(listing) -> object:
+    """SQL: `listing` (the Listing class or an alias of it) comes from a source
+    whose listings AI matching may read: listed (`Source.listed`) and not opted
+    out (`Source.ai_matching`). A source with no row in `sources` counts as both."""
+    return listing.source.not_in(
+        select(Source.source_id).where(or_(Source.listed.is_(False), Source.ai_matching.is_(False)))
+    )

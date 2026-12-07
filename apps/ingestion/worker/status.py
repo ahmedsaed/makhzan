@@ -151,6 +151,8 @@ async def collect_sweep_progress(session, source_filter: str | None) -> dict:
     or `idle` (the last cycle completed; cursors reset). `hidden` is the
     source's `listed = false` (sources.toml): crawled as normal, nothing shown
     on the site, which is why its products are nowhere to be found there.
+    `no_ai` is the source's `ai_matching = false`: shown as usual, but its
+    listings take no part in AI matching.
     """
     declared = await collect_declared_partitions(session)
     sources = {
@@ -158,7 +160,7 @@ async def collect_sweep_progress(session, source_filter: str | None) -> dict:
         for row in (
             await session.execute(
                 select(Source.source_id, Source.enabled, Source.paused_at, Source.paused_by)
-                .add_columns(Source.pause_note, Source.supplier, Source.listed)
+                .add_columns(Source.pause_note, Source.supplier, Source.listed, Source.ai_matching)
                 .order_by(Source.source_id)
             )
         ).all()
@@ -218,6 +220,7 @@ async def collect_sweep_progress(session, source_filter: str | None) -> dict:
                 "disabled": disabled,
                 "paused": pause,
                 "hidden": row is not None and not row.listed,
+                "no_ai": row is not None and not row.ai_matching,
                 "cycle_started_at": min(starts) if starts else None,
                 "active_since": active.get(source),
                 "last_finished": last,
@@ -239,6 +242,10 @@ def is_paused(enabled: bool, paused_at) -> bool:
 
 #: What a hidden source (`listed = false`) means, as status and the dashboard say it.
 HIDDEN_TEXT = "hidden: listed = false in sources.toml; crawled, but nothing of it is on the site"
+#: What `ai_matching = false` means, as status and the dashboard say it.
+NO_AI_TEXT = (
+    "no AI matching: ai_matching = false in sources.toml; on the site, no judge reads its listings"
+)
 
 
 def pause_text(entry: dict) -> str:
@@ -305,6 +312,8 @@ async def sweep_progress(session, source_filter: str | None) -> None:
         print(f"  {DIM}{'':22s} {cycle}{RESET}")
         if entry.get("hidden"):
             print(f"  {YELLOW}{'':22s} {HIDDEN_TEXT}{RESET}")
+        if entry.get("no_ai"):
+            print(f"  {DIM}{'':22s} {NO_AI_TEXT}{RESET}")
         for partition, page in entry["pending"][:5]:
             print(f"  {DIM}{'':22s} resumes at {partition} page {page}{RESET}")
 
