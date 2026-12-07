@@ -105,8 +105,11 @@ by **leaf** category (a parent's page repeats its children's products), keyed
 by SEO path or id path (`107_75`), plus Journal's "All Products" page
 (`route=product/catalog`) as the whole-shop pass; the page after the last has
 no grid, and `python -m worker.sources.opencart <base_url>` lists the leaves
-from the shop's sitemap page for a crosswalk's `partitions`. No shop uses it
-yet.
+from the shop's sitemap page for a crosswalk's `partitions`. Its details
+stage reads the product page by id (`card_hash` token: Journal shows no
+last-modified stamp); the page's Model/MPN/EAN lines are kept as plain
+attributes, never an identifier, as one shop copies them between products.
+No shop uses it yet.
 Adapters implement `partitions()` and `fetch_page(partition, page) -> Page`.
 
 **Suppliers are data, not code.** The worker builds its adapters from the
@@ -323,9 +326,9 @@ reads none.
 
 The change token comes free from the list page (`change_token(raw)`), and its
 kind matters: Odoo's `?unique=` is the shop's own last-write stamp
-(`token_kind = "modified"`) and moves on any edit; Wix's and the marketplace's
-are hashes of the card (`"card_hash"`) and **cannot see an edit to the
-description alone** — only `max_age_days` catches that.
+(`token_kind = "modified"`) and moves on any edit; Wix's, OpenCart's and the
+marketplace's are hashes of the card (`"card_hash"`) and **cannot see an edit
+to the description alone** — only `max_age_days` catches that.
 
 **The list-page upsert rebuilds a listing from the card, so it must carry the
 details over.** What a page gave lives in `attributes.details` (plus

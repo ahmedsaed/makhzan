@@ -56,8 +56,21 @@ Archive candidates are confirmed on their product page by id
 (`index.php?route=product/product&product_id=N`): OpenCart answers 404 for a
 product that is gone or disabled, and the page of the product otherwise.
 
-Not read: the product page's description and specs (no details stage yet) and
-the card's description, which Journal truncates mid-word.
+**Product pages are the details stage's** (worker/details.py, `details =
+{...}`), one request per product by id, a few a run: the Description tab
+(flattened to text, with its "Name: value" lines and tables read as specs, as
+these shops write their specifications there), a Specification tab where a
+shop fills OpenCart's attribute groups, the gallery's further photos, documents
+and videos linked from the description, and the page's stats (brand, Model,
+SKU, MPN, EAN, UPC). Those stats are kept as attributes only and never become a
+part number: one shop's EVGA power supply carries "MPN: Corsair HX1000 1000
+Watt ..." copied from another product. A listing card carries no last-modified
+stamp (Journal's image cache path does not change on an edit), so the change
+token is a hash of the card (TOKEN_CARD_HASH, as on Wix): title, price, old
+price, photo, brand and Model; stock is left out. It cannot see an edit to the
+description alone; the age-based refresh catches that.
+
+Not read: the card's description, which Journal truncates mid-word.
 """
 
 from __future__ import annotations
@@ -74,13 +87,30 @@ from makhzan_schemas.enums import SourceType
 from selectolax.parser import HTMLParser, Node
 
 from worker.http import HostBackingOff, get_text, make_client
+from worker.richtext import documents_from_html, html_to_text, specs_from_html, videos_from_html
 from worker.normalize import currency_of, parse_price
 from worker.robots import DisallowedByRobots, RobotsUnavailable
-from worker.sources.base import Confirmation, ConfirmStopped, Page, SourceAdapter, SupplierInfo
+from worker.sources.base import (
+    TOKEN_CARD_HASH,
+    Confirmation,
+    ConfirmStopped,
+    DetailsSettings,
+    Page,
+    SourceAdapter,
+    SupplierInfo,
+    card_hash,
+)
 from worker.sources.short_page import SHADOW, ShortPageEnd
 
 #: The `stats.requests` label of the requests that confirm archive candidates.
 CONFIRM_LABEL = "confirm"
+#: The `stats.requests` label of product pages read for their details.
+DETAILS_LABEL = "details"
+#: More photos than this on one product is a gallery, not a product's pictures.
+_MAX_GALLERY = 12
+_MAX_DOCUMENTS = 10
+#: Product-page stats kept as attributes, by their label: never a part number.
+_PAGE_STATS = ("model", "sku", "mpn", "ean", "upc")
 #: Product pages read a run to confirm archive candidates.
 CONFIRM_PAGES = 20
 
@@ -127,6 +157,7 @@ class OpenCartAdapter(SourceAdapter):
         product_page_veto: bool = True,
         stock_signal: bool = True,
         model_is_part_number: bool = False,
+        details: dict | None = None,
     ) -> None:
         self.source_id = source_id
         self.base_url = base_url.rstrip("/")
@@ -149,6 +180,8 @@ class OpenCartAdapter(SourceAdapter):
         self.stock_signal = stock_signal
         #: The card's "Model" is the manufacturer's part number, verified.
         self.model_is_part_number = model_is_part_number
+        #: Product pages, read a few a run and only when the card's hash moved.
+        self.details = DetailsSettings.from_config(details)
         # Browsed by category, a crosswalk miss stays uncategorized: inference
         # would put socket wrenches in Connectors & Sockets.
         self.authoritative_categories = bool(self.categories)
@@ -297,6 +330,30 @@ class OpenCartAdapter(SourceAdapter):
         return out
 
     # ------------------------------------------------------------------ #
+    # Details
+    # ------------------------------------------------------------------ #
+
+    #: No last-modified stamp on the card: a hash of it (see the module docstring).
+    token_kind = TOKEN_CARD_HASH
+
+    def change_token(self, raw: RawItem) -> str | None:
+        return (raw.raw or {}).get("change_token")
+
+    async def fetch_details(self, listing, fetcher) -> dict:
+        """The product page, by id: what `parse_product_page` reads from it."""
+        external_id = str(listing.external_id or "")
+        if not external_id.isdigit():
+            raise ValueError(f"{external_id!r} is not an OpenCart product id")
+        response = await fetcher.get(
+            DETAILS_LABEL,
+            f"{self.base_url}/index.php",
+            {"route": "product/product", "product_id": external_id},
+        )
+        if product_page_id(response.text) != external_id:
+            raise ValueError(f"the page for product {external_id} is not that product's page")
+        return parse_product_page(response.text, self.base_url)
+
+    # ------------------------------------------------------------------ #
     # Cards
     # ------------------------------------------------------------------ #
 
@@ -336,6 +393,16 @@ class OpenCartAdapter(SourceAdapter):
             raw["labels"] = labels
 
         images = _image(card, self.base_url)
+        raw["change_token"] = card_hash(
+            {
+                "title": title,
+                "price": price_text,
+                "old": old_text,
+                "image": images[0] if images else None,
+                "brand": stats.get("brand"),
+                "model": stats.get("model"),
+            }
+        )
         return RawItem(
             source=self.source_id,
             external_id=external_id,
@@ -486,6 +553,103 @@ def product_page_id(page_html: str) -> str | None:
     field = form.css_first("input[name=product_id]") if form is not None else None
     value = (field.attributes.get("value") or "").strip() if field is not None else ""
     return value or None
+
+
+def parse_product_page(page_html: str, base_url: str) -> dict:
+    """What a Journal 3 product page adds to its card.
+
+    - `description`: the Description tab (`.product-extra-description`, or
+      OpenCart's own `#tab-description`), flattened to text;
+    - `specs`: its "Name: value" lines and tables, then a Specification tab's
+      attribute groups (`#tab-specification`, or a Journal tab of that name);
+    - `images`: the gallery's photos after the first, which is the card's, at
+      their largest size;
+    - `documents` and `videos` linked from the description;
+    - `brand`, and the stats Model, SKU, MPN, EAN and UPC as attributes of
+      those names (never a part number: shops fill them carelessly).
+
+    A page with no product form is an error, so the listing is retried after
+    a backoff rather than marked read with nothing.
+    """
+    tree = HTMLParser(page_html)
+    if tree.css_first("#product") is None:
+        raise ValueError("not an OpenCart product page (no #product form)")
+    out: dict = {}
+
+    # The tab's own pane: Journal puts other "description" blocks on the page
+    # (one shop's "Ask a Question About This Product").
+    pane = tree.css_first(
+        ".product_tabs .tab-pane.product-extra-description .block-content"
+    ) or tree.css_first("#tab-description")
+    description_html = pane.html if pane is not None else None
+    if text := html_to_text(description_html):
+        out["description"] = text
+    specs = specs_from_html(description_html)
+    for table in _specification_tables(tree):
+        for key, value in specs_from_html(table.html).items():
+            specs.setdefault(key, value)
+    if specs:
+        out["specs"] = specs
+
+    if documents := documents_from_html(description_html, base_url):
+        out["documents"] = documents[:_MAX_DOCUMENTS]
+    if videos := videos_from_html(description_html):
+        out["videos"] = videos
+
+    images: list[str] = []
+    first: str | None = None
+    for slide in tree.css(".product-image .main-image .swiper-slide"):
+        img = slide.css_first("img")
+        src = (
+            (img.attributes.get("data-largeimg") or img.attributes.get("src") or "") if img else ""
+        )
+        url = urljoin(base_url + "/", src) if src and not src.startswith("data:") else ""
+        if not url:
+            continue
+        if slide.attributes.get("data-index") == "0":
+            first = url  # the card's photo; a looping gallery repeats it
+            continue
+        if url not in images:
+            images.append(url)
+    images = [url for url in images if url != first]
+    if images:
+        out["images"] = images[:_MAX_GALLERY]
+
+    stats = _page_stats(tree)
+    if brand := stats.get("brand"):
+        out["brand"] = brand
+    for key in _PAGE_STATS:
+        if value := stats.get(key):
+            out[key] = value
+    return out
+
+
+def _specification_tables(tree: HTMLParser) -> list[Node]:
+    """OpenCart's Specification tab: its attribute-group tables."""
+    panes = list(tree.css("#tab-specification"))
+    titles = {
+        (link.attributes.get("href") or "").lstrip("#"): link.text(strip=True).lower()
+        for link in tree.css(".product_tabs .nav-tabs a")
+    }
+    for pane in tree.css(".product_tabs .tab-pane"):
+        if titles.get(pane.attributes.get("id") or "") in ("specification", "specifications"):
+            panes.append(pane)
+    return [table for pane in panes for table in pane.css("table")]
+
+
+def _page_stats(tree: HTMLParser) -> dict[str, str]:
+    """The product page's stats ("Brand:", "Model:", "MPN:"), keyed by label, lowercase."""
+    out: dict[str, str] = {}
+    box = tree.css_first(".product-info .product-stats") or tree.css_first(".product-stats")
+    for item in box.css("li") if box is not None else []:
+        label = item.css_first("b")
+        if label is None:
+            continue
+        key = label.text(strip=True).rstrip(":").strip().lower()
+        value = item.text(separator=" ", strip=True)[len(label.text(strip=True)) :].strip()
+        if key and value and key not in out:
+            out[key] = value
+    return out
 
 
 def category_tree(sitemap_html: str) -> list[CategoryNode]:
