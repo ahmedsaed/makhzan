@@ -379,10 +379,17 @@ test.describe("price history", () => {
     await expect(card.locator("[data-weeks]")).toContainText("(at one shop or more)");
     await expect(card).toContainText("Shaded: no shop in stock. Offers on request are not drawn.");
     await card.getByText("Show as a table").click();
+    // Each row's price, stock and shop, in order (not its date, which moves
+    // with the clock). Matching the whole list, a failure prints every row the
+    // page drew, so a stray one names itself.
     const rows = card.locator("[data-history-table] tbody tr");
-    await expect(rows).toHaveCount(5);
-    await expect(rows.nth(2)).toContainText("None in stock");
-    await expect(rows.nth(1)).toContainText("Delta Components");
+    await expect(rows).toHaveText([
+      /EGP\s*330\s*In stock\s*Nile Parts$/,
+      /EGP\s*315\s*In stock\s*Delta Components$/,
+      /—\s*None in stock\s*—$/,
+      /EGP\s*340\s*In stock\s*Giza Robotics$/,
+      /EGP\s*320\s*In stock\s*Delta Components$/,
+    ]);
   });
 
   test("the tooltip names the price and the shop (JavaScript only)", async ({ page }) => {

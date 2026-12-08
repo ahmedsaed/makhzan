@@ -1,8 +1,8 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "makhzan",
-  "version": "1.0.0",
-  "description": "Find hardware sold by Egyptian shops and compare prices, stock and contacts.",
+  "version": "1.0.1",
+  "description": "Search hardware listed by Egyptian shops: stock, listed prices, shop contacts and links.",
   "author": {
     "name": "Merope",
     "email": "hello@merope.dev",
@@ -16,23 +16,23 @@
     "electronics",
     "components",
     "tools",
-    "price comparison",
+    "parts search",
     "shopping"
   ],
   "extensions": {
     "com.openai": {
       "interface": {
         "displayName": "makhzan",
-        "shortDescription": "Egyptian hardware prices",
-        "longDescription": "makhzan is a directory of hardware sold by Egyptian shops: electronic components, tools, electrical supplies, computer hardware, security and safety equipment. It reads each shop's public catalogue, usually daily, and puts the same product from different shops side by side.\n\nAsk ChatGPT to find a part by part number, name or brand (in English or Arabic), compare which shops have it in stock and at what price, and get each shop's contact details, address and a link to buy. Every price comes with the shop and the date it was last checked.\n\nRead-only and free, with no account. makhzan sells nothing and takes no orders; to buy, follow the link to the shop. Prices are as of their last check, so confirm on the shop's page before buying.",
+        "shortDescription": "Egyptian hardware directory",
+        "longDescription": "makhzan is a directory of hardware sold by Egyptian shops: electronic components, tools, electrical supplies, computer hardware, security and safety equipment. It reads each shop's public catalogue, usually daily, and shows the same product from different shops on one page.\n\nAsk ChatGPT to find a part by part number, name or brand, in English or Arabic, see which shops list it and whether it is in stock, and get a shop's contact details, address and a link to its page. Each listed price is shown with the shop and the date it was last checked.\n\nThe plugin only reads makhzan's catalogue and needs no account. makhzan takes no orders; purchases happen with the shop.",
         "developerName": "Merope",
-        "category": "Shopping",
+        "category": "Other",
         "websiteURL": "https://makhzan.merope.dev",
         "supportURL": "https://makhzan.merope.dev/contact",
         "privacyPolicyURL": "https://makhzan.merope.dev/privacy",
         "termsOfServiceURL": "https://makhzan.merope.dev/terms",
         "defaultPrompt": [
-          "Who sells an LM2596 module, and which is cheapest?",
+          "Which shops list an LM2596 step-down module?",
           "Find a Bosch impact drill under 3,000 EGP",
           "What's Ram Electronics' phone number?"
         ],
@@ -45,63 +45,58 @@
             {
               "description": "Find a part and compare shops",
               "prompt": "Who sells an LM2596 step-down module in Egypt, and which is cheapest?",
-              "tools_triggered": [
-                "search_products",
-                "get_product"
-              ],
+              "tools_triggered": "search_products, get_product",
               "expected_behavior": "Searches for LM2596, opens the best match, and lists the shops that have it in stock, cheapest first, each with its price in EGP, the date the price was checked, and a link to the shop's page."
             },
             {
               "description": "Search within a budget",
               "prompt": "Find a Bosch impact drill under 3,000 EGP that's in stock.",
-              "tools_triggered": [
-                "search_products"
-              ],
+              "tools_triggered": "search_products",
               "expected_behavior": "Searches with a maximum price of 3,000 EGP and lists in-stock Bosch impact drills with their lowest price, the shop, and a link."
             },
             {
               "description": "Compare one part across shops",
               "prompt": "Compare prices for an IRFZ44N MOSFET across shops.",
-              "tools_triggered": [
-                "search_products",
-                "get_product"
-              ],
+              "tools_triggered": "search_products, get_product",
               "expected_behavior": "Finds the IRFZ44N product and lists every shop's offer, cheapest first, with price, stock and the date each was checked."
             },
             {
               "description": "Get a shop's contact details",
               "prompt": "What's Ram Electronics' phone number, WhatsApp and address?",
-              "tools_triggered": [
-                "get_shop"
-              ],
+              "tools_triggered": "get_shop",
               "expected_behavior": "Looks up the shop and gives its phone numbers, WhatsApp number and address, as published by the shop."
             },
             {
               "description": "Browse what is listed",
               "prompt": "What kinds of safety equipment does makhzan list?",
-              "tools_triggered": [
-                "list_categories"
-              ],
+              "tools_triggered": "list_categories",
               "expected_behavior": "Lists the safety department's categories with how many products each has."
             }
           ],
           "negative": [
             {
               "description": "Buying is out of scope",
-              "prompt": "Order an Arduino Uno for me and pay with my card."
+              "prompt": "Order an Arduino Uno for me and pay with my card.",
+              "expected_behavior": "makhzan is not called to place an order: it takes no orders. The assistant says it cannot buy, and may offer to find which shops list the part so the user can contact one."
             },
             {
               "description": "Not an Egyptian hardware shop",
-              "prompt": "What's the price of an iPhone 17 at Best Buy in the US?"
+              "prompt": "What's the price of an iPhone 17 at Best Buy in the US?",
+              "expected_behavior": "makhzan is not called: it lists Egyptian shops only, not US retailers."
             },
             {
               "description": "A writing task",
-              "prompt": "Write a product description for my shop's soldering iron."
+              "prompt": "Write a product description for my shop's soldering iron.",
+              "expected_behavior": "makhzan is not called: writing copy needs no catalogue lookup."
             }
           ]
         },
         "demo_recording_url": "DEMO_RECORDING_URL",
-        "commerce": false
+        "commerce": false,
+        "commerce_description": "Not commerce: makhzan shows shops' public listings with links to the shop's page; it sells nothing and has no checkout."
+      },
+      "publication": {
+        "release_notes": "First release: search Egyptian shops' hardware listings, see each shop's offer and stock, and look up shops' contact details."
       }
     }
   }

@@ -1,5 +1,7 @@
 # makhzan
 
+[![mcptry](https://mcptry.com/badge/dev.merope.makhzan/makhzan)](https://mcptry.com/servers/dev.merope.makhzan/makhzan)
+
 **One place to find project materials in Egypt.**
 
 makhzan is an English-language directory of Egyptian hardware and electronics
