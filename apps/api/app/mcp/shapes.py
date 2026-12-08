@@ -14,6 +14,8 @@ field breaks the agents built on it), so add fields, never rename them.
 
 from __future__ import annotations
 
+import re
+import unicodedata
 from datetime import UTC, datetime
 from typing import Any, Literal
 from urllib.parse import parse_qsl, quote, urlencode, urlsplit, urlunsplit
@@ -39,14 +41,49 @@ MAX_BRANCHES = 5
 StockState = Literal["in_stock", "low_stock", "out_of_stock", "made_to_order", "unknown"]
 
 
+# --- product addresses, as apps/web/lib/routes.ts builds them -----------------
+
+_UUID = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}", re.I)
+_WORD = re.compile(r"[a-z0-9]+")
+#: Longest slug, in characters; cut at a word (routes.ts `MAX_SLUG`).
+MAX_SLUG = 60
+
+
+def slugify(title: str | None) -> str:
+    """routes.ts `slugify`: lowercase Latin letters and digits joined by hyphens,
+    "MG90S Metal Gear Servo (180°)" → "mg90s-metal-gear-servo-180"; empty for a
+    title with no Latin text. The two must agree, or every link redirects
+    (tests/test_mcp_tools.py runs the web's own cases)."""
+    text = unicodedata.normalize("NFKD", title or "")
+    text = re.sub("[\u0300-\u036f]", "", text).lower()
+    words = _WORD.findall(text)
+    if not words:
+        return ""
+    slug = ""
+    for word in words:
+        joined = f"{slug}-{word}" if slug else word
+        if len(joined) > MAX_SLUG:
+            break
+        slug = joined
+    return slug or words[0][:MAX_SLUG]
+
+
+def product_param(product_id: str, title: str | None) -> str:
+    """routes.ts `productParam`: only a UUID id takes a slug."""
+    slug = slugify(title) if len(product_id) == 36 and _UUID.fullmatch(product_id) else ""
+    return f"{product_id}-{slug}" if slug else quote(product_id, safe="")
+
+
 class Links:
     """Absolute makhzan URLs, built from the site's public origin."""
 
     def __init__(self, site_url: str) -> None:
         self.site = site_url.rstrip("/")
 
-    def product(self, product_id: object) -> str:
-        return f"{self.site}/products/{product_id}"
+    def product(self, product_id: object, title: str | None = None) -> str:
+        """The product page's own address, `/products/{id}-{slug}`, so a link is
+        the URL the page answers 200 on, not one it redirects (as the sitemap)."""
+        return f"{self.site}/products/{product_param(str(product_id), title)}"
 
     def shop(self, slug: str) -> str:
         return f"{self.site}/shops/{quote(slug, safe='')}"
@@ -169,7 +206,9 @@ def search_hit(hit: dict, links: Links) -> SearchHit:
         shops=hit.get("supplier_count") or 0,
         in_stock=hit.get("in_stock"),
         last_verified_at=parse_time(hit.get("last_verified_at")),
-        url=links.product(hit["id"]),
+        url=links.product(
+            hit["id"], hit.get("title_en") or hit.get("title_ar") or hit.get("part_number")
+        ),
     )
 
 
@@ -398,7 +437,7 @@ def product(
         shops=read.supplier_count,
         in_stock=read.in_stock,
         last_verified_at=read.last_verified_at,
-        url=links.product(read.id),
+        url=links.product(read.id, read.title_en or read.title_ar or read.part_number),
         filters=Filters(in_stock=not include_out_of_stock, fresh=not include_stale),
         offer_count=len(read.offers),
         offers=[offer(o, links, details=include_details, now=now) for o in shown[:max_offers]],

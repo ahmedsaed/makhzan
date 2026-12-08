@@ -102,7 +102,10 @@ async def test_search_applies_the_websites_defaults_and_says_so(server, backend)
     assert body["identifier_query"] is True
     assert body["total"] == 37 and body["next_offset"] == 1
     [row] = body["results"]
-    assert row["url"] == "https://makhzan.test/products/8f6a1f4e-1111-4a3b-9c1d-000000000001"
+    # The page's own address, slug and all, so the link does not redirect.
+    assert row["url"] == (
+        "https://makhzan.test/products/8f6a1f4e-1111-4a3b-9c1d-000000000001-lm358-dual-op-amp-dip-8"
+    )
     assert row["category"] == {"ref": "electronics:ics", "name": "ICs"}
     assert row["cheapest_shop"] == "Shop A" and row["shops"] == 3
     assert row["last_verified_at"].startswith("2026-")
@@ -338,7 +341,7 @@ async def test_a_product_shows_the_offers_the_page_leads_with(server, db):
         result = await call(client, "get_product", {"product_id": str(product.id)})
 
     body = result.structured_content
-    assert body["url"] == f"https://makhzan.test/products/{product.id}"
+    assert body["url"] == f"https://makhzan.test/products/{product.id}-lm358-op-amp"
     assert body["category"] == {"ref": "electronics:ics", "name": "ICs"}
     assert body["filters"] == {"in_stock": True, "fresh": True}
     assert body["offer_count"] == 3
@@ -617,3 +620,43 @@ def test_links_to_shops_carry_our_tags(url, tagged):
     from app.mcp.shapes import shop_link
 
     assert shop_link(url) == tagged
+
+
+# --- product addresses: the page's own, as apps/web/lib/routes.ts builds them -------------------
+
+UUID = "0b9e6d1c-3f2a-4b5c-8d7e-1f2a3b4c5d6e"
+
+
+@pytest.mark.parametrize(
+    ("title", "slug"),
+    [  # apps/web/tests/routes.test.ts's cases: the two slugify must agree
+        ("MG90S Metal Gear Servo (180°)", "mg90s-metal-gear-servo-180"),
+        ("Résistance 10kΩ ±5%", "resistance-10k-5"),
+        ("فلتر زيت", ""),
+        (None, ""),
+    ],
+)
+def test_slugify_matches_the_website(title, slug):
+    from app.mcp.shapes import slugify
+
+    assert slugify(title) == slug
+
+
+def test_a_long_title_is_cut_at_a_word():
+    from app.mcp.shapes import MAX_SLUG, slugify
+
+    slug = slugify("word " * 40)
+    assert len(slug) <= MAX_SLUG and slug.endswith("-word")
+
+
+def test_product_links_are_the_pages_own_address():
+    from app.mcp.shapes import Links
+
+    links = Links("https://makhzan.example")
+    assert (
+        links.product(UUID, "Transformer 3A")
+        == f"https://makhzan.example/products/{UUID}-transformer-3a"
+    )
+    assert links.product(UUID, "فلتر") == f"https://makhzan.example/products/{UUID}"
+    assert links.product(UUID) == f"https://makhzan.example/products/{UUID}"
+    assert links.product("p-multi", "ESP32 Board") == "https://makhzan.example/products/p-multi"
