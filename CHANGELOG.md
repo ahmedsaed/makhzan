@@ -18,14 +18,24 @@ This file starts at `1.0.0`. Everything before it is in the git history and
 
 ## [Unreleased]
 
+### Changed
+
+- All the filters are in one place: the filter button at the end of the search
+  field, its badge counting the filters in use. It opens one panel (a sheet from
+  the bottom on a phone): what you are searching in, the category, In stock and
+  Checked recently, Sold by 2+ shops, and the price. Untick a shop, department or
+  category to search wider. Nothing changes until you press Show results, which
+  searches the words in the field with the filters together. The filter chips
+  above the results and the "Category, price" side panel are gone; the sort and
+  list/grid stay above the results. This works with JavaScript off.
+
 ### Fixed
 
 - A new search keeps where you are. Searching from a category page used to search
   its whole department, and searching from filtered results kept only the query.
-  Now the category, department or shop you narrowed to is kept, shown as a chip
-  beside the search ("Bearings", "Integrated Circuits at Shop A"); tap its ✕ to
-  search everywhere. In stock, Checked recently, 2+ shops and the sort are kept
-  too; the price range is not. This works with JavaScript off.
+  Now the category, department or shop you narrowed to is kept, and the search
+  field says so ("Search in Bearings"). In stock, Checked recently, 2+ shops and
+  the sort are kept too; a price range you did not just set is not.
 - Department and shop pages have one search box, not two.
 
 ## [1.0.0] — 2026-12-08
