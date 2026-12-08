@@ -25,7 +25,17 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from app.body_limit import BodyLimit
 
-app = FastAPI(title="makhzan API", version="0.1.0")
+# The REST API is the web app's backend, not a public interface: agents use the
+# MCP server (app/mcp, docs/mcp.md). So no OpenAPI schema or docs UI is served
+# unless API_DOCS is set, which `make api` does for local development only.
+_docs = os.getenv("API_DOCS", "").strip().lower() in {"1", "true", "yes", "on"}
+app = FastAPI(
+    title="makhzan API",
+    version="0.1.0",
+    docs_url="/docs" if _docs else None,
+    redoc_url="/redoc" if _docs else None,
+    openapi_url="/openapi.json" if _docs else None,
+)
 
 # The one public write's body is capped before anything parses it.
 app.add_middleware(BodyLimit)
