@@ -16,6 +16,7 @@ from makhzan_schemas.db import SessionLocal
 from makhzan_schemas.enums import ListingStatus, SourceType
 from makhzan_schemas.models import Category, Listing, Product, Supplier
 from makhzan_schemas.search import (
+    FACET_MAX_VALUES,
     FILTERABLE_ATTRIBUTES,
     MEMBER_ATTRIBUTES,
     SEARCHABLE_ATTRIBUTES,
@@ -529,3 +530,13 @@ def test_ensure_index_says_whether_the_searchable_attributes_changed():
     client.products.settings["searchableAttributes"] = ["part_number", "title_en", "brand"]
     assert ensure_index(client) is True, "an index from before the member arrays"
     assert client.wait_timeouts and set(client.wait_timeouts) == {TASK_TIMEOUT_MS}
+
+
+def test_ensure_index_counts_every_category_in_a_facet():
+    """Meilisearch's default of 100 values per facet cut the web's category
+    list off; the taxonomy has about 200 categories and groups."""
+    client = FakeClient()
+    ensure_index(client)
+    cap = client.products.settings["faceting"]["maxValuesPerFacet"]
+    assert cap == FACET_MAX_VALUES
+    assert cap >= 400, "comfortably above the taxonomy's ~200 categories and groups"

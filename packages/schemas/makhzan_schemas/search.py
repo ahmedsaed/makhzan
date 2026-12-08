@@ -158,7 +158,18 @@ FILTERABLE_ATTRIBUTES = [
 #: Facets returned with a search so a browse rail can show counts without a
 #: second round trip. Only attributes a user can actually narrow by; `min_price`
 #: is a range, not a facet, and would return one bucket per distinct price.
-FACET_ATTRIBUTES = ["domain", "category_ref", "in_stock"]
+#: `category_refs` counts every group as well as every leaf (a product counts
+#: under its leaf and each ancestor), so the web's category tree can show a
+#: group's count without summing its children itself; `category_ref` stays for
+#: the leaves alone ("Top categories").
+FACET_ATTRIBUTES = ["domain", "category_ref", "category_refs", "in_stock"]
+
+#: Meilisearch returns at most 100 values per facet by default, and the
+#: taxonomy has about 200 categories and groups: the web's category list was
+#: cut off at 100, the smallest categories missing. Comfortably above the
+#: taxonomy's size, so every category and group is counted; an index setting,
+#: applied by `ensure_index` (apps/ingestion/worker/indexer.py).
+FACET_MAX_VALUES = 500
 
 SORTABLE_ATTRIBUTES = ["min_price", "last_verified_at", "supplier_count", "offer_count"]
 

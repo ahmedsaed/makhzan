@@ -263,6 +263,17 @@ async def test_facets_are_only_requested_when_asked_for(meili):
     assert opts_of(meili)["facets"] == FACET_ATTRIBUTES
 
 
+async def test_groups_are_counted_as_well_as_leaves(meili):
+    """The web's category tree counts each group and department from the same
+    search: `category_refs` holds a product's leaf and every ancestor, so its
+    facet counts a group's products, which the leaf facet never names."""
+    search_products("relay", facets=True)
+
+    facets = opts_of(meili)["facets"]
+    assert {"domain", "category_ref", "category_refs"} <= set(facets)
+    assert "category_refs" in FILTERABLE_ATTRIBUTES, "a facet must be filterable"
+
+
 async def test_price_is_not_a_facet(meili):
     """min_price is a range. Faceting it returns one bucket per distinct price,
     which is a useless rail and a slow query."""

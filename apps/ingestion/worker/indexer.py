@@ -16,6 +16,7 @@ from collections import defaultdict
 import meilisearch
 from makhzan_schemas.models import Category, Listing, Product, Supplier
 from makhzan_schemas.search import (
+    FACET_MAX_VALUES,
     FILTERABLE_ATTRIBUTES,
     INDEX_NAME,
     SEARCHABLE_ATTRIBUTES,
@@ -71,6 +72,8 @@ def ensure_index(client: meilisearch.Client, name: str = INDEX_NAME) -> bool:
             "sortableAttributes": SORTABLE_ATTRIBUTES,
             # Default cap is 1000; raise it so result counts stay accurate at volume.
             "pagination": {"maxTotalHits": 50000},
+            # Default cap is 100 values per facet; the taxonomy has more (search.py).
+            "faceting": {"maxValuesPerFacet": FACET_MAX_VALUES},
         }
     )
     _wait(client, task)
