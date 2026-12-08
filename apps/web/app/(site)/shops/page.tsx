@@ -10,7 +10,7 @@ import { pageMetadata } from "@/lib/metadata";
 import { routes } from "@/lib/routes";
 import { isStale, listedShops, departmentShares, departmentsInWords } from "@/lib/shops";
 
-import { DepartmentBar, DepartmentLegend } from "./_components/department-bar";
+import { DepartmentBar } from "./_components/department-bar";
 
 export async function generateMetadata(): Promise<Metadata> {
   const shops = await fetchSuppliers()
@@ -76,14 +76,11 @@ function ShopRow({ shop, now }: { shop: ShopSummary; now: Date }) {
             {shop.name}
           </span>
           {shop.domains.length > 0 && (
-            <span className="text-[13px] text-ink-2 md:hidden">{departmentsInWords(shop.domains)}</span>
+            <span className="text-[13px] text-ink-2">{departmentsInWords(shop.domains)}</span>
           )}
         </span>
         {shop.domains.length > 0 && (
-          <span className="hidden flex-col gap-2 md:flex">
-            <DepartmentBar shares={departmentShares(shop.domains)} />
-            <DepartmentLegend shares={departmentShares(shop.domains)} />
-          </span>
+          <DepartmentBar shares={departmentShares(shop.domains)} className="hidden md:flex" />
         )}
         <span className="flex flex-wrap gap-x-1.5 text-sm text-ink-2 md:grid md:grid-cols-2 md:gap-3 md:text-[13px]">
           <span className="tabular">

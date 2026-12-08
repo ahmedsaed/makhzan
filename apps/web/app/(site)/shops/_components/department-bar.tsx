@@ -10,8 +10,8 @@ import { cn } from "@/lib/utils";
 /**
  * A shop's catalogue by department as one thin bar, each department in its own
  * colour (lib/department-colors.ts) with a 2px gap between segments. Decoration
- * only: `DepartmentLegend` or the words beside it name every segment, and that
- * is what a screen reader gets.
+ * only: the words beside it name the departments, and that is what a screen
+ * reader gets; each segment's title names it on hover.
  */
 export function DepartmentBar({ shares, className }: { shares: DepartmentShare[]; className?: string }) {
   return (
@@ -25,26 +25,6 @@ export function DepartmentBar({ shares, className }: { shares: DepartmentShare[]
         />
       ))}
     </div>
-  );
-}
-
-/** The bar's key: a swatch and a name per segment, in the bar's order. */
-export function DepartmentLegend({
-  shares,
-  className,
-}: {
-  shares: { domain: string | null; name: string }[];
-  className?: string;
-}) {
-  return (
-    <ul className={cn("flex flex-wrap gap-x-3 gap-y-1 text-[13px] text-ink-2", className)}>
-      {shares.map((share) => (
-        <li key={share.domain ?? "other"} className="flex items-center gap-1.5 whitespace-nowrap">
-          <Swatch domain={share.domain} />
-          {share.name}
-        </li>
-      ))}
-    </ul>
   );
 }
 
