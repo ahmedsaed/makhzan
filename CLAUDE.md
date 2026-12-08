@@ -567,8 +567,12 @@ every listing under them was being mapped.
 **Deliberate skips are written down.** A crosswalk's optional top-level
 `ignore = [...]` lists source categories left unmapped on purpose — brand tags,
 generic buckets — so they stop reappearing under `unmapped` in `make status`.
-They are never mapped or guessed from; a name both mapped and ignored is refused
-at load. A crosswalk without the key ignores nothing, but an image older than it
+They are never mapped; a name both mapped and ignored is refused at load. On a
+tag-cloud source they are still *read by inference*, though: a miss passes every
+tag to `resolve_category_slug`, which tries the tags before the title, so an
+ignored "Brushless Motor" files an ESC under Motors by the word "motor". To let
+the title decide, the profile must also list the name in `generic_categories`
+(as electronics does for "security camera" and "brushless motor"). A crosswalk without the key ignores nothing, but an image older than it
 rejects the key outright, so publish the code before a crosswalk that uses it.
 
 **Re-scoping stays invisible.** If a supplier keeps a name but changes what goes

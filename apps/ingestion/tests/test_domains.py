@@ -448,3 +448,131 @@ async def test_same_slug_can_exist_in_two_domains(other_domain):
 )
 def test_safety_infers_lockout_from_the_title(title, expected):
     assert get_profile("safety").resolve_category_slug(["work site safety"], title) == expected
+
+
+# Drones & RC. Every title below is a real listing, from the live catalogue
+# (2026-12-08) or the 2026-11-26 production copy.
+@pytest.mark.parametrize(
+    "title",
+    [
+        # Propellers, by name or by size code.
+        "1Pair 1045 10×4.5 Inch CW Propeller CCW Prop For RC Multicopter F450 Quadcopter Black",
+        "Foxeer DalProp Cyclone Triblade T5045C Pro Propeller 2 Pair CW+CCW-Crystal Black (MR1502)",
+        "Propeller 55mm Pair (CW/CCW) Compatible for Coreless Motor",
+        "Propellers 12x3.8 (CW/CCW) (2pcs)",
+        "Plastic propeller 8045, length 8″",
+        "Plastic Propeller 4 Blades 56mm",
+        "T200 Thruster Propeller CCW",
+        # ESCs, though they name the motor and connectors they are for.
+        "ESC (Speed Controller for Brushless Motor) 30A",
+        "Simonk ESC (Speed Controller for Brushless Motor) 30A with T-Type Connector + Motor Connectors",
+        "Emax BLHeli Series 30A ESC with Oneshot (Original)",
+        "ESC 40A Brushless Speed Controller",
+        "Standard 30A BLDC ESC Electronic Speed Controller",
+        "Hobbyking HK-30A ESC 2-3S 25-30A",
+        "ESC Skywalker 40A V2 UBEC 3-4S",
+        "New Rain 160A Waterproof Brushed ESC",
+        # Flight controllers and the boards beside them, ahead of dev boards,
+        # GPS and power supplies.
+        "Pixhawk PX4 2.4.8 32 bit ARM Flight Controller Kit + Holybro Power Module PM07-V2.4",
+        "Ublox NEO-7M Flight Controller GPS Module",
+        "APM Power Module GM V1.0",
+        "PDB-XT60 with BEC 5V and 12V",
+        # Radios and RC models.
+        "LDARC CT01 Transmitter 8CH Remote Controller with CR1800 8CH Receiver Telemetry for RC Car",
+        "LDARC CR1800 2.4GHz 8CH Two-Way O2 Protocol RC Receiver for RC Car",
+        "SCX10 II RC Car 313mm Wheelbase Chassis Frame w/Tries for 1/10 AXIAL",
+    ],
+)
+def test_drone_and_rc_parts(title):
+    assert get_profile("electronics").resolve_category_slug(None, title) == "drones-rc"
+
+
+@pytest.mark.parametrize(
+    ("title", "expected"),
+    [
+        # The leaf's boundary: a motor or battery made for drones is still one.
+        (
+            "A2212 1000 KV 13T BLDC Brushless DC Motor for Drone (Pre-Soldered Bullet Connectors)",
+            "motors",
+        ),
+        ("A2212 Brushless Motor 1400KV", "motors"),
+        ("Turnigy LD2816A Brushless Outrunner 1350KV 100W", "motors"),
+        ("Lithium Polymer Battery 11.1 V 3300 mAH 35C", "batteries"),
+        ("TB48S Intelligent Flight Battery for DJI Matrice 600 22.8V 5700mAh", "batteries"),
+        # A motor sold with its propellers is the motor.
+        ("Coreless Motor 720 with Propeller 55mm (2 Motor + 2 Propeller )", "motors"),
+        ("720Mini Coreless Motor, 3.7Vdc, 7x20mm + Propellers Pair (CW – CC)", "motors"),
+        (
+            "2pcs DC3.7-4.2V 716 7*16MM Micro DIY Helicopter Coreless DC Motor With Propeller",
+            "motors",
+        ),
+        # Fan blades are not propellers; nor is a coupler for one.
+        ("Three Blade Plastic Propeller Fan Blade 50mm", "fans-cooling"),
+        ("Propeller 3 Blade Plastic 90mm Red | 3-Blade Fan for Small DC Motors", "fans-cooling"),
+        ("Coupler For ROV Propeller", "mechanical"),
+        # "ESC" that is not a speed controller.
+        ("MEAN WELL Power Supply ESC-240-13.5 +13.5VDC 16A", "power-supplies"),
+        ("B-G431B-ESC1Discovery kit with STM32G431CB MCU Motor Controller/Driver", "dev-boards"),
+        ("Multi Servo Tester 3CH – ESC", "servos"),
+        ("T Type plug connector for ESC male +female", "connectors"),
+        # A brushless motor controller that is not an RC ESC.
+        ("BLDC Brushless Motor Speed Controller DC 5–36V – 15A With Box", "motors"),
+    ],
+)
+def test_the_drone_leafs_boundary(title, expected):
+    assert get_profile("electronics").resolve_category_slug(None, title) == expected
+
+
+@pytest.mark.parametrize(
+    "title",
+    [
+        "Hager ESC Silent Modular Contactor 25–63 A 230V AC | DIN Rail Hum-Free",
+        "T200 Thruster with ESC 2-6S",
+        "PWM DC Motor Speed Regulator Controller Switch DC (6V-90V) 15A",
+        "S500 Gaming Laptop Cooling Pad Stand – 5x Blue Led Fans",
+        "Power Supply SMPS 12V 42A With Fan (S-500-12)",
+        "Four-axis Flight Control Sensor Electronic Compass Atmospheric Pressure Module",
+        "RF Transmitter Receiver Module 433MHz Wireless Link Kit For Arduino",
+        "LM1871N Radio Control Receiver/Decoder DIP-18",
+        "HyperX Cloud Flight Wireless Gaming Headset",
+        "Piher Prop Extendable From 95 To 175 Cm",
+        "MQ-5 Methane LPG Liquid Propane Gas Sensor Module",
+        "Magnetic Bit 10mm × 45mm, Ceta Form, BT/1045",
+        "King Tony - 45 PC. Power Bit Set - 1045MR",
+        "Bluetooth Remote Controlled RC Kit",
+        "RC Snubber Module Board",
+        # Not from the catalogue, which has no boat screw yet: the veto it pins.
+        "Brass Boat Propeller 3 Blade",
+    ],
+)
+def test_what_only_looks_like_a_drone_part(title):
+    assert get_profile("electronics").resolve_category_slug(None, title) != "drones-rc"
+
+
+def test_a_mixed_brushless_motor_tag_leaves_motor_and_esc_to_their_titles():
+    """Two shops' brushless-motor tags hold ESCs beside the motors. Read as a
+    category the tag said "motor" for both; skipped, each title decides."""
+    electronics = get_profile("electronics")
+    for tag in ("Brushless Motor", "DC Brushless Motors"):
+        assert (
+            electronics.resolve_category_slug(
+                [tag, "Robotics"], "ESC (Speed Controller for Brushless Motor) 30A with Bare Wires"
+            )
+            == "drones-rc"
+        )
+        assert (
+            electronics.resolve_category_slug([tag], "Brushless Motor 2200KV with Accessories")
+            == "motors"
+        )
+    # A type tag that names drone parts still files by its name.
+    assert electronics.resolve_category_slug(["Propellers"], "Nylon 42mm Pair") == "drones-rc"
+    # A tag that only says "drone" does not: it holds motors and chargers too.
+    assert electronics.resolve_category_slug(["Drone Parts"], "A2212 Brushless Motor") == "motors"
+
+
+def test_drones_rc_is_a_motors_and_actuators_leaf():
+    electronics = get_profile("electronics")
+    node = next(n for n in electronics.taxonomy if n[0] == "drones-rc")
+    assert node[1:] == ("Drones & RC", "الدرونز والتحكّم عن بُعد", "electromechanical")
+    assert "drones-rc" in electronics.leaf_slugs()
