@@ -1,0 +1,136 @@
+# The MCP server
+
+makhzan's public interface for agents: a remote, read-only, anonymous MCP server
+at `<SITE_URL>/mcp` (production: `https://makhzan.merope.dev/mcp`). The REST API
+under `/api` is the web app's own backend, not for third parties, and serves no
+OpenAPI schema or docs outside local development (`API_DOCS=1`, set by `make api`).
+
+## Tools
+
+All five are read-only (`readOnlyHint`, `idempotentHint`, `openWorldHint: false`),
+with a `title` and an `outputSchema`. Each returns `structuredContent` and the same
+data as compact JSON text. Names and fields are a public interface: add, never rename.
+
+| Tool | Reads through | Returns |
+|---|---|---|
+| `search_products` | `app.search.search_products` | Products: lowest price of one (EGP), cheapest shop, shop count, stock, last check, page `url`. Caps: query 200 chars, `limit` ≤ 25, `offset` ≤ 200 |
+| `get_product` | `routers.products.get_product` (+ `redirect_target`) | One product and its offers, cheapest first; each offer's shop, price, stock, check date, `shop_url` (the product on the shop's site). Accepts an id or a product URL. `max_offers` ≤ 30, ≤ 10 with `include_details` |
+| `list_categories` | `routers.categories.list_categories` | Departments, and their top-level categories (or one department's whole tree), with product counts rolled up the tree |
+| `list_shops` | `routers.suppliers.list_suppliers` | Shops with listings, largest first |
+| `get_shop` | `routers.suppliers.get_supplier` | One shop's resolved contact (phones, WhatsApp, email, address, map, hours, branches, and where each was published), top categories |
+
+The tools never query the models themselves: hidden shops (`listed = false`),
+archived listings and hidden-shop photos are filtered by the same code as the site.
+
+**Defaults are the website's** (`apps/web/lib/results-query.ts`, `lib/product.ts`),
+applied explicitly and reported in each result's `filters`:
+
+- `search_products`: `in_stock` and `fresh` (checked within 45 days) default to
+  true; within a `shop` whose own data is stale, `fresh` defaults to false, as on
+  the shop's page. Both can be set either way. An empty result says how many
+  products the defaults hid.
+- `get_product`: offers are split as the product page splits them (listed, out of
+  stock, stale; a fold is never the whole list). Only the listed ones are returned
+  unless `include_out_of_stock` / `include_stale`; `hidden_offers` counts the rest.
+
+A merged product id is followed once (`moved_from`) through a read alone: MCP
+traffic does not count as a "use" for redirect retirement (decision 0005).
+
+## Architecture
+
+```
+agent → your proxy (TLS) → web (Next.js rewrite /mcp → MCP_INTERNAL_URL/mcp) → mcp → Postgres / Meilisearch
+                                                                                  └→ Redis (rate-limit counters)
+```
+
+- Code: `apps/api/app/mcp/` (`server.py` tools, `shapes.py` output models,
+  `ratelimit.py`, `cache.py`, `main.py` the ASGI app). SDK: `mcp` 2.3
+  (`MCPServer`), Streamable HTTP, `stateless_http=True`, `json_response=True`:
+  no sessions or SSE, so any worker answers any request and the Next.js rewrite
+  needs no streaming. Serves the 2026-07-28 protocol and handshake-era clients
+  (2025-11-25 and earlier) from the one endpoint.
+- Deployed as the `mcp` compose service from the api image
+  (`uvicorn app.mcp.main:app`), like the broker: it cannot take the site's API
+  workers, and stops alone.
+- In front of the SDK: the kill switch, a 32 KiB body cap (`BodyLimit`), the
+  per-visitor request limit; the SDK's Host/Origin check (DNS rebinding) allows
+  `SITE_URL`'s host, `mcp:*`, and localhost.
+
+## Limits and abuse protection
+
+Per visitor (`client_ip.rate_limit_key`, IPv6 per /64), hashed with
+`MCP_RATE_LIMIT_SALT` (else `REPORT_IP_SALT`) before it keys a Redis counter, so
+no address is stored; counters expire with their window. Fail open if Redis is down.
+
+| Limit | Default | Over it |
+|---|---|---|
+| Tool calls per visitor | 30 / minute, 1,000 / day | `isError` result: "Retry after N s" |
+| Tool calls, everyone | 20 / second | `isError`: busy, retry in seconds |
+| Calls in flight per visitor (per process) | 5 | `isError` |
+| HTTP POSTs per visitor (any MCP method) | 120 / minute | HTTP 429 + `Retry-After` |
+
+Results are cached in-process: search 120 s, product 60 s, categories and shops
+1 h. `tools/list` and `server/discover` carry `ttlMs` of a day, `cacheScope: public`.
+
+The posture is "answer a buyer's question", not a data feed (robots.txt says
+`ai-train=no`): no list-everything tool, the offset cap, the daily limit.
+
+Each call is logged: tool, outcome, milliseconds, User-Agent. Never the address.
+
+## Configuration
+
+`mcp` service (`docker-compose.prod.yml`, `.env.prod.example`):
+
+| Variable | Default | |
+|---|---|---|
+| `MCP_ENABLED` | `false` | Off: every request but `/health` answers 503. The web reads it too (`/llms.txt`) |
+| `SITE_URL` | `https://makhzan.merope.dev` | Links in results; an allowed Host/Origin |
+| `MCP_RATE_PER_MINUTE` / `_PER_DAY` / `_GLOBAL_PER_SECOND` / `_REQUESTS_PER_MINUTE` | 30 / 1000 / 20 / 120 | |
+| `MCP_MAX_CONCURRENT` | 5 | |
+| `MCP_RATE_LIMIT_SALT` | `REPORT_IP_SALT` | |
+| `MCP_MAX_BODY` | 32768 | Bytes |
+| `MCP_ALLOWED_HOSTS`, `MCP_ALLOWED_ORIGINS` | | Comma-separated, added to the defaults |
+| `REDIS_URL` | | Unset: counters in process memory (development) |
+| `MEILI_SEARCH_KEY` | master key | Optional search-only key |
+| `MCP_INTERNAL_URL` (web) | `http://mcp:8000` | The rewrite target |
+
+Turning it off: `MCP_ENABLED=false` and redeploy, or at once
+`docker compose -f docker-compose.prod.yml --env-file .env.prod stop mcp`.
+
+## Running and testing locally
+
+```bash
+make mcp            # http://localhost:8001/mcp, switched on, counters in memory
+make web            # rewrites http://localhost:3000/mcp to it
+
+npx @modelcontextprotocol/inspector          # Streamable HTTP, URL http://localhost:8001/mcp
+claude mcp add --transport http makhzan-local http://localhost:8001/mcp
+```
+
+Production, once enabled: `claude mcp add --transport http makhzan https://makhzan.merope.dev/mcp`;
+in Claude (web or desktop), Settings → Connectors → Add custom connector, the URL, no sign-in.
+
+Tests (`make test-api`): `tests/test_mcp_tools.py` calls every tool in-process
+through the SDK client against the test database (Meilisearch faked), checking
+results against each tool's `outputSchema`, the defaults, hidden shops, error
+paths and size budgets; `tests/test_mcp_http.py` runs the app under uvicorn and
+over an ASGI transport with the SDK's Streamable HTTP client in both protocol
+eras, and the Host check, body cap, kill switch and limits.
+
+## Discovery
+
+- `apps/api/app/mcp/server.json`: the official MCP Registry entry
+  (`dev.merope.makhzan/makhzan`), **prepared, not published**. To publish:
+  serve the public proof `v=MCPv1; k=ed25519; p=…` at
+  `/.well-known/mcp-registry-auth` (200, `text/plain`, no redirect, reachable
+  from Google Cloud; nothing serves that path yet), keep the private key with
+  the production secrets, then `mcp-publisher login http --domain makhzan.merope.dev …`
+  and `mcp-publisher publish` from that directory. Bump `version` with
+  `server.VERSION` (a test holds them equal).
+- `/llms.txt` (`apps/web/lib/llms.ts`): names `/mcp` and its tools only while
+  `MCP_ENABLED` is on.
+- robots.txt disallows `/mcp` (no page; MCP clients do not read robots.txt).
+- Not done, deliberately: a public `/developers/mcp` docs page (the Claude
+  Connectors Directory requires one before submission), RFC 9727
+  `/.well-known/api-catalog`, the Server Card and `ai-catalog.json` proposals,
+  directory submissions.

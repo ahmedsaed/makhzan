@@ -15,7 +15,8 @@ scope — see `docs/PLAN.md`.
 
 ```
 apps/web         Next.js consumer frontend (pnpm, shadcn/Base UI, English only, dark mode)
-apps/api         FastAPI read-only API over Postgres + Meilisearch
+apps/api         FastAPI read-only API over Postgres + Meilisearch; app/mcp is the public
+                  MCP server for agents, its own service (docs/mcp.md)
 apps/ingestion    Arq worker: source adapters -> normalize -> upsert -> review queue;
                   admin/ is the internal dashboard (Tailscale only, docs/admin.md)
 apps/fetcher     Crawl fetcher: sends a site's relayed requests (docs/crawler-fetch-broker.md)
@@ -52,7 +53,16 @@ make admin                      # the admin dashboard on :8200 (docs/admin.md)
 make ai ARGS="status"           # AI matching: workers, mode, backlog, decisions (./makhzan ai ...)
 ./makhzan ai import DIR         # load a backlog scored elsewhere: scores, then decisions
 make broker                     # the AI broker on :8100
+make mcp                        # the MCP server on :8001/mcp (docs/mcp.md)
 ```
+
+**Agents get the MCP server, not the REST API.** `/api` is the web app's backend:
+no OpenAPI or docs are served outside `make api` (`API_DOCS=1`), and nothing
+advertises it. The MCP tools (`app/mcp/server.py`) read through the API's own
+search reader and router coroutines, never the models, so every hidden-shop and
+archived-listing filter applies to them unchanged; a new filter belongs in the
+router, where both get it. Their defaults mirror the website's (in stock, recently
+checked; `apps/web/lib/results-query.ts`): change one, change both.
 
 Completing a cycle resets the cursors, which would otherwise erase the evidence
 it happened, so the run's `stats.cycle` records when it started, finished, how
