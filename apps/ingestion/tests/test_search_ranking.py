@@ -13,10 +13,16 @@ its own, named for the process, and deletes it after.
 from __future__ import annotations
 
 import os
+import uuid
+from datetime import UTC, datetime
+from decimal import Decimal
+from types import SimpleNamespace
 
 import meilisearch
 import pytest
-from makhzan_schemas.search import TEXT_SEARCH_ATTRIBUTES
+from makhzan_schemas.enums import StockSignal
+from makhzan_schemas.pricing import summarize_prices
+from makhzan_schemas.search import TEXT_SEARCH_ATTRIBUTES, build_product_document
 
 from worker.indexer import TASK_TIMEOUT_MS, ensure_index
 
@@ -124,3 +130,102 @@ def test_without_a_sort_relevance_decides_as_before(index):
     assert set(unsorted[:2]) == set(FULL)
     # Relevance, not price: the exact, closest match is not the cheapest.
     assert unsorted != _by("min_price", FULL) + _by("min_price", PARTIAL)
+
+
+# --------------------------------------------------------------------------- #
+# Price on request, through the code that builds the price and the document
+# --------------------------------------------------------------------------- #
+
+ON_REQUEST_INDEX = f"test_on_request_p{os.getpid()}"
+
+
+def _offer(price: str | None, on_request: bool = False) -> SimpleNamespace:
+    return SimpleNamespace(
+        id=uuid.uuid4(),
+        supplier_id=uuid.uuid4(),
+        price=None if price is None else Decimal(price),
+        stock_signal=StockSignal.IN_STOCK,
+        last_verified_at=datetime.now(UTC),
+        attributes={"price_on_request": True} if on_request else {},
+    )
+
+
+def _priced_doc(id_: str, offers: list[SimpleNamespace]) -> dict:
+    """A product document as `reindex_all` builds it: the price summary from
+    the offers (`summarize_prices`, as the regroup does), then
+    `build_product_document`."""
+    priced = summarize_prices(offers)
+    product = SimpleNamespace(
+        id=id_,
+        domain="electronics",
+        part_number=None,
+        title_en=f"Servo Tester {id_}",
+        title_ar=None,
+        brand=None,
+        supplier_name=None,
+        supplier_count=len(offers),
+        offer_count=len(offers),
+        min_price=priced.min_price,
+        max_price=priced.max_price,
+        min_price_listing_id=priced.listing_id,
+        min_price_option=priced.option,
+        min_price_quantity=priced.quantity,
+        price_each=priced.each,
+        on_request_count=priced.on_request,
+        currency="EGP",
+        in_stock=True,
+        image=None,
+        last_verified_at=None,
+    )
+    return build_product_document(product, None, None)
+
+
+#: One word in every title, so every hit is in the same matched-words bucket
+#: and the sort alone orders them.
+ON_REQUEST_DOCS = [
+    _priced_doc("cheap", [_offer("20")]),
+    # One shop quotes 40, another prices it on request: it sorts at 40.
+    _priced_doc("mixed", [_offer(None, on_request=True), _offer("40")]),
+    _priced_doc("dear", [_offer("90")]),
+    # No shop gives a price.
+    _priced_doc("asked", [_offer(None, on_request=True)]),
+    _priced_doc("asked-twice", [_offer(None, on_request=True), _offer(None, on_request=True)]),
+]
+
+
+@pytest.fixture(scope="module")
+def on_request_index():
+    client = meilisearch.Client(MEILI_URL, os.environ.get("TEST_MEILI_KEY") or None)
+    ensure_index(client, ON_REQUEST_INDEX)
+    task = client.index(ON_REQUEST_INDEX).add_documents(ON_REQUEST_DOCS)
+    client.wait_for_task(task.task_uid, timeout_in_ms=TASK_TIMEOUT_MS)
+    yield client.index(ON_REQUEST_INDEX)
+    client.wait_for_task(
+        client.delete_index(ON_REQUEST_INDEX).task_uid, timeout_in_ms=TASK_TIMEOUT_MS
+    )
+
+
+def test_the_documents_say_what_the_offers_do():
+    docs = {d["id"]: d for d in ON_REQUEST_DOCS}
+    assert (docs["mixed"]["min_price"], docs["mixed"]["on_request_count"]) == (40.0, 1)
+    assert docs["mixed"]["price_on_request"] == "some"
+    assert (docs["asked"]["min_price"], docs["asked"]["price_on_request"]) == (None, "all")
+    assert docs["asked-twice"]["on_request_count"] == 2
+
+
+@pytest.mark.parametrize(
+    "sort,priced",
+    [
+        ("min_price:asc", ["cheap", "mixed", "dear"]),
+        ("min_price:desc", ["dear", "mixed", "cheap"]),
+    ],
+)
+def test_a_price_on_request_offer_neither_lifts_nor_sinks_its_product(
+    on_request_index, sort, priced
+):
+    """A product with a priced offer sorts by that price, its on-request offer
+    ignored; one with no priced offer sorts after every priced one, whichever
+    way the sort runs (a null is not a zero, nor the most expensive)."""
+    ids = _ids(on_request_index, "servo", sort)
+    assert ids[:3] == priced
+    assert set(ids[3:]) == {"asked", "asked-twice"}
