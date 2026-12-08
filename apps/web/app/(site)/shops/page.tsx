@@ -76,7 +76,9 @@ function ShopRow({ shop, now }: { shop: ShopSummary; now: Date }) {
             {shop.name}
           </span>
           {shop.domains.length > 0 && (
-            <span className="text-[13px] text-ink-2">{departmentsInWords(shop.domains)}</span>
+            <span className="text-[13px] text-ink-2 md:line-clamp-2 md:min-h-[2lh]">
+              {departmentsInWords(shop.domains)}
+            </span>
           )}
         </span>
         {shop.domains.length > 0 && (
