@@ -18,6 +18,7 @@ from makhzan_schemas.models import Category, Listing, Product, Supplier
 from makhzan_schemas.search import (
     FILTERABLE_ATTRIBUTES,
     INDEX_NAME,
+    RANKING_RULES,
     SEARCHABLE_ATTRIBUTES,
     SORTABLE_ATTRIBUTES,
     MemberText,
@@ -52,11 +53,15 @@ def _wait(client: meilisearch.Client, task) -> None:
 
 
 def ensure_index(client: meilisearch.Client, name: str = INDEX_NAME) -> bool:
-    """Create the index (if absent) and apply its attribute configuration.
+    """Create the index (if absent) and apply its settings: attributes and
+    ranking rules, all of them every time, so a changed setting reaches an
+    existing index on the next deploy or reindex.
 
     Returns whether `searchableAttributes` changed (a new index counts): the
     documents already in it then lack what the new attributes search, until
-    the next reindex fills them (`worker.ensure_index` queues one).
+    the next reindex fills them (`worker.ensure_index` queues one). Other
+    settings, the ranking rules among them, need no reindex: they apply to the
+    next search.
     """
     try:
         _wait(client, client.create_index(name, {"primaryKey": "id"}))
@@ -69,6 +74,7 @@ def ensure_index(client: meilisearch.Client, name: str = INDEX_NAME) -> bool:
             "searchableAttributes": SEARCHABLE_ATTRIBUTES,
             "filterableAttributes": FILTERABLE_ATTRIBUTES,
             "sortableAttributes": SORTABLE_ATTRIBUTES,
+            "rankingRules": RANKING_RULES,
             # Default cap is 1000; raise it so result counts stay accurate at volume.
             "pagination": {"maxTotalHits": 50000},
         }

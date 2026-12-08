@@ -162,6 +162,16 @@ FACET_ATTRIBUTES = ["domain", "category_ref", "in_stock"]
 
 SORTABLE_ATTRIBUTES = ["min_price", "last_verified_at", "supplier_count", "offer_count"]
 
+#: How Meilisearch orders hits. Its default puts `sort` fifth, after typo,
+#: proximity and attribute, so a requested sort only broke ties among hits equal
+#: on all of those, which is almost none: "price low first" for "propeller 1045"
+#: came back 230, 23, 25, 30, 40, 53.79, then 10, 15. Second, it orders by the
+#: requested sort within each `words` bucket: hits matching every query word
+#: first, in sort order, then hits matching fewer, in sort order. A search with
+#: no `sort` skips the rule, so the default "best match" order is unchanged.
+#: A search-time setting: changing it does not reindex the documents.
+RANKING_RULES = ["words", "sort", "typo", "proximity", "attribute", "exactness"]
+
 #: Attributes to search when the query is plain words. Deliberately excludes the
 #: part numbers, the product's and its members': part_number ranks first
 #: index-wide, which is right for "LM358" and wrong for "digital caliper" — a

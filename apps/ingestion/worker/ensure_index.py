@@ -7,7 +7,9 @@ filterable (the stale filter's `last_verified_at`) or searchable (the member
 arrays) breaks search from the deploy until the next reindex: Meilisearch
 rejects a query naming an attribute its settings do not list.
 
-Settings only: documents are untouched, so this is safe to repeat. Meilisearch
+Every setting is applied on every run, changed or not, so a change to the
+ranking rules or the filterable or sortable attributes reaches the live index
+here. Settings only: documents are untouched, so this is safe to repeat. Meilisearch
 may still be starting when `migrate` runs, so it waits for it.
 
 When `searchableAttributes` changed, the documents already indexed lack what

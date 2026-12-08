@@ -438,7 +438,12 @@ def create_server(*, site_url: str, limiter: Limiter, cache: TTLCache | None = N
         ] = None,
         sort: Annotated[
             Literal["relevance", "price_asc", "price_desc", "most_shops", "recently_checked"],
-            Field(description="Result order; price sorts use each product's lowest price"),
+            Field(
+                description=(
+                    "Result order; price sorts use each product's lowest price. Any sort "
+                    "lists results matching every query word first, then the rest"
+                )
+            ),
         ] = "relevance",
         limit: Annotated[int, Field(ge=1, le=MAX_LIMIT, description="Results per page")] = 10,
         offset: Annotated[
