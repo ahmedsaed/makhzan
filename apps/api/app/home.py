@@ -196,41 +196,56 @@ ORDER BY b.observed_at DESC, p.id
 """
 
 _NEW = f"""
-WITH shop_start AS (
-    SELECT source, min(first_seen_at) AS started FROM listings GROUP BY source
-),
-family AS (
-    -- every listing ever filed on the product, or on a product merged into it
-    SELECT coalesce(fp.merged_into, fp.id) AS product_id, fl.id, fl.first_seen_at, fl.source,
-           fl.supplier_id, fl.source_url, fl.title_en
-    FROM listings fl JOIN products fp ON fp.id = fl.product_id
+WITH candidate AS (
+    -- the listings first seen in the window (ix_listing_first_seen), each under
+    -- its product's family: the product it was merged into, if any
+    SELECT coalesce(cp.merged_into, cp.id) AS product_id, cl.id AS listing_id,
+           cl.first_seen_at, cl.source, cl.supplier_id, cl.source_url, cl.title_en
+    FROM listings cl JOIN products cp ON cp.id = cl.product_id
+    WHERE cl.first_seen_at > :since AND cl.first_seen_at <= :until
 ),
 first AS (
-    SELECT DISTINCT ON (product_id)
-           product_id, id AS listing_id, first_seen_at, source, supplier_id, source_url, title_en
-    FROM family
-    ORDER BY product_id, first_seen_at, id
+    -- a family's first listing ever, if it is one of the candidates: no listing
+    -- filed on the product, or on one merged into it, came before it
+    SELECT DISTINCT ON (c.product_id) c.*
+    FROM candidate c
+    WHERE NOT EXISTS (
+        SELECT 1 FROM listings e JOIN products q ON q.id = e.product_id
+        WHERE q.id = c.product_id AND q.merged_into IS NULL
+          AND (e.first_seen_at, e.id) < (c.first_seen_at, c.listing_id)
+    )
+      AND NOT EXISTS (
+        SELECT 1 FROM products q JOIN listings e ON e.product_id = q.id
+        WHERE q.merged_into = c.product_id
+          AND (e.first_seen_at, e.id) < (c.first_seen_at, c.listing_id)
+    )
+    ORDER BY c.product_id, c.first_seen_at, c.listing_id
 )
 SELECT p.id AS product_id, f.supplier_id, f.first_seen_at AS at
 FROM first f
 JOIN products p ON p.id = f.product_id
-JOIN shop_start ss ON ss.source = f.source
 WHERE {_SHOWN}
-  AND f.first_seen_at > :since AND f.first_seen_at <= :until
   AND f.source NOT IN (SELECT source_id FROM sources WHERE NOT listed)
-  -- not the shop's first crawl
-  AND f.first_seen_at >= ss.started + :grace
+  -- not the shop's first crawl (ix_listing_source_first_seen)
+  AND f.first_seen_at >= (
+      SELECT min(s.first_seen_at) FROM listings s WHERE s.source = f.source
+  ) + :grace
   -- not a split-off or a revival: their offers were listed already
   AND NOT EXISTS (
       SELECT 1 FROM product_events e
       WHERE (e.kind = 'SPLIT' AND e.other_id = p.id) OR (e.kind = 'REVIVED' AND e.product_id = p.id)
   )
-  -- not a re-creation: the shop listed this page or this title before
+  -- not a re-creation: the shop listed this page, or this title, before
+  -- (ix_listing_supplier_url, ix_listing_supplier_title)
   AND NOT EXISTS (
       SELECT 1 FROM listings o
-      WHERE o.supplier_id = f.supplier_id AND o.id <> f.listing_id
-        AND o.first_seen_at < f.first_seen_at
-        AND (o.source_url = f.source_url OR lower(o.title_en) = lower(f.title_en))
+      WHERE o.supplier_id = f.supplier_id AND o.source_url = f.source_url
+        AND o.id <> f.listing_id AND o.first_seen_at < f.first_seen_at
+  )
+  AND NOT EXISTS (
+      SELECT 1 FROM listings o
+      WHERE o.supplier_id = f.supplier_id AND lower(o.title_en) = lower(f.title_en)
+        AND o.id <> f.listing_id AND o.first_seen_at < f.first_seen_at
   )
 ORDER BY f.first_seen_at DESC, p.id
 """
