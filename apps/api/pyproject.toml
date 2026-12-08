@@ -14,6 +14,7 @@ dependencies = [
     "meilisearch>=0.31,<1.0",
     "makhzan-schemas",
     "arq (>=0.26,<1.0)",
+    "mcp (>=2.3,<3)",
 ]
 
 [tool.poetry]

@@ -7,7 +7,9 @@
  * (`makhzan_schemas/reports.py`); the scrambled address by the API
  * (`apps/api/app/routers/reports.py`); "no cookie" by there being none of
  * ours; the 30-day access log by the web server's log rotation on the
- * production host (docs/DEPLOYMENT.md). Change the code, change this page,
+ * production host (docs/DEPLOYMENT.md); the MCP endpoint's counters and log by
+ * apps/api/app/mcp (ratelimit.py, server.py) and the mcp service's log rotation
+ * (docker-compose.prod.yml). Change the code, change this page,
  * and the other way round. tests/privacy.test.ts holds the figures equal to
  * lib/report.ts's and the worker's.
  *
@@ -23,7 +25,7 @@ import type { Rich } from "@/lib/content/prose";
 import { EMAIL_KEPT_DAYS, IP_HASH_KEPT_HOURS } from "@/lib/report";
 import { routes } from "@/lib/routes";
 
-export const PRIVACY_UPDATED = "13 November 2026";
+export const PRIVACY_UPDATED = "8 December 2026";
 
 /** How long our web server's access log, with IP addresses, is kept. */
 export const ACCESS_LOG_DAYS = 30;
@@ -31,6 +33,14 @@ export const ACCESS_LOG_DAYS = 30;
 /** How much longer a backup of the database may hold what is erased from it
  *  (scripts/lib/prune.sh, BACKUP_MAX_DAYS). */
 export const BACKUP_DAYS = 30;
+
+/** The longest an MCP rate-limit count lives: the daily window's key expires
+ *  this long after it is made (apps/api/app/mcp/ratelimit.py, 86400 s). */
+export const MCP_COUNT_HOURS = 24;
+
+/** How much of the MCP service's own log is kept: docker-compose.prod.yml
+ *  rotates it at 3 files of 10 MB. */
+export const MCP_LOG_MB = 30;
 
 export type PrivacyBlock =
   | { kind: "p"; text: string }
@@ -80,6 +90,16 @@ export const privacySections: PrivacySection[] = [
           "Product photos load straight from each shop’s own website, so your browser asks that shop for the picture, as it would on their site.",
           "When you follow a link to a shop, you are on their site, and their own privacy policy applies.",
         ],
+      },
+    ],
+  },
+  {
+    id: "agents",
+    title: "When an AI assistant uses makhzan",
+    blocks: [
+      {
+        kind: "p",
+        text: `AI assistants and agents can search makhzan through its MCP endpoint (/mcp), without an account or key. For each request they make, that service records which tool was used, whether it worked, how long it took, and the program’s User-Agent (its name and version). It never records your IP address. To limit how much one connection can ask, it counts requests under a scrambled form of the address (salted and hashed), never the address itself, and each count is deleted when its limit resets: after a minute, or at most ${MCP_COUNT_HOURS} hours for the daily limit. The service keeps only the most recent ${MCP_LOG_MB} MB of its log. These requests pass through Cloudflare, and our web server’s access log above records them like any other.`,
       },
     ],
   },

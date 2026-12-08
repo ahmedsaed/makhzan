@@ -177,7 +177,8 @@ Endpoints:
 - `GET /crawler/activity` (what each run sent, for `/how-we-crawl#activity`)
 - `GET /sitemap/products`, `GET /reports/token`, `POST /reports`
 - `GET /.well-known/http-message-signatures-directory` (makhzanbot's Web Bot Auth key)
-- `GET /docs` (OpenAPI UI)
+- `GET /docs` (OpenAPI UI): local only, with `API_DOCS=1`, which `make api` sets. Production
+  serves no schema; the public agent interface is the MCP server (`make mcp`, `docs/mcp.md`)
 
 Web routes: the page tree in `docs/DESIGN.md` (`/`, `/search`, `/products/[id]`,
 `/departments/…`, `/shops/…`, `/how-we-crawl`, `/for-suppliers`, and the content pages).

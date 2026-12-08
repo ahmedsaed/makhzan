@@ -192,6 +192,66 @@ services:
       retries: 5
       start_period: 20s
 
+  # The public MCP server (docs/mcp.md): the api image with its own app object,
+  # like the broker, so an agent flood cannot take the site's API workers and
+  # `docker compose stop mcp` takes it down alone. Not published: the web
+  # service rewrites /mcp to it (MCP_INTERNAL_URL). Off until MCP_ENABLED=true
+  # (every request but /health then answers 503). Read-only: it holds the
+  # database and search URLs, Redis for its rate-limit counters, and no
+  # crawler key or report salt beyond the hashing salt it may borrow.
+  mcp:
+    image: ${IMAGE_PREFIX}/api:${IMAGE_TAG}
+    build:
+      context: .
+      dockerfile: apps/api/Dockerfile
+      target: prod
+    <<: *restart
+    environment:
+      DATABASE_URL: ${DATABASE_URL}
+      MEILI_URL: ${MEILI_URL:-http://search:7700}
+      MEILI_MASTER_KEY: ${MEILI_SEARCH_KEY:-${MEILI_MASTER_KEY}}
+      REDIS_URL: ${REDIS_URL:-redis://redis:6379}
+      SITE_URL: ${SITE_URL:-}
+      # Who the visitor is behind the web's rewrite (app/client_ip.py); the
+      # fallback is that module's own default, as an empty value trusts no proxy.
+      TRUSTED_PROXY_HOPS: ${TRUSTED_PROXY_HOPS:-1}
+      TRUSTED_PROXY_NETWORKS: ${TRUSTED_PROXY_NETWORKS:-127.0.0.0/8,::1/128,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16,fc00::/7}
+      MCP_ENABLED: ${MCP_ENABLED:-false}
+      MCP_RATE_LIMIT_SALT: ${MCP_RATE_LIMIT_SALT:-${REPORT_IP_SALT:-}}
+      MCP_RATE_PER_MINUTE: ${MCP_RATE_PER_MINUTE:-30}
+      MCP_RATE_PER_DAY: ${MCP_RATE_PER_DAY:-1000}
+      MCP_RATE_GLOBAL_PER_SECOND: ${MCP_RATE_GLOBAL_PER_SECOND:-20}
+      MCP_RATE_REQUESTS_PER_MINUTE: ${MCP_RATE_REQUESTS_PER_MINUTE:-120}
+      MCP_MAX_CONCURRENT: ${MCP_MAX_CONCURRENT:-5}
+      # The MCP Registry's ownership proof, /.well-known/mcp-registry-auth
+      # (docs/mcp.md): the public key only. Unset: 404.
+      MCP_REGISTRY_PUBLIC_KEY: ${MCP_REGISTRY_PUBLIC_KEY:-}
+      MCP_REGISTRY_KEY_TYPE: ${MCP_REGISTRY_KEY_TYPE:-ed25519}
+    # No access log: the service logs each tool call itself (tool, outcome,
+    # duration, User-Agent) and never an address, as /privacy says. Its log is
+    # rotated at 3 x 10 MB, the "most recent 30 MB" /privacy states.
+    command: ["sh", "-c", "uvicorn app.mcp.main:app --host 0.0.0.0 --port 8000 --workers ${MCP_WORKERS:-1} --no-access-log"]
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+    depends_on:
+      db:
+        condition: service_healthy
+      search:
+        condition: service_started
+      redis:
+        condition: service_started
+      migrate:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request,sys; sys.exit(0) if urllib.request.urlopen('http://localhost:8000/health').status==200 else sys.exit(1)"]
+      interval: 30s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+
   ingestion:
     image: ${IMAGE_PREFIX}/ingestion:${IMAGE_TAG}
     build:
@@ -285,6 +345,10 @@ services:
     # runtime, so it is set here rather than baked into the image.
     environment:
       API_INTERNAL_URL: ${API_INTERNAL_URL:-http://api:8000}
+      # Where /mcp is rewritten to: the mcp service (docs/mcp.md).
+      MCP_INTERNAL_URL: ${MCP_INTERNAL_URL:-http://mcp:8000}
+      # The same switch the mcp service reads: /llms.txt names /mcp only when on.
+      MCP_ENABLED: ${MCP_ENABLED:-false}
       SITE_URL: ${SITE_URL:-}
     # WEB_BIND is the address the port is published on: loopback by default, the
     # Docker bridge (172.17.0.1) when the reverse proxy is itself a container.

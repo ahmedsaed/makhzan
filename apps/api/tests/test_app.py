@@ -34,3 +34,10 @@ async def test_an_unknown_origin_is_not_allowed(client):
 
 async def test_unknown_routes_404(client):
     assert (await client.get("/nope")).status_code == 404
+
+
+async def test_no_openapi_schema_or_docs_are_served(client):
+    """The REST API is the web app's backend, not a public interface (agents use
+    the MCP server), so it does not describe itself unless API_DOCS is set."""
+    for path in ("/openapi.json", "/docs", "/redoc"):
+        assert (await client.get(path)).status_code == 404, path

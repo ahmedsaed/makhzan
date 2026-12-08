@@ -1,0 +1,19 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "dev.merope.makhzan/makhzan",
+  "title": "makhzan: hardware from Egyptian shops",
+  "description": "Search hardware sold by Egyptian shops; compare their prices and stock; link to buy.",
+  "version": "1.0.0",
+  "websiteUrl": "https://makhzan.merope.dev",
+  "repository": {
+    "url": "https://github.com/ahmedsaed/makhzan",
+    "source": "github",
+    "subfolder": "apps/api/app/mcp"
+  },
+  "remotes": [
+    {
+      "type": "streamable-http",
+      "url": "https://makhzan.merope.dev/mcp"
+    }
+  ]
+}

@@ -18,6 +18,8 @@ const nextConfig: NextConfig = {
   // Evaluated at server startup, so API_INTERNAL_URL is a runtime env.
   async rewrites() {
     const api = process.env.API_INTERNAL_URL ?? "http://api:8000";
+    // The public MCP server (docs/mcp.md), its own service from the API image.
+    const mcp = process.env.MCP_INTERNAL_URL ?? "http://mcp:8000";
     return [
       { source: "/api/:path*", destination: `${api}/:path*` },
       // The sitemap index, at the address robots.txt names. `generateSitemaps`
@@ -32,6 +34,15 @@ const nextConfig: NextConfig = {
       {
         source: "/.well-known/http-message-signatures-directory",
         destination: `${api}/.well-known/http-message-signatures-directory`,
+      },
+      // The MCP endpoint, for agents. A rewrite, not a redirect: MCP clients
+      // follow no cross-origin redirect, and the endpoint answers POSTs.
+      { source: "/mcp", destination: `${mcp}/mcp` },
+      // The MCP Registry's ownership proof, served by the mcp service from
+      // MCP_REGISTRY_PUBLIC_KEY. A rewrite: the registry follows no redirect.
+      {
+        source: "/.well-known/mcp-registry-auth",
+        destination: `${mcp}/.well-known/mcp-registry-auth`,
       },
     ];
   },
