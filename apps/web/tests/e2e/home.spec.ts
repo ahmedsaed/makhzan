@@ -136,8 +136,9 @@ test.describe("on a desktop", () => {
     );
     await expect(first).not.toContainText("Other Seals");
     // The departments past eight are still one click away.
-    await expect(page.getByText("Also:")).toBeVisible();
-    await expect(page.getByRole("link", { name: "Cleaning" })).toHaveAttribute(
+    const more = page.getByRole("list", { name: "More departments" });
+    await expect(more).toBeVisible();
+    await expect(more.getByRole("link", { name: /^Cleaning/ })).toHaveAttribute(
       "href",
       "/departments/cleaning",
     );
