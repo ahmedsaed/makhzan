@@ -60,25 +60,33 @@ describe("counts", () => {
   });
 });
 
-describe("links to shops carry ref=makhzan (rule P4)", () => {
-  it("adds the tag", () => {
-    expect(shopUrl("https://shop-a.test/p/esp32")).toBe("https://shop-a.test/p/esp32?ref=makhzan");
+describe("links to shops carry our tags (rule P4)", () => {
+  const TAGS = "ref=makhzan&utm_source=makhzan&utm_medium=referral";
+
+  it("adds ref and the UTM source and medium", () => {
+    expect(shopUrl("https://shop-a.test/p/esp32")).toBe(`https://shop-a.test/p/esp32?${TAGS}`);
   });
 
   it("keeps the shop's own parameters", () => {
     expect(shopUrl("https://shop-a.test/p?id=12&variant=3")).toBe(
-      "https://shop-a.test/p?id=12&variant=3&ref=makhzan",
+      `https://shop-a.test/p?id=12&variant=3&${TAGS}`,
     );
   });
 
   it("keeps the fragment after the query", () => {
     expect(shopUrl("https://shop-a.test/p?id=1#specs")).toBe(
-      "https://shop-a.test/p?id=1&ref=makhzan#specs",
+      `https://shop-a.test/p?id=1&${TAGS}#specs`,
     );
   });
 
-  it("does not add the tag twice", () => {
-    expect(shopUrl("https://shop-a.test/p?ref=makhzan")).toBe("https://shop-a.test/p?ref=makhzan");
+  it("does not add a tag twice", () => {
+    expect(shopUrl(`https://shop-a.test/p?${TAGS}`)).toBe(`https://shop-a.test/p?${TAGS}`);
+  });
+
+  it("replaces a campaign the crawled URL carried: the visit is ours", () => {
+    expect(shopUrl("https://shop-a.test/p?utm_source=facebook&utm_medium=social")).toBe(
+      `https://shop-a.test/p?utm_source=makhzan&utm_medium=referral&ref=makhzan`,
+    );
   });
 
   it("leaves a URL it cannot parse as it was", () => {

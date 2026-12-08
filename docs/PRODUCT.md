@@ -32,7 +32,10 @@ below):
    Done: `/for-suppliers`.
 4. ✓ **Links to shops carry `ref=makhzan`**, and clicks per shop are counted, so "we
    sent you N visitors" can be said with numbers. Done: every shop link carries it and
-   sends an Umami `shop-click` event.
+   sends an Umami `shop-click` event. Since December 2026 they also carry
+   `utm_source=makhzan` and `utm_medium=referral` (`ai-assistant` from the MCP server),
+   which shops' analytics (Google Analytics, Shopify, WooCommerce) report as a source;
+   `ref` alone shows only in the page address.
 5. ✗ **Each shop's own page on makhzan, spot-checked**: prices, links, photos, categories.
    Not done, and not done before the emails went out.
 6. ✓ **No half-finished Arabic** anywhere visible (the redesign is English only).

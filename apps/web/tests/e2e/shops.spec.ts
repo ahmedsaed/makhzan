@@ -39,7 +39,10 @@ test("a fresh shop page: stats, the way out, search and what it carries", async 
 
   // The only link out, tagged (P4).
   const visit = page.getByRole("link", { name: "Visit shop-a.test" });
-  await expect(visit).toHaveAttribute("href", "https://www.shop-a.test/?ref=makhzan");
+  await expect(visit).toHaveAttribute(
+    "href",
+    "https://www.shop-a.test/?ref=makhzan&utm_source=makhzan&utm_medium=referral",
+  );
   await expect(visit).toHaveAttribute("data-umami-event-shop", "shop-a");
 
   // What it carries narrows the products below, on the shop's own page.

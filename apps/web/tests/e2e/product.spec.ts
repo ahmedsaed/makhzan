@@ -31,7 +31,7 @@ test.describe("one offer", () => {
     const handoff = bar.getByRole("link", { name: "View at Volt Corner" });
     await expect(handoff).toHaveAttribute(
       "href",
-      "https://volt-corner.test/p/o-single?variant=1&ref=makhzan",
+      "https://volt-corner.test/p/o-single?variant=1&ref=makhzan&utm_source=makhzan&utm_medium=referral",
     );
     await expect(handoff).toHaveAttribute("target", "_blank");
     await expect(handoff).toHaveAttribute("data-umami-event", "shop-click");
@@ -335,7 +335,7 @@ test.describe("the photo viewer", () => {
       await expect(page.locator("a[data-photo]")).toHaveCount(2);
       await expect(page.locator('a[data-photo="0"]')).toHaveAttribute(
         "href",
-        "https://volt-corner.test/img/caliper-1.jpg?ref=makhzan",
+        "https://volt-corner.test/img/caliper-1.jpg?ref=makhzan&utm_source=makhzan&utm_medium=referral",
       );
       await expect(page.getByRole("button", { name: /photo$/ })).toHaveCount(0);
     });
@@ -566,11 +566,11 @@ test.describe("what the shop published (C4)", () => {
     // Each opens the file on the shop's site, through the one way out (P4).
     await expect(links.first()).toHaveAttribute(
       "href",
-      "https://nile-parts.test/files/ut61e-manual.pdf?ref=makhzan",
+      "https://nile-parts.test/files/ut61e-manual.pdf?ref=makhzan&utm_source=makhzan&utm_medium=referral",
     );
     await expect(links.last()).toHaveAttribute(
       "href",
-      "https://nile-parts.test/files/ut61e-datasheet.pdf?ref=makhzan",
+      "https://nile-parts.test/files/ut61e-datasheet.pdf?ref=makhzan&utm_source=makhzan&utm_medium=referral",
     );
     await expect(links.first()).toHaveAttribute("target", "_blank");
     await expect(links.first().locator("svg")).toHaveCount(1);
