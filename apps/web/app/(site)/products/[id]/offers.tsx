@@ -14,7 +14,7 @@ import { routes } from "@/lib/routes";
 import { isAiMatched } from "@/lib/shop-view";
 import { cn } from "@/lib/utils";
 
-import { OfferRowShell, ViewListing } from "./shop-view";
+import { OfferRowShell, PickTitle } from "./shop-view";
 import { RowTerms } from "./terms";
 
 /**
@@ -27,8 +27,8 @@ import { RowTerms } from "./terms";
  * to what the shops wrote. One layout also means nothing can say one thing on
  * a phone and another on a laptop.
  *
- * The shop view (shop-view.tsx) rings the picked offer's row, and each other
- * row offers "View listing" to pick it. `picked` is the offer the server
+ * The shop view (shop-view.tsx) rings the picked offer's row; clicking any
+ * other row picks it. `picked` is the offer the server
  * picked: its fold, if it is folded, is rendered open.
  */
 export function Offers({
@@ -186,7 +186,7 @@ function OfferRow({ offer, productTitle, now }: { offer: Offer; productTitle: st
   return (
     <OfferRowShell
       offer={offer.id}
-      className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-x-1.5 gap-y-1 border-b border-line px-4 py-3 [grid-template-areas:'title_price'_'meta_view'_'extra_extra'_'listing_listing'] last:border-b-0"
+      className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-x-1.5 gap-y-1 border-b border-line px-4 py-3 [grid-template-areas:'title_price'_'meta_view'_'extra_extra'] last:border-b-0"
     >
       <div className="[grid-area:title]">
         <span
@@ -194,7 +194,13 @@ function OfferRow({ offer, productTitle, now }: { offer: Offer; productTitle: st
           dir="auto"
           className="line-clamp-2 text-[15px] leading-snug font-medium text-ink lg:text-sm"
         >
-          {title}
+          {supplier ? (
+            <PickTitle offer={offer.id} slug={supplier.slug} shop={supplier.name}>
+              {title}
+            </PickTitle>
+          ) : (
+            title
+          )}
         </span>
       </div>
       {/* The shop (with its badges) and the check date are two runs that
@@ -203,7 +209,7 @@ function OfferRow({ offer, productTitle, now }: { offer: Offer; productTitle: st
           run is led by a "·" drawn in the gutter the inner row is pulled
           into; the outer box clips that gutter (sideways only, so the badges keep their 44px tap height), so a run starting a line
           shows no dot and only a run following another on its line does. */}
-      <div className="overflow-x-clip text-[13px] [grid-area:meta]">
+      <div className="relative z-10 pointer-events-none [&_a]:pointer-events-auto [&_button]:pointer-events-auto [&_summary]:pointer-events-auto [&_input]:pointer-events-auto [&_label]:pointer-events-auto overflow-x-clip text-[13px] [grid-area:meta]">
         <div className="-ms-3 flex flex-wrap items-baseline gap-y-0.5">
           <span className={META_RUN}>
             {supplier ? (
@@ -253,7 +259,7 @@ function OfferRow({ offer, productTitle, now }: { offer: Offer; productTitle: st
           </>
         )}
       </div>
-      <div className="ps-3 text-end [grid-area:view]">
+      <div className="relative z-10 pointer-events-none [&_a]:pointer-events-auto [&_button]:pointer-events-auto [&_summary]:pointer-events-auto [&_input]:pointer-events-auto [&_label]:pointer-events-auto ps-3 text-end [grid-area:view]">
         {offer.source_url && supplier && (
           <ShopLink
             href={offer.source_url}
@@ -267,11 +273,6 @@ function OfferRow({ offer, productTitle, now }: { offer: Offer; productTitle: st
         )}
       </div>
       <RowTerms offer={offer} now={now} />
-      {supplier && (
-        <div className="-my-1 [grid-area:listing]">
-          <ViewListing offer={offer.id} slug={supplier.slug} shop={supplier.name} />
-        </div>
-      )}
     </OfferRowShell>
   );
 }

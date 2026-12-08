@@ -66,7 +66,6 @@ test.describe("on load", () => {
     await expect(page.locator("h1")).toHaveText(NILE_TITLE);
     await expect(row(page, "o-ai-nile")).toHaveAttribute("aria-current", "true");
     await expect(page.locator("[aria-current]")).toHaveCount(1);
-    await expect(row(page, "o-ai-nile").getByText("Showing this listing")).toBeVisible();
     await expect(tab(page, /^Nile Parts/)).toBeChecked();
     await expect(primary(page)).toHaveText("EGP 385 at Nile Parts");
     // The product's photo leads, as before the shop view.
@@ -80,13 +79,13 @@ test.describe("on load", () => {
     await expect(page.locator("[data-ai-note]")).toHaveCount(0);
     await expect(page.locator("[data-ai-badge], [data-ai-pill]")).toHaveCount(0);
     // The shop view is there all the same.
-    await expect(page.locator("[data-view-listing]").first()).toBeVisible();
+    await expect(page.locator("[data-pick-offer]").first()).toBeVisible();
   });
 
   test("a one-shop page has no shop view", async ({ page }) => {
     await page.goto("/products/p-single");
     await expect(page.locator("h1")).toHaveText("Digital Caliper 150mm x 0.01mm IP54");
-    await expect(page.locator("[data-view-listing], [data-showing-listing]")).toHaveCount(0);
+    await expect(page.locator("[data-pick-offer]")).toHaveCount(0);
   });
 });
 
@@ -232,13 +231,18 @@ test.describe("picking a shop", () => {
     );
   });
 
-  test("by “View listing”, and the arrow keys move between tabs", async ({ page }) => {
+  test("by clicking anywhere on an offer, and the arrow keys move between tabs", async ({
+    page,
+  }) => {
     await page.goto(URL);
-    await row(page, "o-ai-oasis")
-      .getByRole("link", { name: /View Oasis Parts Lab’s listing/ })
-      .click();
+    // Not on the title: on the row's empty bottom-right, which the title's
+    // link stretches over.
+    const oasis = row(page, "o-ai-oasis");
+    await oasis.scrollIntoViewIfNeeded();
+    const box = (await oasis.boundingBox())!;
+    await page.mouse.click(box.x + box.width * 0.6, box.y + box.height - 6);
     await expect(page.locator("h1")).toHaveText(OASIS_TITLE);
-    await expect(row(page, "o-ai-oasis").getByText("Showing this listing")).toBeVisible();
+    await expect(oasis).toHaveAttribute("aria-current", "true");
     await expect(tab(page, /^Oasis Parts Lab/)).toBeChecked();
     await expect(primary(page)).toHaveText("EGP 450 at Oasis Parts Lab");
     await expect.poll(() => galleryIndex(page)).toBe(1);
@@ -253,11 +257,11 @@ test.describe("picking a shop", () => {
   test("a shop with no photo and no tab keeps the photo and the open tab", async ({ page }) => {
     await page.goto(URL);
     await row(page, "o-ai-volt")
-      .getByRole("link", { name: /View Volt Corner’s listing/ })
+      .getByRole("link", { name: /^Volt Corner: show this listing/ })
       .click();
     await expect.poll(() => galleryIndex(page)).toBe(3);
     await row(page, "o-ai-delta")
-      .getByRole("link", { name: /View Delta Bench’s listing/ })
+      .getByRole("link", { name: /^Delta Bench: show this listing/ })
       .click();
     await expect(page.locator("h1")).toHaveText(
       "TB6600 Stepper Motor Driver Controller 4.0A 42VDC",
@@ -302,7 +306,7 @@ test.describe("picking a shop", () => {
     await page.emulateMedia({ reducedMotion: "reduce" });
     await page.goto(URL);
     await row(page, "o-ai-volt")
-      .getByRole("link", { name: /View Volt Corner’s listing/ })
+      .getByRole("link", { name: /^Volt Corner: show this listing/ })
       .click();
     // Read in the same task as the click lands: no animation to wait for.
     expect(await galleryIndex(page)).toBe(3);
@@ -324,7 +328,7 @@ test.describe("on a phone", () => {
     await page.goto(URL);
     await expect(bar(page).getByRole("link")).toHaveText("View at Nile Parts");
     await row(page, "o-ai-oasis")
-      .getByRole("link", { name: /View Oasis Parts Lab’s listing/ })
+      .getByRole("link", { name: /^Oasis Parts Lab: show this listing/ })
       .tap();
     await expect(page.locator("h1")).toHaveText(OASIS_TITLE);
     await expect(bar(page).getByRole("link")).toHaveText("View at Oasis Parts Lab");
@@ -346,7 +350,7 @@ test.describe("on a phone", () => {
     await expect(bar(page)).toContainText("EGP 385");
     await page.locator("details[data-out-of-stock] summary").tap();
     await row(page, "o-ai-sinai")
-      .getByRole("link", { name: /View Sinai Spares’s listing/ })
+      .getByRole("link", { name: /^Sinai Spares: show this listing/ })
       .tap();
     await expect(bar(page).getByRole("link")).toHaveText("View at Sinai Spares");
     await expect(bar(page)).not.toContainText("EGP");
@@ -369,7 +373,7 @@ test.describe("on a phone", () => {
     await page.goto(URL);
     for (const [name, control] of Object.entries({
       badge: row(page, "o-ai-volt").locator("[data-ai-badge]"),
-      "view listing": row(page, "o-ai-volt").locator("[data-view-listing]"),
+      "offer row": row(page, "o-ai-volt"),
       "tell us": page.getByRole("button", { name: "tell us" }),
       tab: page.locator("label[data-details-tab]").first(),
     })) {
@@ -405,8 +409,8 @@ test.describe("a linked shop view", () => {
     await expect(page.locator("[data-details-source]:visible")).toHaveText(
       "From Oasis Parts Lab's listing",
     );
-    // "View listing" is a link: without JavaScript it loads that shop's view.
-    await row(page, "o-ai-nile").locator("[data-view-listing]").click();
+    // An offer's title is a link: without JavaScript it loads that shop's view.
+    await row(page, "o-ai-nile").locator("[data-pick-offer]").click();
     await expect(page).toHaveURL(/\?shop=nile-parts$/);
     await expect(page.locator("h1")).toHaveText(NILE_TITLE);
     // Without JavaScript "tell us" is words, not a dead button.
@@ -508,7 +512,7 @@ test.describe("back and forward", () => {
     await page.goto(`${URL}?shop=volt-corner`);
     await expect(page.locator("h1")).toHaveText(VOLT_TITLE);
     await row(page, "o-ai-oasis")
-      .getByRole("link", { name: /View Oasis Parts Lab’s listing/ })
+      .getByRole("link", { name: /^Oasis Parts Lab: show this listing/ })
       .click();
     await expect(page).toHaveURL(/\?shop=oasis-parts-lab$/);
     await expect(page.locator("h1")).toHaveText(OASIS_TITLE);
@@ -541,7 +545,7 @@ test.describe("back and forward", () => {
     // A pick first, which also proves the page is hydrated (Next has taken
     // over history), as it is when a visitor picks.
     await row(page, "o-ai-oasis")
-      .getByRole("link", { name: /View Oasis Parts Lab’s listing/ })
+      .getByRole("link", { name: /^Oasis Parts Lab: show this listing/ })
       .click();
     await expect(page).toHaveURL(/\?shop=oasis-parts-lab$/);
     // Then the URL loses ?shop= in place, by a change the page did not make
@@ -566,7 +570,7 @@ test.describe("back and forward", () => {
     await page.goto(URL);
     await expect(page.locator("h1")).toHaveText(NILE_TITLE);
     await row(page, "o-ai-oasis")
-      .getByRole("link", { name: /View Oasis Parts Lab’s listing/ })
+      .getByRole("link", { name: /^Oasis Parts Lab: show this listing/ })
       .click();
     await expect(page).toHaveURL(/\?shop=oasis-parts-lab$/);
 

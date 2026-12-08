@@ -1,5 +1,5 @@
 /**
- * The shop view's pieces and the AI badge in jsdom: picking by "View listing"
+ * The shop view's pieces and the AI badge in jsdom: picking by an offer row
  * and by a tab, what follows (title, ring, tab, button), the URL, the badge's
  * popover by pointer and keyboard, and the AI note opening Report a problem.
  * The browser-level checks are in tests/e2e/shop-view.spec.ts.
@@ -15,7 +15,7 @@ import {
   ShopTitle,
   ShopViewProvider,
   ShopViewStatus,
-  ViewListing,
+  PickTitle,
   WhenAction,
 } from "@/app/(site)/products/[id]/shop-view";
 import { AiBadge, AiPill } from "@/components/ai-badge";
@@ -72,8 +72,10 @@ function Page({ initial = "o-nile", explicit = false }: { initial?: string; expl
       <ul>
         {Object.entries(META).map(([id, meta]) => (
           <OfferRowShell key={id} offer={id}>
+            <PickTitle offer={id} slug={meta.slug!} shop={meta.shop}>
+              {meta.title}
+            </PickTitle>
             {meta.shop}
-            <ViewListing offer={id} slug={meta.slug!} shop={meta.shop} />
           </OfferRowShell>
         ))}
       </ul>
@@ -110,7 +112,8 @@ describe("the shop view", () => {
     render(<Page />);
     expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Nile's title");
     expect(row("Nile Parts")).toHaveAttribute("aria-current", "true");
-    expect(within(row("Nile Parts")).getByText("Showing this listing")).toBeInTheDocument();
+    // The picked row's title offers no pick of itself.
+    expect(screen.queryByRole("link", { name: "Nile Parts: show this listing" })).toBeNull();
     expect(screen.getByRole("radio", { name: "Nile Parts" })).toBeChecked();
     expect(screen.getByRole("link", { name: "View at Nile Parts" })).toBeInTheDocument();
     expect(screen.queryByRole("link", { name: "View at Volt Corner" })).toBeNull();
@@ -119,9 +122,9 @@ describe("the shop view", () => {
     expect(replace).not.toHaveBeenCalled();
   });
 
-  it("“View listing” picks a shop: everything follows, and the URL says so", () => {
+  it("an offer row picks a shop: everything follows, and the URL says so", () => {
     render(<Page />);
-    const link = screen.getByRole("link", { name: "View Volt Corner’s listing on this page" });
+    const link = screen.getByRole("link", { name: "Volt Corner: show this listing" });
     expect(link).toHaveAttribute("href", "?shop=volt-corner");
     fireEvent.click(link);
     expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Volt's title");
@@ -145,7 +148,7 @@ describe("the shop view", () => {
 
   it("a shop with no tab and no link out keeps the open tab and the cheapest's button", () => {
     render(<Page />);
-    fireEvent.click(screen.getByRole("link", { name: "View Delta Bench’s listing on this page" }));
+    fireEvent.click(screen.getByRole("link", { name: "Delta Bench: show this listing" }));
     expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Delta's title");
     expect(screen.getByRole("radio", { name: "Nile Parts" })).toBeChecked();
     expect(screen.getByRole("link", { name: "View at Nile Parts" })).toBeInTheDocument();
@@ -156,7 +159,7 @@ describe("the shop view", () => {
 
   it("a modified click opens the link as a link", () => {
     render(<Page />);
-    const link = screen.getByRole("link", { name: "View Volt Corner’s listing on this page" });
+    const link = screen.getByRole("link", { name: "Volt Corner: show this listing" });
     fireEvent.click(link, { ctrlKey: true });
     expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Nile's title");
   });

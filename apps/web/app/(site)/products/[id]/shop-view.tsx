@@ -1,6 +1,5 @@
 "use client";
 
-import { Check, Eye } from "lucide-react";
 import { useSearchParams } from "next/navigation";
 import {
   createContext,
@@ -259,7 +258,11 @@ export function OfferRowShell({
       data-offer={offer}
       data-picked={picked ? "" : undefined}
       aria-current={picked ? "true" : undefined}
-      className={cn(className, picked && "bg-ground ring-2 ring-link ring-inset")}
+      className={cn(
+        "relative hover:bg-ground",
+        className,
+        picked && "bg-ground ring-2 ring-link ring-inset",
+      )}
     >
       {children}
     </li>
@@ -267,38 +270,40 @@ export function OfferRowShell({
 }
 
 /**
- * "View listing" on a row: shows that shop's listing on this page. A link to
- * `?shop=`, so without JavaScript it still opens the shop's view (as a page
- * load); with it, the view switches in place. The picked row says so instead.
+ * An offer's title, as the link that shows that shop's listing on this page.
+ * Its ::after stretches over the whole row (OfferRowShell is `relative`), so a
+ * click anywhere on the row picks it; the row's own links and buttons sit
+ * above it. A link to `?shop=`, so without JavaScript it still opens the
+ * shop's view (as a page load); with it, the view switches in place. The
+ * picked row is marked by its ring and the row's `aria-current`.
  */
-export function ViewListing({ offer, slug, shop }: { offer: string; slug: string; shop: string }) {
+export function PickTitle({
+  offer,
+  slug,
+  shop,
+  children,
+}: {
+  offer: string;
+  slug: string;
+  shop: string;
+  children: ReactNode;
+}) {
   const view = useShopView();
-  if (view?.picked === offer) {
-    return (
-      <span
-        data-showing-listing
-        className="inline-flex min-h-11 items-center gap-1 text-[13px] font-medium text-ink lg:min-h-9"
-      >
-        <Check aria-hidden="true" className="size-3.5 text-link" />
-        Showing this listing
-      </span>
-    );
-  }
+  const picked = view?.picked === offer;
   const onClick = (event: MouseEvent<HTMLAnchorElement>) => {
     if (!view || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
     event.preventDefault();
-    view.pick(offer);
+    if (!picked) view.pick(offer);
   };
   return (
     <a
       href={`?${new URLSearchParams({ shop: slug })}`}
       onClick={onClick}
-      data-view-listing
-      aria-label={`View ${shop}’s listing on this page`}
-      className="inline-flex min-h-11 items-center gap-1 rounded-control text-[13px] font-semibold text-link outline-offset-2 outline-link hover:underline focus-visible:outline-2 lg:min-h-9"
+      data-pick-offer
+      aria-label={picked ? undefined : `${shop}: show this listing`}
+      className="outline-none after:absolute after:inset-0 after:content-[''] focus-visible:after:ring-2 focus-visible:after:ring-link focus-visible:after:ring-inset"
     >
-      <Eye aria-hidden="true" className="size-3.5" />
-      View listing
+      {children}
     </a>
   );
 }
