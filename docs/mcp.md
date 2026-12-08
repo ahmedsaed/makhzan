@@ -36,6 +36,7 @@ archived listings and hidden-shop photos are filtered by the same code as the si
 **Defaults are the website's** (`apps/web/lib/results-query.ts`, `lib/product.ts`),
 applied explicitly and reported in each result's `filters`:
 
+- Product links (`url`) are the page's own address, `/products/{id}-{slug}`, the slug built as `apps/web/lib/routes.ts` builds it (`shapes.slugify`; a test runs the web's own cases), so a link answers 200 instead of redirecting.
 - `search_products`: `in_stock` and `fresh` (checked within 45 days) default to
   true; within a `shop` whose own data is stale, `fresh` defaults to false, as on
   the shop's page. Both can be set either way. An empty result says how many
