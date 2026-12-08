@@ -21,6 +21,7 @@ from makhzan_schemas.search import (
     SEARCHABLE_ATTRIBUTES,
     SORTABLE_ATTRIBUTES,
     MemberText,
+    ancestry,
     build_product_document,
     category_ref,
 )
@@ -101,23 +102,6 @@ def delete_documents(client: meilisearch.Client, ids: list[str], *, wait: bool =
     task = client.index(INDEX_NAME).delete_documents(ids)
     if wait:
         _wait(client, task)
-
-
-def ancestry(category_id, tree: dict) -> list[str]:
-    """The refs of a category and every ancestor above it, leaf first.
-
-    `tree` maps a category id to its (ref, parent id). Stops at a cycle rather
-    than looping: a corrupt parent pointer must not hang a reindex.
-    """
-    refs: list[str] = []
-    seen: set = set()
-    current = category_id
-    while current is not None and current in tree and current not in seen:
-        seen.add(current)
-        ref, current = tree[current]
-        if ref:
-            refs.append(ref)
-    return refs
 
 
 async def reindex_all(session: AsyncSession, client: meilisearch.Client) -> int:

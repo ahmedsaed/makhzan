@@ -23,6 +23,8 @@ const TAXONOMY_TTL = 300;
 const DETAIL_TTL = 120;
 /** The crawler's activity moves once a day, but "read 3 hours ago" should not lag far. */
 const ACTIVITY_TTL = 600;
+/** The homepage's rows change with the daily crawl; the API caches them an hour too. */
+const HOME_TTL = 600;
 
 export type StockSignal = "in_stock" | "low_stock" | "out_of_stock" | "made_to_order" | "unknown";
 
@@ -449,6 +451,30 @@ export function searchProducts(params: SearchParams): Promise<SearchResponse> {
     // A filtered query belongs to one visitor; caching it buys nothing.
     { revalidate: false },
   );
+}
+
+/** What changed in the week up to makhzan's latest reading (`/home/changes`). */
+export type HomeChangeKind = "price_drop" | "back_in_stock" | "new";
+
+/** One change row: search hits, newest change first, at most two per shop. */
+export type HomeChanges = {
+  kind: HomeChangeKind;
+  since: string;
+  until: string;
+  hits: SearchHit[];
+};
+
+/** A category shelf the API chose by rule for this ISO week (`/home/shelves`). */
+export type HomeShelf = { ref: string; name: string; domain: string; hits: SearchHit[] };
+
+export type HomeShelves = { week: string; shelves: HomeShelf[] };
+
+export function fetchHomeChanges(kind: HomeChangeKind, limit = 12): Promise<HomeChanges> {
+  return get<HomeChanges>(`/home/changes${query({ kind, limit })}`, { revalidate: HOME_TTL });
+}
+
+export function fetchHomeShelves(limit = 12): Promise<HomeShelves> {
+  return get<HomeShelves>(`/home/shelves${query({ limit })}`, { revalidate: HOME_TTL });
 }
 
 export function fetchProduct(id: string): Promise<Product | null> {

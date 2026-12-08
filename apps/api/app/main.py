@@ -12,6 +12,7 @@ from app.routers import (
     categories,
     crawler,
     history,
+    home,
     listings,
     products,
     reports,
@@ -66,5 +67,6 @@ app.include_router(suppliers.router)
 app.include_router(sitemap.router)
 app.include_router(crawler.router)
 app.include_router(history.router)
+app.include_router(home.router)
 app.include_router(reports.router)
 app.include_router(wellknown.router)

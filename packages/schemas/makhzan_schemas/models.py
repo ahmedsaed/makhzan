@@ -195,6 +195,13 @@ class Listing(TimestampMixin, Base):
             postgresql_where=text("recheck_requested_at IS NOT NULL"),
         ),
         Index("ix_listing_last_verified", "last_verified_at"),
+        # The homepage's "Newly listed" row (apps/api/app/home.py): the listings
+        # first seen in a window, each shop's first crawl, and whether the shop
+        # listed the same page or title before.
+        Index("ix_listing_first_seen", "first_seen_at"),
+        Index("ix_listing_source_first_seen", "source", "first_seen_at"),
+        Index("ix_listing_supplier_url", "supplier_id", "source_url"),
+        Index("ix_listing_supplier_title", "supplier_id", func.lower(text("title_en"))),
         CheckConstraint(
             "matched_via IS NULL OR matched_via IN ('rules', 'ai')", name="ck_listing_matched_via"
         ),
@@ -532,7 +539,12 @@ class PriceObservation(Base):
     """
 
     __tablename__ = "price_observations"
-    __table_args__ = (Index("ix_price_observation_listing_time", "listing_id", "observed_at"),)
+    __table_args__ = (
+        Index("ix_price_observation_listing_time", "listing_id", "observed_at"),
+        # Every change in a window across all listings (the homepage's change
+        # rows) and the latest reading, without reading the whole history.
+        Index("ix_price_observation_time", "observed_at"),
+    )
 
     id: Mapped[uuid.UUID] = _uuid_pk()
     listing_id: Mapped[uuid.UUID] = mapped_column(

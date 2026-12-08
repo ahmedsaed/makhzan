@@ -3,10 +3,21 @@ import { expect, test } from "@playwright/test";
 /**
  * The home page, on a phone and on a desktop. Stub data: the departments fixture
  * (tests/e2e/fixtures/departments.mjs), the shops fixture and the stub's own
- * search, which answers `min_suppliers=2` with one product sold by 3 shops.
+ * search, which answers `min_suppliers=2` with one product sold by 3 shops, and
+ * the stub's homepage rows (six lower prices, four back in stock, two newly
+ * listed, one Calipers shelf).
  */
 
-const SECTIONS = ["hero", "departments", "several-shops", "shops", "for-suppliers"];
+const SECTIONS = [
+  "hero",
+  "departments",
+  "lower-prices",
+  "back-in-stock",
+  "several-shops",
+  "shelf-tools-calipers",
+  "shops",
+  "for-suppliers",
+];
 
 test.describe("on a phone", () => {
   test.use({ viewport: { width: 375, height: 812 } });
@@ -73,6 +84,14 @@ test.describe("on a phone", () => {
     expect(box.clipped).toBe(false);
     expect(box.ellipsis).toBe(false);
     expect(box.lines).toBeGreaterThan(1);
+  });
+
+  test("shows four cards a row", async ({ page }) => {
+    await page.goto("/");
+    const cards = page.locator('[data-home-section="lower-prices"] li');
+    await expect(cards).toHaveCount(6);
+    await expect(cards.nth(3)).toBeVisible();
+    await expect(cards.nth(4)).toBeHidden();
   });
 
   test("has no horizontal scroll", async ({ page }) => {
@@ -158,6 +177,35 @@ test.describe("on a desktop", () => {
     await expect(strip.getByText("EGP 185 – 210")).toBeVisible();
     await expect(strip.getByText("3 shops")).toBeVisible();
     await expect(strip.getByRole("link").first()).toHaveAttribute("href", "/products/prod-1");
+  });
+
+  test("shows the product rows in order, each a heading and cards", async ({ page }) => {
+    await page.goto("/");
+    const order = await page
+      .locator("[data-home-section]")
+      .evaluateAll((els) => els.map((el) => el.getAttribute("data-home-section")));
+    expect(order.filter((name) => SECTIONS.includes(name!) && name !== "hero")).toEqual(
+      SECTIONS.slice(1),
+    );
+
+    const lower = page.locator('[data-home-section="lower-prices"]');
+    await expect(lower.getByRole("heading", { name: "Lower prices this week" })).toBeVisible();
+    await expect(lower.locator("li")).toHaveCount(6);
+    await expect(lower.getByText("Cheaper part 1")).toBeVisible();
+    await expect(lower.getByText("EGP 40", { exact: true })).toBeVisible();
+    // No page lists the changes, so no "See all"; no counts, no "was".
+    await expect(lower.getByRole("link", { name: "See all" })).toHaveCount(0);
+    await expect(lower).not.toContainText("was");
+    await expect(page.locator('[data-home-section="back-in-stock"] li')).toHaveCount(4);
+    // Two cards are not a row.
+    await expect(page.locator('[data-home-section="newly-listed"]')).toHaveCount(0);
+
+    const shelf = page.locator('[data-home-section="shelf-tools-calipers"]');
+    await expect(shelf.getByRole("heading", { name: "Calipers" })).toBeVisible();
+    await expect(shelf.getByRole("link", { name: "See all" })).toHaveAttribute(
+      "href",
+      "/departments/tools/calipers",
+    );
   });
 
   test("lists the shops with their freshness, and hides an empty one", async ({ page }) => {
