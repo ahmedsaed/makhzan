@@ -509,23 +509,39 @@ link going to `/how-we-crawl#activity`; for a paused shop only "makhzan is not r
 site at the moment." The line is left out, and the page still renders, when the activity
 cannot be fetched. Then "Own this shop? Add your details."
 
-**How we crawl.** One 48 rem reading column (wider than the reading pages'
-`max-w-2xl`, for the activity table), written as prose (rewrite of December 2026): an
-h1, a two-paragraph lead, an "On this page" list of plain anchor links (no rail, no
-scroll-spy), then the sections in order, each an h2 with paragraphs: what we read; how
-to recognise us (the example request with its User-Agent, From and Web Bot Auth
-signature headers, then h3s "In your logs" with the User-Agent to copy, "Checking the
-signature" with the key directory to copy, and "Our addresses" when a list is
-published); robots.txt (how it is read and when it cannot be, Crawl-delay as a floor,
-then `#block`, the two lines that stop us, to copy); our pace (one request at a time, a
-week's pass as daily slices, push-back as a short list, then "At the end of a pass"
-with the confirm, re-check and product-page requests); what we keep (a plain list, then
-paragraphs on photos, AI, our robots.txt and, as `#prices`, the price warning in plain
-text); Crawler activity; if you run a shop; contact. The only things that are not prose
-are what a shop copies or checks (the request and three snippets, whose copy buttons
-appear only with JavaScript) and the live record. **Each fact is stated once**; the
-page has no FAQ, since every answer is one scroll away. Cloudflare is not named until
-the verified-bots registration is settled. Then **Crawler activity** (`#activity`): the measured
+**Articles** (/how-we-crawl, /how-we-use-ai): long, living policy pages written as prose,
+kept true rather than dated, and drawn by one system (`components/article`). A contents
+list built from the article's sections (a sticky chip row on phones that scrolls inside
+itself, a sticky rail from `lg` with the section in view marked; plain links without
+JavaScript) beside one 48 rem reading column: the h1, "Last updated", a lead, the
+sections (h2, then paragraphs, lists, quotes, h3s with their own anchors, snippets to
+copy whose buttons appear only with JavaScript), and "More from makhzan", a card per other
+article. The reading pages (about, FAQ, contact, terms, privacy) are not articles and stay
+on `ContentPage`.
+
+*Adding an article:* (1) an entry in `apps/web/lib/content/articles.ts` (URL from
+`lib/routes.ts`, title, description, footer group), which lists it in the footer, sitemap 0
+and every other article's "More from makhzan"; (2) its copy in
+`lib/content/<name>.ts` as an `Article` (`lib/content/article.ts`): `updated`, `lead` and
+`sections` of blocks, each fact stated once; anything live is a `slot` the page fills;
+(3) `app/(site)/<path>/page.tsx`: `metadata = articleMetadata(article)`, render
+`<ArticleLayout article={article} />` (plus `slots` and `fill` if it has any), and
+`dynamic = "force-dynamic"`; (4) add it to `ALL` in `tests/articles.test.tsx`, which
+checks its route, anchors and contents, and give it a copy test as the two have. Bump
+`updated` whenever its copy changes.
+
+**How we crawl** is an article (rewritten as prose, December 2026): what we read; how to
+recognise us (the example request with its User-Agent, From and Web Bot Auth signature
+headers, then h3s "In your logs" with the User-Agent to copy, "Checking the signature"
+with the key directory to copy, and "Our addresses" when a list is published); robots.txt
+(how it is read and when it cannot be, Crawl-delay as a floor, then `#block`, the two
+lines that stop us, to copy); our pace (one request at a time, a week's pass as daily
+slices, push-back as a short list, then "At the end of a pass" with the confirm, re-check
+and product-page requests); what we keep (a plain list, then paragraphs on photos, AI,
+our robots.txt and, as `#prices`, the price warning in plain text); Crawler activity; if
+you run a shop; contact. The example request, the address list and Crawler activity are
+slots. **Each fact is stated once**; the page has no FAQ, since every answer is one scroll
+away. Cloudflare is not named until the verified-bots registration is settled. Then **Crawler activity** (`#activity`): the measured
 proof of it, from `GET /crawler/activity`, cached for ten minutes. Four tiles of totals
 (shops read this week of all shops, requests this week, the next daily run as a relative
 time with "Early morning, Egypt time (03:00 UTC)" under it, and "robots.txt: Honoured"),
