@@ -20,6 +20,16 @@
 :root {
   --ground: #f6f6f3;
   --surface: #ffffff;
+  /* Department colours for the shop bars (lib/department-colors.ts): the
+   * validated categorical palette, one hue per department, never by rank. */
+  --dept-tools: #257de0;
+  --dept-electronics: #f47230;
+  --dept-computer-hardware: #00b894;
+  --dept-electrical: #f2a600;
+  --dept-security: #ee7fac;
+  --dept-safety: #008a17;
+  --dept-chemicals: #ec4647;
+  --dept-other: #b4b8c0;
   --ink: #15171c;
   --ink-2: #4a4f5a;
   --ink-3: #6b7080;
@@ -60,6 +70,14 @@
 .dark {
   --ground: #121316;
   --surface: #1b1d21;
+  --dept-tools: #338ced;
+  --dept-electronics: #e76624;
+  --dept-computer-hardware: #00a888;
+  --dept-electrical: #d28e05;
+  --dept-security: #e24d8b;
+  --dept-safety: #0aac23;
+  --dept-chemicals: #eb6263;
+  --dept-other: #5b606a;
   --ink: #ececea;
   --ink-2: #b5b8bf;
   --ink-3: #9095a0;
@@ -143,6 +161,14 @@
   --color-photo-tag-ink: var(--photo-tag-ink);
   --color-brand: var(--brand);
   --color-pattern: var(--pattern);
+  --color-dept-tools: var(--dept-tools);
+  --color-dept-electronics: var(--dept-electronics);
+  --color-dept-computer-hardware: var(--dept-computer-hardware);
+  --color-dept-electrical: var(--dept-electrical);
+  --color-dept-security: var(--dept-security);
+  --color-dept-safety: var(--dept-safety);
+  --color-dept-chemicals: var(--dept-chemicals);
+  --color-dept-other: var(--dept-other);
 
   --color-background: var(--background);
   --color-foreground: var(--foreground);

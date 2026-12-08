@@ -45,7 +45,7 @@ export default async function SearchPage({ searchParams }: { searchParams: Promi
   const raw = await searchParams;
   const parsed = parseResultsQuery(raw);
 
-  if (!parsed.q && !parsed.category && !parsed.domain && !parsed.shop) {
+  if (!parsed.q && !parsed.category && !parsed.domain && !parsed.shop && !parsed.all) {
     return <Landing />;
   }
 
@@ -144,7 +144,15 @@ function Heading({
   shopName?: string;
 }) {
   const scope = shopName ?? (query.domain ? departmentLabel(query.domain) : undefined);
-  const subject = query.q ? <>Results for “{query.q}”</> : scope ? <>Everything</> : <>Results</>;
+  const subject = query.q ? (
+    <>Results for “{query.q}”</>
+  ) : scope ? (
+    <>Everything</>
+  ) : query.all ? (
+    <>All products</>
+  ) : (
+    <>Results</>
+  );
   return (
     <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
       <h1 className="text-lg text-ink lg:text-xl">

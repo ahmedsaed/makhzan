@@ -113,8 +113,16 @@ test.describe("on a desktop", () => {
   test("shows the totals as figures and example searches", async ({ page }) => {
     await page.goto("/");
     const hero = page.locator('[data-home-section="hero"]');
-    await expect(hero.getByRole("definition").filter({ hasText: "57,207" })).toBeVisible();
-    await expect(hero.getByRole("term").filter({ hasText: "categories" })).toBeVisible();
+    const totals = hero.getByRole("list", { name: "Totals" });
+    await expect(totals.getByRole("link", { name: /57,207\s*products/ })).toHaveAttribute(
+      "href",
+      "/search?all=1",
+    );
+    await expect(totals.getByRole("link", { name: /shops/ })).toHaveAttribute("href", "/shops");
+    await expect(totals.getByRole("link", { name: /categories/ })).toHaveAttribute(
+      "href",
+      "/departments",
+    );
     // The one-line version is for phones.
     await expect(hero.getByText("Prices rechecked about weekly.")).toBeHidden();
     const examples = page.getByRole("list", { name: "Example searches" });
@@ -136,8 +144,9 @@ test.describe("on a desktop", () => {
     );
     await expect(first).not.toContainText("Other Seals");
     // The departments past eight are still one click away.
-    await expect(page.getByText("Also:")).toBeVisible();
-    await expect(page.getByRole("link", { name: "Cleaning" })).toHaveAttribute(
+    const more = page.getByRole("list", { name: "More departments" });
+    await expect(more).toBeVisible();
+    await expect(more.getByRole("link", { name: /^Cleaning/ })).toHaveAttribute(
       "href",
       "/departments/cleaning",
     );

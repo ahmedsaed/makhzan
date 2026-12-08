@@ -361,7 +361,7 @@ export function RowTerms({ offer, now }: { offer: Offer; now: Date }) {
   const options = (offer.variants ?? []).length > 0;
   if (bits.length === 0 && fits.length === 0 && !options) return null;
   return (
-    <div data-row-terms className="flex flex-col gap-1.5 text-[13px] text-ink-2 [grid-area:extra]">
+    <div data-row-terms className="relative z-10 pointer-events-none [&_a]:pointer-events-auto [&_button]:pointer-events-auto [&_summary]:pointer-events-auto [&_input]:pointer-events-auto [&_label]:pointer-events-auto flex flex-col gap-1.5 text-[13px] text-ink-2 [grid-area:extra]">
       {bits.length > 0 && (
         <p className="flex flex-wrap gap-x-1.5">
           {bits.map((bit, i) => (
