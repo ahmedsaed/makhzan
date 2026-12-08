@@ -349,7 +349,7 @@ async def test_an_ecdsa_p384_key_is_named_as_such(monkeypatch):
 
 # --- ChatGPT's domain verification -------------------------------------------------------------
 
-OPENAI_TOKEN = "oai-apps-3f9c2d1e7b6a4c58"
+OPENAI_TOKEN = "test-token-not-a-secret"  # a stand-in, not a real token
 
 
 @pytest.mark.parametrize("enabled", [True, False])
