@@ -266,18 +266,6 @@ export function hiddenCounts(query: ResultsQuery, data: ResultsData): HiddenCoun
   };
 }
 
-/** Whether anything beyond the query and the defaults narrows the results. */
-export function activeFilterCount(query: ResultsQuery): number {
-  return [
-    query.category,
-    query.domain,
-    query.shop,
-    query.minSuppliers,
-    query.minPrice,
-    query.maxPrice,
-  ].filter((value) => value !== undefined).length;
-}
-
 /** The hrefs every results page needs, built from the current URL so anything
  *  the page does not know about is kept. */
 export function resultsLinks(pathname: string, raw: RawParams, query: ResultsQuery) {
@@ -286,7 +274,7 @@ export function resultsLinks(pathname: string, raw: RawParams, query: ResultsQue
       in_stock: query.inStockOnly ? SHOW_ALL_STOCK : null,
     }),
     showOutOfStock: withParams(pathname, raw, { in_stock: SHOW_ALL_STOCK }),
-    /** The "Checked recently" chip: turns the freshness filter (C2b) off or on. */
+    /** Turns the freshness filter (C2b) off or on against the page's default. */
     fresh: withParams(pathname, raw, {
       stale: query.freshOnly === query.freshByDefault
         ? query.freshByDefault

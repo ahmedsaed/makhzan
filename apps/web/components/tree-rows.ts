@@ -1,9 +1,10 @@
 import { cn } from "@/lib/utils";
 
 /**
- * The rows of the department pages' browse tree (components/browse-tree.tsx)
- * and of the search filters' category list (components/results-filters.tsx),
- * in one place so the two cannot drift apart (docs/DESIGN.md, layout B).
+ * The rows of the department pages' browse tree (components/browse-tree.tsx),
+ * whose labels and indents the filters panel's category list shares
+ * (components/filters-panel.tsx), in one place so they cannot drift apart
+ * (docs/DESIGN.md, layout B).
  *
  * `sidebar`: plain 36px rows for a pointer, inside a bordered panel.
  * `sheet`: 44px tinted buttons for a finger (S4), the owner's sheet-motion

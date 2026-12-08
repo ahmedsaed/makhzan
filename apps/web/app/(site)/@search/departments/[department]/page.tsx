@@ -1,13 +1,16 @@
 import { HeaderSearchField } from "@/components/header-search-field";
-import type { RawParams } from "@/lib/results-query";
-import { carriedParams, searchScope } from "@/lib/search-scope";
+import { categoryNameOf } from "@/lib/api";
+import { narrowedCategory } from "@/lib/departments";
+import { filtersInForce } from "@/lib/filters";
+import { parseResultsQuery, type RawParams } from "@/lib/results-query";
+import { searchScope } from "@/lib/search-scope";
 
-import { categoryName, one } from "../../_scope";
+import { departmentCategories } from "../../_scope";
 
 /**
  * A department's page: scoped to the department, or to the category a
- * `?category=` narrows it to, as the page's own results are (only one inside
- * the department counts there, so only one counts here).
+ * `?category=` narrows it to, by the page's own rule (lib/departments.ts,
+ * `narrowedCategory`), so the placeholder and the badge say what the results do.
  */
 export default async function Search({
   params,
@@ -18,14 +21,17 @@ export default async function Search({
 }) {
   const { department } = await params;
   const raw = await searchParams;
-  const narrowed = one(raw.category);
-  const category = narrowed?.startsWith(`${department}:`) ? narrowed : null;
+  const categories = await departmentCategories(department);
+  const parsed = parseResultsQuery(raw);
+  const category = categories ? narrowedCategory(categories, null, parsed.category) : undefined;
+  const found = categories?.find((c) => c.ref === category);
+  const query = { ...parsed, domain: department, shop: undefined, category };
   const scope = searchScope({
     domain: department,
     category,
-    categoryName: await categoryName(category),
+    categoryName: found ? categoryNameOf(found) : null,
   });
-  return <HeaderSearchField scope={scope} carry={carriedParams(raw)} />;
+  return <HeaderSearchField scopeLabel={scope?.label} filters={filtersInForce(query)} />;
 }
 
 export const dynamic = "force-dynamic";

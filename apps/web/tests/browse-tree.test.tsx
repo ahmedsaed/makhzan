@@ -1,14 +1,13 @@
 /**
  * Layout B's navigation (docs/DESIGN.md, "Department and category"): the
  * department's tree as the desktop sidebar and the phone sheet, the phone's
- * Browse pill, and the toolbar's Price chip.
+ * Browse pill.
  */
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 
 import { BrowseSheet } from "@/components/browse-sheet";
 import { BrowseTree } from "@/components/browse-tree";
-import { PriceChip } from "@/components/price-chip";
 import type { Category } from "@/lib/api";
 
 const cat = (
@@ -312,39 +311,5 @@ describe("the phone's Browse pill and sheet", () => {
     const heading = document.getElementById(dialog.getAttribute("aria-labelledby")!)!;
     expect(heading).toHaveTextContent("Browse Electronics");
     expect(dialog.querySelector("[aria-current='page']")).toHaveTextContent("Resistors");
-  });
-});
-
-describe("the toolbar's Price chip", () => {
-  it("is a GET form that carries the page's other parameters", () => {
-    render(
-      <PriceChip
-        action="/departments/electronics"
-        hidden={{ sort: "price_asc", in_stock: "all" }}
-        clearHref="/departments/electronics?sort=price_asc&in_stock=all"
-      />,
-    );
-    expect(screen.getByText("Price")).toBeInTheDocument();
-    const form = screen.getByRole("form", { name: "Price, EGP" });
-    expect(form).toHaveAttribute("action", "/departments/electronics");
-    expect(form).toHaveAttribute("method", "get");
-    expect(form.querySelector("input[name=sort]")).toHaveValue("price_asc");
-    expect(within(form).getByLabelText("Min, EGP")).toHaveAttribute("name", "min_price");
-    expect(within(form).getByLabelText("Max, EGP")).toHaveAttribute("name", "max_price");
-  });
-
-  it("names the price once one is set", () => {
-    render(
-      <PriceChip
-        action="/x"
-        hidden={{}}
-        min={100}
-        max={500}
-        label="EGP 100 – 500"
-        clearHref="/x"
-      />,
-    );
-    expect(document.querySelector("summary")).toHaveTextContent("EGP 100 – 500");
-    expect(screen.getByLabelText("Min, EGP")).toHaveValue(100);
   });
 });

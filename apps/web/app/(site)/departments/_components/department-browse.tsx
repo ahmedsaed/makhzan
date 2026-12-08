@@ -3,12 +3,14 @@ import { ChevronLeft } from "lucide-react";
 import { Breadcrumb, type Crumb } from "@/components/breadcrumb";
 import { BrowseSheet } from "@/components/browse-sheet";
 import { BrowseTree } from "@/components/browse-tree";
+import { FiltersPanel } from "@/components/filters-panel";
 import { Link } from "@/components/link";
 import { NotAnswering, Results } from "@/components/results";
 import { TREE_LABEL, TREE_PANEL } from "@/components/tree-rows";
 import { Container } from "@/components/section";
 import { categoryNameOf, type Category } from "@/lib/api";
 import { formatCount } from "@/lib/format";
+import { scopeLevels } from "@/lib/filters";
 import { breadcrumbJsonLd } from "@/lib/metadata";
 import { jsonLdText } from "@/lib/product";
 import { routes } from "@/lib/routes";
@@ -18,7 +20,7 @@ import {
   type RawParams,
   type ResultsQuery,
 } from "@/lib/results-query";
-import { totalOf, departmentLabel, departmentTree } from "@/lib/departments";
+import { departmentLabel, departmentTree, narrowedCategory, totalOf } from "@/lib/departments";
 
 export type { RawParams };
 
@@ -30,14 +32,15 @@ export type { RawParams };
  * (components/browse-tree.tsx) and the main column holds the way back (or the
  * breadcrumb), the name with its count, and the products straight away, so no
  * page here is a dead-end list of links. Search is the header's, scoped to the
- * department (components/header-search.tsx). On a phone there is no category
+ * department (components/header-search-field.tsx), and so are the filters. On a phone there is no category
  * row at all: a floating "{place} · Browse" pill
  * opens the same tree as a bottom sheet (components/browse-sheet.tsx).
  *
  * The results are the search page's (components/results.tsx, its `browse`
- * toolbar: the three toggles and a Price chip, no rail, no category facet), on
- * the same URL contract (lib/results-query.ts), with the department, and on a
- * category page the category, fixed by the path. `?category=` may narrow
+ * variant: the department, and the category, are levels of the filters
+ * panel's "Searching in" rather than a Category list), on the same URL
+ * contract (lib/results-query.ts), with the department, and on a category
+ * page the category, fixed by the path. `?category=` may narrow
  * further, but only to something inside the page's own category; anything else
  * is ignored rather than allowed to show another department's products under
  * this one's name.
@@ -60,10 +63,19 @@ export async function DepartmentBrowse({
 }) {
   const label = departmentLabel(department);
   if (!categories) {
+    const query = { ...parseResultsQuery(params), domain: department, shop: undefined };
     return (
       <Container className="py-3.5">
         <PageHeading heading={label} />
         <NotAnswering title="The catalogue is not answering" className="mt-3" />
+        {/* The header's funnel still opens it, so a new search keeps the department. */}
+        <FiltersPanel
+          query={{ ...query, category: selected?.ref }}
+          levels={scopeLevels(
+            { domain: department, category: selected?.ref },
+            { categoryLevel: true, names: new Map(selected ? [[selected.ref, categoryNameOf(selected)]] : []) },
+          )}
+        />
       </Container>
     );
   }
@@ -126,7 +138,13 @@ export async function DepartmentBrowse({
               className="mt-3"
             />
           ) : (
-            <NotAnswering className="mt-3" />
+            <>
+              <NotAnswering className="mt-3" />
+              <FiltersPanel
+                query={query}
+                levels={scopeLevels(query, { names, categoryLevel: true })}
+              />
+            </>
           )}
         </div>
       </Container>
@@ -150,18 +168,7 @@ function scopedQuery(
   selected: Category | null,
 ): ResultsQuery {
   const query = parseResultsQuery(params);
-  const parents = new Map(categories.map((c) => [c.ref, c.parent]));
-  const within = (ref: string, ancestor: string) => {
-    for (let at: string | null | undefined = ref; at; at = parents.get(at)) {
-      if (at === ancestor) return true;
-    }
-    return false;
-  };
-  const asked = query.category;
-  const category =
-    asked && parents.has(asked) && (!selected || within(asked, selected.ref))
-      ? asked
-      : selected?.ref;
+  const category = narrowedCategory(categories, selected?.ref ?? null, query.category);
   return { ...query, domain: department, shop: undefined, category };
 }
 

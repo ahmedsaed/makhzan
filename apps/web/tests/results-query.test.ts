@@ -3,7 +3,6 @@ import { describe, expect, it } from "vitest";
 import type { SearchResponse } from "@/lib/api";
 import {
   MAX_MIN_SUPPLIERS,
-  activeFilterCount,
   apiParams,
   countText,
   flatParams,
@@ -220,7 +219,6 @@ describe("the stale filter (C2b)", () => {
   it("is independent of the stock filter", () => {
     const query = parseResultsQuery({ in_stock: "all" });
     expect(query).toMatchObject({ inStockOnly: false, freshOnly: true });
-    expect(activeFilterCount(query)).toBe(0);
   });
 
   it("links: the chip toggles the parameter, and paging is dropped", () => {

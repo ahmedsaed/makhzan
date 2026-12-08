@@ -1,9 +1,11 @@
 import type { Metadata } from "next";
 
+import { FiltersPanel } from "@/components/filters-panel";
 import { Link } from "@/components/link";
-import { NotAnswering, Results } from "@/components/results";
+import { NotAnswering, Results, categoryChoice } from "@/components/results";
 import { Container } from "@/components/section";
 import { categoryNameOf, fetchCategories, fetchSupplier, type Category } from "@/lib/api";
+import { scopeLevels } from "@/lib/filters";
 import { formatCount } from "@/lib/format";
 import { pageMetadata } from "@/lib/metadata";
 import { isStale } from "@/lib/shops";
@@ -33,9 +35,10 @@ export async function generateMetadata({
 }
 
 /**
- * Results: the chip bar, top categories for the query, a toolbar (count, the
- * hidden out-of-stock count, sort, list/grid), the results and paging. On
- * desktop the category and price filters move from a bottom sheet to a rail.
+ * Results: top categories for the query, a toolbar (count, the hidden
+ * out-of-stock and out-of-date counts, sort, list/grid), the results and
+ * paging. Every filter, the category among them, is in the panel the header's
+ * funnel opens (components/filters-panel.tsx).
  *
  * The URL is the only state (lib/results-query.ts has the contract), and
  * every control is a link or a GET form, so all of it works without
@@ -65,17 +68,24 @@ export default async function SearchPage({ searchParams }: { searchParams: Promi
   const shopName = query.shop ? (shop?.name ?? query.shop) : undefined;
   const heading = <Heading query={query} raw={raw} shopName={shopName} />;
 
+  const names = new Map(categories.map((c) => [c.ref, categoryNameOf(c)]));
+
   if (!result) {
+    // The panel still opens from the header, so a new search keeps the filters.
     return (
       <Container className="py-5">
         {heading}
         <NotAnswering className="mt-4" />
+        <FiltersPanel
+          query={query}
+          levels={scopeLevels(query, { shopName, categoryLevel: false })}
+          categories={categoryChoice(query, data, names)}
+        />
       </Container>
     );
   }
 
   const links = resultsLinks(PATHNAME, raw, query);
-  const names = new Map(categories.map((c) => [c.ref, categoryNameOf(c)]));
   const top = query.q && !query.category ? topCategories(result.facets?.category_ref) : [];
 
   return (

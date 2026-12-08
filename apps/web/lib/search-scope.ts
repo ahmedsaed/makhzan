@@ -1,42 +1,26 @@
 /**
- * What a new search from the header keeps of the page it starts on.
+ * What a page is narrowed to — the shop, department and category — named for
+ * the header field's placeholder ("Search in Resistors at Shop A"). A search
+ * from the Resistors page once searched all of Electronics: the category was
+ * never sent.
  *
- * **The scope** — the shop, department and category the visitor narrowed to —
- * is kept, shown as a chip naming it ("Resistors", "Resistors at Shop A"),
- * and dropped only when they remove the chip. A search from the Resistors page
- * once searched all of Electronics instead: the category was never sent.
- *
- * **The standing filters** — In stock, Checked recently, 2+ shops and the sort —
- * are kept too: they say how the visitor likes to search, not what they last
- * searched for, so they survive the chip's removal as well.
- *
- * **What belonged to the last results** — the price range and the page — is
- * not: a range picked for one query would quietly hide the next one's results.
+ * What a new search keeps is the filters panel's to say, not this module's:
+ * every level here is a ticked checkbox in its "Searching in", and the
+ * standing filters (In stock, Checked recently, 2+ shops) and the sort are
+ * its other controls, all belonging to the header's form (lib/filters.ts).
+ * The price range and the page belonged to the last results: the page is
+ * never carried, and the price only by Show results (components/header-search-field.tsx).
  *
  * Parameter names are lib/results-query.ts's URL contract.
  */
 import { departmentLabel } from "@/lib/departments";
-import type { RawParams } from "@/lib/results-query";
-
-/** Kept from the page's URL into the new search, when the page sets them. */
-export const CARRIED = ["in_stock", "stale", "min_suppliers", "sort"] as const;
 
 export type SearchScope = {
-  /** Submitted with the query while the chip stands: `shop`, `domain`, `category`. */
+  /** `shop`, `domain`, `category`: what the page is narrowed to. */
   params: Record<string, string>;
-  /** The chip's text and the placeholder's subject: "Resistors at Shop A". */
+  /** The placeholder's subject: "Resistors at Shop A". */
   label: string;
 };
-
-/** The standing filters the page's URL sets, to submit with the next search. */
-export function carriedParams(raw: RawParams): Record<string, string> {
-  const kept: Record<string, string> = {};
-  for (const name of CARRIED) {
-    const value = one(raw[name]);
-    if (value) kept[name] = value;
-  }
-  return kept;
-}
 
 /**
  * The scope of a page, from what it is narrowed to and the names it already
@@ -71,8 +55,4 @@ export function searchScope({
       : null;
   const label = place && shopLabel ? `${place} at ${shopLabel}` : (place ?? shopLabel);
   return label ? { params, label } : null;
-}
-
-function one(value: string | string[] | undefined): string | undefined {
-  return Array.isArray(value) ? value[0] : value;
 }

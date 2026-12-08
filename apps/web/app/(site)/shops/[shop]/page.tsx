@@ -4,7 +4,8 @@ import { notFound } from "next/navigation";
 
 import { Dotted, INLINE_LINK } from "@/components/dotted";
 import { Link } from "@/components/link";
-import { NotAnswering, Results } from "@/components/results";
+import { FiltersPanel } from "@/components/filters-panel";
+import { NotAnswering, Results, categoryChoice } from "@/components/results";
 import { Container, SectionHeading } from "@/components/section";
 import { ShopLink } from "@/components/shop-link";
 import {
@@ -17,6 +18,7 @@ import {
   type SupplierProfile,
 } from "@/lib/api";
 import { missingLine } from "@/lib/contact";
+import { scopeLevels } from "@/lib/filters";
 import { absoluteTime, parseTime, shopActivityLine } from "@/lib/crawler-activity";
 import { formatCount } from "@/lib/format";
 import { agoText, daysSince, freshnessTier, parseVerified } from "@/lib/freshness";
@@ -46,17 +48,19 @@ import { ShopContactSection } from "../_components/shop-contact";
  * owner how to add or correct their details.
  *
  * Below the header band the page is the search page scoped to this shop
- * (components/results.tsx, on the lib/results-query.ts contract): chips, the
- * category and price rail on desktop, sort, list or grid, paging. The shop is
- * fixed by the path, and its name is left off every row, where it would only
- * repeat the heading.
+ * (components/results.tsx, on the lib/results-query.ts contract): the toolbar,
+ * list or grid, paging, and the filters panel the header's funnel opens. The
+ * shop is fixed by the path, and its name is left off every row, where it
+ * would only repeat the heading. The panel's Show results searches /search
+ * with the shop ticked under "Searching in", and unticking it searches every
+ * shop.
  *
  * Stale products are hidden by default everywhere else (C2b), but not here
  * when the shop's own data is stale: the visitor asked for this shop, the note
  * in the header already says its data is old (F3), and the filter would
  * otherwise hide nearly everything, or show only the few products a fresher
  * shop also sells, which reads as the shop's catalogue having shrunk. The
- * "Checked recently" chip still turns it on. A shop that is up to date gets
+ * "Checked recently" in the filters panel still turns it on. A shop that is up to date gets
  * the usual default; its products are fresh through its own offers anyway.
  */
 export async function generateMetadata({
@@ -121,8 +125,9 @@ export default async function ShopPage({
 
       <Container className="flex flex-col gap-6 py-6 lg:gap-4">
         {supplier.top_categories.length > 0 && (
-          // Phones only: from `lg` the rail beside the results lists every
-          // category with its count, so this would say the same thing twice.
+          // Phones only, where the shop's band is short enough to leave it in
+          // view; from `lg` the band's department bar narrows instead, and the
+          // filters panel lists every category with its count.
           <section className="lg:hidden">
             <SectionHeading>Biggest categories here</SectionHeading>
             <ul className="overflow-hidden rounded-card border border-line bg-surface">
@@ -157,7 +162,15 @@ export default async function ShopPage({
               hideShop
             />
           ) : (
-            <NotAnswering />
+            <>
+              <NotAnswering />
+              {/* The panel still opens from the header: a new search keeps the shop. */}
+              <FiltersPanel
+                query={query}
+                levels={scopeLevels(query, { shopName: supplier.name, categoryLevel: false })}
+                categories={categoryChoice(query, data, names)}
+              />
+            </>
           )}
         </section>
 
@@ -181,8 +194,8 @@ export default async function ShopPage({
  * The contact details no longer take a band of their own, which pushed the
  * products below the fold.
  *
- * Search is the header's, with "This shop only" ticked
- * (components/header-search.tsx). The band had a "Search {shop}" field of its
+ * Search is the header's, with the shop ticked in its filters panel
+ * (components/header-search-field.tsx). The band had a "Search {shop}" field of its
  * own too: two search boxes on one screen ask the visitor to choose.
  */
 function ShopHeader({

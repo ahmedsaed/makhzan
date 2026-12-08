@@ -1,8 +1,9 @@
 import { HeaderSearchField } from "@/components/header-search-field";
-import type { RawParams } from "@/lib/results-query";
-import { carriedParams, searchScope } from "@/lib/search-scope";
+import { filtersInForce } from "@/lib/filters";
+import { parseResultsQuery, type RawParams } from "@/lib/results-query";
+import { searchScope } from "@/lib/search-scope";
 
-import { categoryName, one, shopName } from "../../_scope";
+import { categoryName, shopFacts } from "../../_scope";
 
 /** A shop's page: scoped to the shop, and to the category it is narrowed to. */
 export default async function Search({
@@ -15,16 +16,20 @@ export default async function Search({
   const { shop: encoded } = await params;
   const shop = decodeURIComponent(encoded);
   const raw = await searchParams;
-  const category = one(raw.category) ?? null;
-  const [name, categoryLabel] = await Promise.all([shopName(shop), categoryName(category)]);
+  const [facts, categoryLabel] = await Promise.all([
+    shopFacts(shop),
+    categoryName(parseResultsQuery(raw).category),
+  ]);
+  // As the page reads it: the path decides the shop.
+  const query = { ...parseResultsQuery(raw, { freshByDefault: facts.freshByDefault }), shop };
   const scope = searchScope({
     shop,
-    shopName: name,
-    domain: one(raw.domain),
-    category,
+    shopName: facts.name,
+    domain: query.domain,
+    category: query.category,
     categoryName: categoryLabel,
   });
-  return <HeaderSearchField scope={scope} carry={carriedParams(raw)} />;
+  return <HeaderSearchField scopeLabel={scope?.label} filters={filtersInForce(query)} />;
 }
 
 export const dynamic = "force-dynamic";

@@ -134,3 +134,27 @@ export function departmentTree(categories: Category[], selected: string | null =
   const children = group ? withTotals(categories.filter((c) => c.parent === group.ref)) : [];
   return { groups, group, children };
 }
+
+/**
+ * The category a department page is narrowed to: a `?category=` (`asked`) only
+ * when it is in this department's taxonomy and inside the page's own category
+ * (`selected`, on a group's or a category's page), else the page's own. One
+ * rule for the page's results and the header's scope and badge, so the two
+ * never disagree about where the visitor is.
+ */
+export function narrowedCategory(
+  categories: Category[],
+  selected: string | null,
+  asked: string | undefined,
+): string | undefined {
+  const parents = new Map(categories.map((c) => [c.ref, c.parent]));
+  const within = (ref: string, ancestor: string) => {
+    for (let at: string | null | undefined = ref; at; at = parents.get(at)) {
+      if (at === ancestor) return true;
+    }
+    return false;
+  };
+  return asked && parents.has(asked) && (!selected || within(asked, selected))
+    ? asked
+    : (selected ?? undefined);
+}
