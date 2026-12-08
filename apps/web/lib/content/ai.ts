@@ -121,9 +121,6 @@ const sections: ArticleSection[] = [
         ". Both are small, openly published models, and we use them only to answer a yes-or-no question about a pair of listings, never to chat or write. We run 4-bit compressed versions of both with llama.cpp, an open-source program for running models on your own computer. Until 27 November 2026 the first judge was Kev-4B; we replaced it when H2O-Lightning matched its accuracy on our test pairs.",
       ),
       p("They run on machines we own. Shop content is never sent to a hosted AI service."),
-      p(
-        "We have not trained or fine-tuned either model. Each is used as its publisher released it, with our instructions and our thresholds.",
-      ),
     ],
   },
   {
@@ -246,7 +243,7 @@ const sections: ArticleSection[] = [
     nav: "Shop content",
     blocks: [
       p(
-        "What shops publish is used only to show it on makhzan, with a link to the shop. We do not sell or license it, and we do not let anyone else train AI models on it: our robots.txt refuses the known AI training crawlers by name and asks every other crawler not to train on our pages. Search engines and AI assistants may still read our pages, as they can read the shops’ own.",
+        "What shops publish is used to run makhzan: to show it, with a link to the shop, and to match listings. We do not sell or license it, and we do not let anyone else train AI models on it: our robots.txt refuses the known AI training crawlers by name and asks every other crawler not to train on our pages. Search engines and AI assistants may still read our pages, as they can read the shops’ own.",
       ),
       p(
         "Questions about any of this: write to ",

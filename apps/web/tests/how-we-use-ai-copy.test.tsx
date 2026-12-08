@@ -58,9 +58,10 @@ describe("the how-we-use-ai copy", () => {
     expect(TEXT).not.toMatch(/cloudflare/i);
   });
 
-  it("does not promise more than is true of training", () => {
-    expect(TEXT).toContain("We have not trained or fine-tuned either model.");
-    expect(TEXT).not.toMatch(/never (?:be )?(?:trained|fine-tuned)/i);
+  it("makes no promise about training or fine-tuning our own models", () => {
+    // We will train and fine-tune models; the page must not say otherwise.
+    expect(TEXT).not.toMatch(/(?:not|never) (?:be )?(?:trained|fine-tuned)/i);
+    expect(TEXT).not.toMatch(/used only to show/i);
   });
 
   it("links how we crawl, contact and the general address, and nothing else", () => {
