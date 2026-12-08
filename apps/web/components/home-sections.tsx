@@ -204,18 +204,22 @@ export function HomeDepartments({ cards, rows }: { cards: DepartmentCard[]; rows
       </ul>
 
       {rest.length > 0 && (
-        <p className="mt-4 hidden text-sm leading-relaxed text-ink-2 md:block">
-          <span className="font-medium text-ink">Also: </span>
-          {rest.map((card, index) => (
-            <span key={card.domain}>
-              {index > 0 && ", "}
-              <Link href={routes.department(card.domain)} className="text-link hover:underline">
-                {card.label}
-              </Link>{" "}
-              <span className="text-ink-3 tabular">{formatCount(card.count)}</span>
-            </span>
-          ))}
-        </p>
+        <div className="mt-4 hidden items-start gap-2 md:flex">
+          <span className="flex h-9 shrink-0 items-center text-sm font-medium text-ink">Also:</span>
+          <ul className="flex flex-wrap gap-2">
+            {rest.map((card) => (
+              <li key={card.domain}>
+                <Link
+                  href={routes.department(card.domain)}
+                  className="flex h-9 items-center gap-1.5 rounded-full border border-line-strong bg-surface px-3.5 text-sm whitespace-nowrap text-ink hover:border-ink-3"
+                >
+                  {card.label}
+                  <span className="text-[13px] text-ink-3 tabular">{formatCount(card.count)}</span>
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </div>
       )}
     </section>
   );
