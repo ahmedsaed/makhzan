@@ -162,6 +162,8 @@ describe("robots.txt", () => {
     for (const path of FILTERED) expect(allowed(agent, path), path).toBe(false);
     expect(allowed(agent, "/search?q=servo")).toBe(false);
     expect(allowed(agent, "/api/search")).toBe(false);
+    expect(allowed(agent, "/mcp")).toBe(false);
+    expect(allowed(agent, "/llms.txt")).toBe(true);
   });
 
   it("refuses each filter in either position", () => {

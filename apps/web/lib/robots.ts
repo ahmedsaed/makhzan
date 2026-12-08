@@ -103,7 +103,9 @@ const FACETED_PATHS = ["/departments", "/shops"];
 /**
  * The general Disallow lines. Search is infinite query space with nothing a
  * department or category page does not list (search pages also say `noindex`);
- * `/api/` is the JSON the browser fetches, not a page.
+ * `/api/` is the JSON the browser fetches, not a page; `/mcp` is the MCP
+ * endpoint for agents (docs/mcp.md), which answers POSTs and is no page either.
+ * MCP clients are not crawlers and read no robots.txt for a tool call.
  *
  * A filter is refused wherever it sits in the query: `?sort=` first, or
  * `&sort=` after another parameter. `*` and `$` in paths are honoured by
@@ -115,7 +117,7 @@ export function disallowLines(): string[] {
   const facets = FACETED_PATHS.flatMap((path) =>
     FILTER_PARAMS.flatMap((param) => [`${path}*?${param}=`, `${path}*&${param}=`]),
   );
-  return ["/search", "/api/", ...facets].map((path) => `Disallow: ${path}`);
+  return ["/search", "/api/", "/mcp", ...facets].map((path) => `Disallow: ${path}`);
 }
 
 export function robotsTxt(sitemapUrl: string): string {
@@ -126,7 +128,8 @@ export function robotsTxt(sitemapUrl: string): string {
   const groups = [
     [
       "# Everyone: search engines and AI search/answer agents are welcome;",
-      "# filter combinations, search and the API are not pages (13 Nov 2026).",
+      "# filter combinations, search and the API are not pages (13 Nov 2026),",
+      "# nor is the MCP endpoint, /mcp (Dec 2026).",
       "User-agent: *",
       `Content-Signal: ${CONTENT_SIGNAL}`,
       ...general,
