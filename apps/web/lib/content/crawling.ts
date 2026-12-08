@@ -29,6 +29,8 @@
  * makhzanbot (the private sources.toml, since 2026-11-18), so the page does
  * not hedge about a browser User-Agent.
  */
+import type { Article, ArticleBlock, ArticleSection } from "@/lib/content/article";
+import { HOW_WE_CRAWL } from "@/lib/content/articles";
 import type { Rich } from "@/lib/content/prose";
 import { routes } from "@/lib/routes";
 
@@ -95,30 +97,17 @@ export const SECTION = {
 
 const at = (id: string) => `#${id}`;
 
-/**
- * One piece of a section. Paragraphs and lists are prose (`Rich`, with
- * `{site}` filled in by the page); the rest are the few things that are not:
- * a subheading with its own anchor, text to copy as it is, the example
- * request, and the live address list.
- */
-export type CrawlBlock =
-  | { kind: "p"; text: Rich; id?: string }
-  | { kind: "ul"; items: Rich[] }
-  | { kind: "h3"; id: string; title: string }
-  | { kind: "snippet"; snippet: string; name: string }
-  | { kind: "request" }
-  | { kind: "addresses" };
+/** The live parts the page fills in (`slot` blocks and sections). */
+export const SLOT = {
+  /** The example request, with the runtime origin in it. */
+  request: "request",
+  /** The published address list, or the sentence saying there is none. */
+  addresses: "addresses",
+  /** Crawler activity, a whole section of its own. */
+  activity: "activity",
+} as const;
 
-export type CrawlSection = {
-  id: string;
-  title: string;
-  /** Its name in the "On this page" list, when shorter than the title. */
-  nav?: string;
-  /** Empty for Crawler activity and Contact, which the page draws itself. */
-  blocks: CrawlBlock[];
-};
-
-const p = (...text: Rich): CrawlBlock => ({ kind: "p", text });
+const p = (...text: Rich): ArticleBlock => ({ kind: "p", text });
 
 /** The example request, line by line; `{site}` is filled in by the page. */
 export const REQUEST = {
@@ -132,19 +121,15 @@ export const REQUEST = {
   ],
 };
 
-export const crawlingContent = {
-  title: "How we crawl",
-  /** The page's description for search engines and link previews. */
-  description:
-    "How makhzan’s crawler, makhzanbot, reads Egyptian shops’ public websites: what it reads, how to recognise and verify it, how slowly it goes, what we keep, and how to change any of it.",
+export const crawlArticle: Article = {
+  ...HOW_WE_CRAWL,
+  updated: "8 December 2026",
   lead: [
     [
       "makhzan is a directory. It shows what Egyptian shops publish on their own websites and sends you to them to buy. Nothing is sold here, and no shop pays to appear. To show a shop’s products we have to read its site, and this page is the full account of how we do that: what we read, how to recognise our requests and check they are really ours, how slowly we go, what we keep, and how to change any of it. Further down, a live record shows what our crawler did on each shop’s site this week.",
     ],
     ["If any of this stops being true, we change the crawler or we change this page."],
-  ] satisfies Rich[],
-  contentsLabel: "On this page",
-
+  ],
   sections: [
     {
       id: SECTION.read,
@@ -171,7 +156,7 @@ export const crawlingContent = {
         p(
           "Our crawler is called makhzanbot, and every request we send to a shop comes from it. A request from makhzanbot looks like this:",
         ),
-        { kind: "request" },
+        { kind: "slot", name: SLOT.request },
         p(
           "Three things in it identify us. The User-Agent gives our name and the address of this page. The ",
           { mono: "From" },
@@ -191,7 +176,7 @@ export const crawlingContent = {
           "Every request makhzanbot sends is signed with Web Bot Auth, the IETF’s way for a crawler to prove who it is, built on HTTP message signatures (RFC 9421). Each request is signed afresh with our private key, and the signature expires a minute after it is made, so a copied signature is useless a minute later. Anyone can check a signature against our public key, and nobody without our private key can make one. That holds whichever address a request comes from, which is why the signature, not the address, is the proof. Many security services and web application firewalls can check Web Bot Auth signatures for you; any RFC 9421 library can check them by hand. Our public keys are published at:",
         ),
         { kind: "snippet", snippet: `${SITE}${KEY_DIRECTORY_PATH}`, name: "key directory URL" },
-        { kind: "addresses" },
+        { kind: "slot", name: SLOT.addresses },
       ],
     },
     {
@@ -309,7 +294,7 @@ export const crawlingContent = {
         },
       ],
     },
-    { id: SECTION.activity, title: "Crawler activity", blocks: [] },
+    { id: SECTION.activity, title: "Crawler activity", blocks: [], slot: SLOT.activity },
     {
       id: SECTION.suppliers,
       title: "If you run a shop",
@@ -325,8 +310,27 @@ export const crawlingContent = {
         ),
       ],
     },
-    { id: SECTION.contact, title: "Contact", blocks: [] },
-  ] satisfies CrawlSection[],
+    {
+      id: SECTION.contact,
+      title: "Contact",
+      blocks: [
+        p(
+          "Questions, corrections, or a request to change how we crawl your site: write to ",
+          { email: CONTACT_EMAIL },
+          ". To be removed, added or corrected, see ",
+          { link: "For suppliers", href: routes.forSuppliers() },
+          "; for anything else, ",
+          { link: "Contact", href: routes.contact() },
+          ".",
+        ),
+      ],
+    },
+  ] satisfies ArticleSection[],
+};
+
+/** The rest of the page's copy: the parts the page draws from live data. */
+export const crawlingContent = {
+  article: crawlArticle,
 
   /** The live address list's copy (GET /crawler/addresses), and its absence. */
   addresses: {
@@ -361,13 +365,6 @@ export const crawlingContent = {
     histogramLead:
       "Every gap between two requests to one site, all shops together, floored to the second.",
   } satisfies ActivityContent,
-
-  /** The closing paragraph; the page links For suppliers and Contact with `routes`. */
-  contact: {
-    lead: "Questions, corrections, or a request to change how we crawl your site: write to",
-    forSuppliers: "To be removed, added or corrected, see",
-    elsewhere: "; for anything else,",
-  },
 };
 
 export type CrawlingContent = typeof crawlingContent;

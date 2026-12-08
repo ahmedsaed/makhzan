@@ -3,19 +3,28 @@
  * its own words, and nothing about where the models run beyond "machines we
  * own".
  */
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 
-import { aiLead, aiSections, AI_PAGE_TITLE } from "@/lib/content/ai";
+import { aiArticle } from "@/lib/content/ai";
 import { HELLO_EMAIL } from "@/lib/content/contact";
 import { hrefsOf, plainText, type Rich } from "@/lib/content/prose";
 import { REASONS } from "@/lib/report";
 import { routes } from "@/lib/routes";
 import { AI_TITLE } from "@/lib/shop-view";
 
+const { lead: aiLead, sections: aiSections } = aiArticle;
 const RICH: Rich[] = [
   ...aiLead,
-  ...aiSections.flatMap((s) => s.blocks.flatMap((b) => (b.kind === "ul" ? b.items : [b.text]))),
+  ...aiSections.flatMap((s) =>
+    s.blocks.flatMap((b) =>
+      b.kind === "ul" || b.kind === "ol"
+        ? b.items
+        : b.kind === "p" || b.kind === "quote"
+          ? [b.text]
+          : [],
+    ),
+  ),
 ];
 const TEXT = [...aiSections.map((s) => s.title), ...RICH.map(plainText)].join("\n");
 
@@ -72,14 +81,15 @@ describe("the how-we-use-ai page", () => {
   it("renders its heading, sections and the rules as a quotation", async () => {
     const { default: HowWeUseAiPage } = await import("@/app/(site)/how-we-use-ai/page");
     const { container } = render(<HowWeUseAiPage />);
-    expect(screen.getByRole("heading", { level: 1, name: AI_PAGE_TITLE })).toBeVisible();
+    expect(screen.getByRole("heading", { level: 1, name: aiArticle.title })).toBeVisible();
     for (const section of aiSections) {
       expect(screen.getByRole("heading", { level: 2, name: section.title })).toBeVisible();
     }
     expect(container.querySelector("blockquote")).toHaveTextContent(
       "unless a stated fact contradicts",
     );
-    expect(screen.getByRole("link", { name: "How we crawl" })).toHaveAttribute(
+    const notAi = container.querySelector("#not-ai") as HTMLElement;
+    expect(within(notAi).getByRole("link", { name: "How we crawl" })).toHaveAttribute(
       "href",
       "/how-we-crawl",
     );

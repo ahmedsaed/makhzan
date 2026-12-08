@@ -4,7 +4,7 @@
  */
 import { describe, expect, it } from "vitest";
 
-import { crawlingContent, SECTION } from "@/lib/content/crawling";
+import { crawlArticle, crawlingContent, SECTION } from "@/lib/content/crawling";
 import { routes } from "@/lib/routes";
 
 /** Every prose string in the copy, leaving out text to copy as it is and link targets. */
@@ -29,7 +29,7 @@ function hrefs(value: unknown, key = ""): string[] {
 }
 
 const TEXT = prose(crawlingContent).join("\n");
-const keep = crawlingContent.sections.find((s) => s.id === SECTION.keep)!;
+const keep = crawlArticle.sections.find((s) => s.id === SECTION.keep)!;
 
 describe("the how-we-crawl copy", () => {
   it("states each sentence once", () => {
@@ -54,7 +54,7 @@ describe("the how-we-crawl copy", () => {
   });
 
   it("lists the sections in page order, Crawler activity in its place", () => {
-    expect(crawlingContent.sections.map((s) => s.id)).toEqual([
+    expect(crawlArticle.sections.map((s) => s.id)).toEqual([
       SECTION.read,
       SECTION.verify,
       SECTION.robots,

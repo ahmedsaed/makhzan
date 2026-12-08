@@ -25,28 +25,20 @@
  * Never named here: hosts, addresses, the network the models sit on, or the
  * hardware they run on. tests/how-we-use-ai-copy.test.ts holds the page to that.
  */
+import type { Article, ArticleBlock, ArticleSection } from "@/lib/content/article";
+import { HOW_WE_USE_AI } from "@/lib/content/articles";
 import { HELLO_EMAIL, REPORT_LABEL } from "@/lib/content/contact";
 import type { Rich } from "@/lib/content/prose";
 import { REASONS } from "@/lib/report";
 import { routes } from "@/lib/routes";
 import { AI_TITLE } from "@/lib/shop-view";
 
-export const AI_PAGE_TITLE = "How we use AI";
-
-export const AI_DESCRIPTION =
-  "makhzan uses small AI models, run on its own machines, for one job: deciding whether two shops’ listings are the same product. What they see, what they decide, and what overrules them.";
-
-export type AiBlock =
-  { kind: "p"; text: Rich } | { kind: "ul"; items: Rich[] } | { kind: "quote"; text: Rich };
-
-export type AiSection = { id: string; title: string; blocks: AiBlock[] };
-
-const p = (...text: Rich): AiBlock => ({ kind: "p", text });
-const ul = (...items: Rich[]): AiBlock => ({ kind: "ul", items });
+const p = (...text: Rich): ArticleBlock => ({ kind: "p", text });
+const ul = (...items: Rich[]): ArticleBlock => ({ kind: "ul", items });
 
 const offersNotSame = REASONS.find((r) => r.key === "offers_not_same")!.title;
 
-export const aiLead: Rich[] = [
+const lead: Rich[] = [
   [
     "makhzan uses AI for one job: deciding whether two listings from different shops are the same product, so that one page can show both shops’ offers side by side. Everything else on makhzan, from reading a shop’s prices to sorting products into categories to ordering search results, is done by rules we wrote, and some of it by people.",
   ],
@@ -55,10 +47,11 @@ export const aiLead: Rich[] = [
   ],
 ];
 
-export const aiSections: AiSection[] = [
+const sections: ArticleSection[] = [
   {
     id: "problem",
     title: "The problem: the same part, described differently",
+    nav: "The problem",
     blocks: [
       p(
         "Egyptian shops describe the same part in different ways. One calls it “ESP32 Development Board 30 pin”, another “ESP-WROOM-32 DevKit V1 Type-C”, a third writes the title in Arabic. Most of makhzan’s matching is done by rules: we read part numbers out of titles, and put two shops’ listings on one page when they share a part number and their titles agree. Rules are predictable, but they are cautious by design, and they miss two listings of the same part that are worded too differently.",
@@ -71,6 +64,7 @@ export const aiSections: AiSection[] = [
   {
     id: "pipeline",
     title: "What happens to a pair of listings",
+    nav: "A pair of listings",
     blocks: [
       p(
         { strong: "Finding candidates." },
@@ -95,6 +89,7 @@ export const aiSections: AiSection[] = [
   {
     id: "inputs",
     title: "What the models see, and what they do not",
+    nav: "What the models see",
     blocks: [
       p(
         "For each listing, the models see these fields, each labelled, with “not stated” where the shop gives nothing: the title, the category, the brand, the part number, the pack size (read from the title), the specifications and the description. The first model reads the first 150 words of the description, the second all of it; in the rare case a description is too long for the second model, it is cut from the end.",
@@ -134,6 +129,7 @@ export const aiSections: AiSection[] = [
   {
     id: "checked",
     title: "How we checked it before trusting it",
+    nav: "How we checked it",
     blocks: [
       p(
         "Before AI matching went live, we built a set of several hundred pairs of real listings and labelled each by hand, “same” or “not the same”, by the rules above. The models’ thresholds were chosen against those labels. On that set, the current pair of judges matched 229 pairs, of which 227 were right; the two they got wrong were borderline cases even for us.",
@@ -170,6 +166,7 @@ export const aiSections: AiSection[] = [
   {
     id: "on-the-site",
     title: "How to tell on the site",
+    nav: "On the site",
     blocks: [
       p(
         "An offer that is on a product page only because AI matched it carries a small AI badge, “",
@@ -246,6 +243,7 @@ export const aiSections: AiSection[] = [
   {
     id: "shop-content",
     title: "AI and shop content",
+    nav: "Shop content",
     blocks: [
       p(
         "What shops publish is used only to show it on makhzan, with a link to the shop. We do not sell or license it, and we do not let anyone else train AI models on it: our robots.txt refuses the known AI training crawlers by name and asks every other crawler not to train on our pages. Search engines and AI assistants may still read our pages, as they can read the shops’ own.",
@@ -260,3 +258,10 @@ export const aiSections: AiSection[] = [
     ],
   },
 ];
+
+export const aiArticle: Article = {
+  ...HOW_WE_USE_AI,
+  updated: "8 December 2026",
+  lead,
+  sections,
+};

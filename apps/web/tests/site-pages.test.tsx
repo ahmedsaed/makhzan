@@ -10,7 +10,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { Category, Stats } from "@/lib/api";
 import { aboutLead, aboutSections, CATALOGUE_FALLBACK, catalogueLine } from "@/lib/content/about";
 import { contactRoutes, HELLO_EMAIL } from "@/lib/content/contact";
-import { CONTACT_EMAIL } from "@/lib/content/crawling";
+import { CONTACT_EMAIL, crawlArticle } from "@/lib/content/crawling";
 import { faqGroups, faqJsonLd } from "@/lib/content/faq";
 import { privacySections } from "@/lib/content/privacy";
 import { hrefsOf, plainText, type Rich } from "@/lib/content/prose";
@@ -323,8 +323,10 @@ describe("links to /contact", () => {
   });
 
   it("from /how-we-crawl, without naming Cloudflare", () => {
+    const contact = crawlArticle.sections.find((s) => s.id === "contact")!;
+    const rich = contact.blocks.flatMap((b) => (b.kind === "p" ? [b.text] : []));
+    expect(rich.flatMap(hrefsOf)).toContain("/contact");
     const page = readFileSync(join(__dirname, "..", "app/(site)/how-we-crawl/page.tsx"), "utf8");
-    expect(page).toContain("href={routes.contact()}");
     expect(page).not.toMatch(/cloudflare/i);
   });
 });

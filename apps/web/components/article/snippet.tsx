@@ -5,9 +5,8 @@ import { useEffect, useState, useSyncExternalStore } from "react";
 import { cn } from "@/lib/utils";
 
 /**
- * The one thing on /how-we-crawl that needs JavaScript, and the page is whole
- * without it: text to copy as it is, which without JavaScript you select by
- * hand.
+ * An article's text to copy as it is (a User-Agent, a robots.txt block).
+ * Whole without JavaScript, when you select it by hand.
  */
 
 const noop = () => () => {};
