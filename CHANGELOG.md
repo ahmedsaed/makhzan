@@ -21,9 +21,10 @@ This file starts at `1.0.0`. Everything before it is in the git history and
 ### Fixed
 
 - Department and shop pages have one search box, not two. The header's field
-  searches inside the department or shop, with an "Only in Tools" or "This shop
-  only" box to search everywhere instead, and keeps that scope with JavaScript
-  off. On a phone the box sits under the field rather than squeezing it.
+  searches inside the department or shop while its "Only in Tools" or "This shop
+  only" box is ticked; untick it to search everywhere. This works with
+  JavaScript off too. On a phone the box sits under the field rather than
+  squeezing it.
 
 ## [1.0.0] — 2026-12-08
 
