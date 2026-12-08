@@ -19,6 +19,7 @@ from makhzan_schemas.search import (
     FACET_MAX_VALUES,
     FILTERABLE_ATTRIBUTES,
     MEMBER_ATTRIBUTES,
+    RANKING_RULES,
     SEARCHABLE_ATTRIBUTES,
     build_product_document,
 )
@@ -540,3 +541,34 @@ def test_ensure_index_counts_every_category_in_a_facet():
     cap = client.products.settings["faceting"]["maxValuesPerFacet"]
     assert cap == FACET_MAX_VALUES
     assert cap >= 400, "comfortably above the taxonomy's ~200 categories and groups"
+
+
+def test_ensure_index_puts_the_requested_sort_right_after_matched_words():
+    """Meilisearch's default ranks `sort` fifth, where it only breaks ties among
+    hits equal on typo, proximity and attribute: "price low first" then came
+    back 230, 23, 25, 30, 40, 53.79, 10, 15. The real ordering is pinned in
+    test_search_ranking.py against a real Meilisearch."""
+    client = FakeClient()
+    ensure_index(client)
+    rules = client.products.settings["rankingRules"]
+    assert rules == RANKING_RULES
+    assert rules[:2] == ["words", "sort"]
+    assert sorted(rules) == sorted(
+        ["words", "typo", "proximity", "attribute", "sort", "exactness"]
+    ), "every built-in rule kept, none added"
+
+
+def test_a_ranking_rules_change_alone_queues_no_reindex():
+    """Ranking rules apply at search time; the documents need nothing."""
+    client = FakeClient()
+    ensure_index(client)
+    client.products.settings["rankingRules"] = [
+        "words",
+        "typo",
+        "proximity",
+        "attribute",
+        "sort",
+        "exactness",
+    ]
+    assert ensure_index(client) is False
+    assert client.products.settings["rankingRules"] == RANKING_RULES

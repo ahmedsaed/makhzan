@@ -269,7 +269,9 @@ the rows above it show). A row left with fewer than four cards is not shown.
 - "Top categories for “query”" above the results.
 - A toolbar: the count, "N more out of stock" and "N more out of date" (one click on
   either shows them), sort (best match, price low first, most shops, recently checked)
-  and the list/grid toggle. Each count is exactly what its own click adds: a product
+  and the list/grid toggle. A sort orders within how many of the query's words a
+  result matches: everything matching all of them first, in the chosen order, then the
+  rest, in the chosen order (`RANKING_RULES` in `makhzan_schemas.search`). Each count is exactly what its own click adds: a product
   both out of stock and out of date is in neither, and turns up under the other link
   once one filter is off. A page whose every match is hidden says which filter hid
   them and offers them; when only both together did, it offers "Show all N".

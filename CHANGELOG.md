@@ -45,6 +45,11 @@ This file starts at `1.0.0`. Everything before it is in the git history and
 
 ### Fixed
 
+- Sorting search results by price, number of shops or last checked now really
+  orders them. "Price low first" used to show prices like 230, 23, 25, 53.79, 10,
+  15; now results that match every word you typed come first, cheapest first, then
+  those matching fewer words, also cheapest first. The same applies to the MCP
+  `search_products` tool's sorts. "Best match" order is unchanged.
 - A new search keeps where you are. Searching from a category page used to search
   its whole department, and searching from filtered results kept only the query.
   Now the category, department or shop you narrowed to is kept, and the search
