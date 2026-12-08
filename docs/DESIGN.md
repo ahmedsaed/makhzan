@@ -50,7 +50,7 @@ Measured on 60.9k active listings (November 2026).
 ## Pages
 
 ```
-/                               Home: search and examples, departments, sold by several shops, the shops, how it works
+/                               Home: search and examples, departments, product rows (this week's changes, sold by several shops, category shelves), the shops, how it works
 ├── /search?q=…                 Results (list or grid), top categories, filters
 │   └── /products/{id}-{slug}   Product: one shop, or several (offers list)
 │       └── shop's own page ↗   the only exit
@@ -102,11 +102,47 @@ pages.
 and a row of example searches, each checked to return results. Then the departments: on
 phones as rows (an object photo, the department, its count, its top categories in words),
 the top 8 then "All 18 departments"; from `md` as cards, four across on desktop, whose
-biggest categories are links, with the remaining departments named underneath. Then "Sold
-by several shops" (a row of products with 2+ shops and their price ranges), the shops
-(products, in stock, last checked), "How makhzan works" in three steps (beside the
+biggest categories are links, with the remaining departments named underneath. Then rows
+of products: "Lower prices this week", "Back in stock", "Newly listed", "Sold by several
+shops" (products with 2+ shops and their price ranges), and three category shelves; then
+the shops (products, in stock, last checked), "How makhzan works" in three steps (beside the
 search on desktop, lower down on phones) and a note for shop owners. Every block spans
 the page container on desktop; each section is left out when its fetch fails.
+
+**Home's product rows** (`apps/api/app/home.py`, `GET /home/changes` and `/home/shelves`;
+owner, December 2026). Every card is the ordinary result card, unchanged: no "was EGP X",
+no "back since", no extra line, so C3 holds (the price shown is the current one). A row's
+header is its heading and, where a page lists the rest, "See all →"; no lead, no count.
+Six cards on desktop, four on phones. Every row shows what search shows by default: in
+stock, checked within 45 days (C2b), listed, from a shop that is shown. At most two
+products from any one shop per row, and no product twice on the page (a row skips what
+the rows above it show). A row left with fewer than four cards is not shown.
+- **Lower prices this week**: the product's lowest in-stock price fell in the 7 days up
+  to makhzan's latest reading by at least 5% *and* at least EGP 1, against the lowest
+  in-stock price makhzan read just before, and the offer that sets it now was itself
+  read cheaper. A cheaper shop joining, or coming back into stock, is not a drop.
+- **Back in stock**: an offer read in stock in those 7 days after at least 3 days out
+  (archived counts as out), still in stock, and no other offer of the product was in
+  stock when it came back. A shorter outage is mostly a misread: a listing is read at
+  most daily, and one shop's first crawl read 2,055 listings out and in again within
+  30 hours.
+- **Newly listed**: the product's first appearance, the earliest `first_seen_at` over
+  every listing ever filed on it or on a product merged into it (archived and hidden
+  ones too), falls in the 7 days; not from a shop's first crawl (its first 14 days),
+  not a listing the same shop had before under the same page or title (a re-keyed
+  product), not a split-off or a revival. `Listing.first_seen_at` alone is not enough:
+  on 8 December 2026 a new shop's whole catalogue looked new.
+- **Sold by several shops**: as above, with its lead and count.
+- **Category shelves**: three leaf categories, chosen by rule, never by hand: those whose
+  in-stock, recently checked products have in-stock offers from 3+ shops and fill 6+
+  cards after the per-shop cap; each from a different department. Departments take
+  turns by ISO week (alphabetical, week n starts at department n mod D), and so do a
+  department's categories, so the choice is fixed for a week and every qualifying
+  category comes round. Cards: photo first, then most shops, then most recently
+  changed. "See all →" opens the category page.
+- The change rows have no "See all": no page lists them. The rows are cached an hour
+  (the API in process, the web's fetch cache ten minutes); they change with the daily
+  crawl.
 
 **Results (search, department, category, shop search).**
 - A chip bar with the everyday filters, **In stock** and **Checked recently** (both
