@@ -51,6 +51,7 @@ export const routes = {
   shop: (slug: string) => `/shops/${encodeURIComponent(slug)}`,
   howWeCrawl: () => "/how-we-crawl",
   howWeUseAi: () => "/how-we-use-ai",
+  forAiAssistants: () => "/for-ai-assistants",
   forSuppliers: () => "/for-suppliers",
   privacy: () => "/privacy",
   about: () => "/about",

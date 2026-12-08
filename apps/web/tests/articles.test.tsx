@@ -10,13 +10,14 @@ import { describe, expect, it } from "vitest";
 
 import { ArticleLayout } from "@/components/article/article-layout";
 import { SiteFooter } from "@/components/site-footer";
+import { agentsArticle } from "@/lib/content/agents";
 import { aiArticle } from "@/lib/content/ai";
 import { type Article, articleContents, articleIds } from "@/lib/content/article";
 import { ARTICLES } from "@/lib/content/articles";
 import { crawlArticle } from "@/lib/content/crawling";
 
 /** Every article's copy. A new article joins this list and the registry. */
-const ALL: Article[] = [crawlArticle, aiArticle];
+const ALL: Article[] = [crawlArticle, aiArticle, agentsArticle];
 
 describe("the article registry", () => {
   it("has copy for every registered article, and an entry for every article's copy", () => {

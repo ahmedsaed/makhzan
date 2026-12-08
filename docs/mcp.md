@@ -133,18 +133,24 @@ eras, and the Host check, body cap, kill switch and limits.
 
 ## Discovery
 
-- `apps/api/app/mcp/server.json`: the official MCP Registry entry
-  (`dev.merope.makhzan/makhzan`), **prepared, not published** (see below). Bump
-  `version` with `server.VERSION` (a test holds them equal).
-- `/llms.txt` (`apps/web/lib/llms.ts`): names `/mcp` and its tools only while
-  `MCP_ENABLED` is on.
+- The official MCP Registry: published as `dev.merope.makhzan/makhzan` from
+  `apps/api/app/mcp/server.json` (8 December 2026). Bump `version` with
+  `server.VERSION` (a test holds them equal) and publish again to change it.
+- `/for-ai-assistants` (`apps/web/lib/content/agents.ts`): the public page about
+  the server, for people connecting an assistant and for developers. It is the
+  documentation URL the AI apps' directories ask for. It is listed in the
+  footer and the sitemap, like every article.
+- A browser opening `/mcp` (an `Accept` with `text/html`) is redirected there
+  (`apps/web/next.config.ts`); MCP clients never ask for HTML and reach the server.
+- `/llms.txt` (`apps/web/lib/llms.ts`): names `/mcp`, its tools and that page
+  only while `MCP_ENABLED` is on.
 - robots.txt disallows `/mcp` (no page; MCP clients do not read robots.txt).
-- Not done, deliberately: a public `/developers/mcp` docs page (the Claude
-  Connectors Directory requires one before submission), RFC 9727
-  `/.well-known/api-catalog`, the Server Card and `ai-catalog.json` proposals,
-  directory submissions.
+- Not listed by the registry alone: Claude's and ChatGPT's directories do not
+  read it, and each takes its own submission (below).
+- Not done, deliberately: RFC 9727 `/.well-known/api-catalog`, and the Server
+  Card and `ai-catalog.json` proposals.
 
-## Publishing to the MCP Registry (owner, when ready)
+## Publishing to the MCP Registry (owner)
 
 The name `dev.merope.makhzan/...` is proved by HTTP authentication: the registry
 fetches `https://makhzan.merope.dev/.well-known/mcp-registry-auth` (GET,
@@ -194,3 +200,26 @@ public key ever reaches the server.
 
    Publish only once `MCP_ENABLED=true` in production: a registry entry must be
    publicly reachable. To rotate the key, repeat 1-3 with a new one.
+
+## Claude's and ChatGPT's directories (owner)
+
+Neither reads the MCP Registry; each is its own submission, reviewed by hand or
+by scan. Both accept a server with no authentication for public data. As of
+8 December 2026:
+
+- **Claude** (Connectors Directory): `https://claude.ai/directory/manage` →
+  Submit new → MCP connector, from a paid plan (an Owner on Team/Enterprise).
+  Needs: a title and `readOnlyHint` on every tool (we have both), a
+  documentation URL (`/for-ai-assistants`), the privacy policy
+  (`/privacy#agents`), a support contact, an icon, 1–5 categories, and the data
+  handling answer "our own service". Listed as Community after automated
+  checks; Anthropic may escalate to Verified review. Docs:
+  `https://claude.com/docs/directory/publish`.
+- **ChatGPT** (plugins): `https://platform.openai.com/plugins`, by an
+  organization owner after individual or business verification. Needs:
+  domain verification at `/.well-known/openai-apps-challenge` (not served yet;
+  add it like the registry proof when submitting), `readOnlyHint`,
+  `destructiveHint` and `openWorldHint` set explicitly (we do), website,
+  support, privacy and terms URLs, a square logo, 5 positive and 3 negative test
+  prompts, a video walkthrough, and the countries it is offered in. No widget
+  is required. Docs: `https://developers.openai.com/plugins/deploy/submission`.

@@ -12,6 +12,21 @@ const nextConfig: NextConfig = {
     "/**": ["./assets/fonts/*.ttf"],
   },
 
+  // A person who opens the MCP endpoint in a browser gets the page about it,
+  // not the server's JSON refusal. Only a request asking for HTML: MCP
+  // clients send `Accept: application/json, text/event-stream`, and still
+  // reach the rewrite below. Temporary, so no browser caches it.
+  async redirects() {
+    return [
+      {
+        source: "/mcp",
+        has: [{ type: "header", key: "accept", value: ".*text/html.*" }],
+        destination: "/for-ai-assistants",
+        permanent: false,
+      },
+    ];
+  },
+
   // Proxy /api/* to the backend over the internal network so the API is never
   // exposed publicly and browser calls stay same-origin (no CORS). The browser
   // hits the relative "/api"; the Next server forwards to API_INTERNAL_URL.

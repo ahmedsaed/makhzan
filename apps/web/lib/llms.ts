@@ -49,6 +49,8 @@ export function llmsTxt(origin: string, { mcp }: { mcp: boolean }): string {
         "or key, rate-limited per client. Claude Code: " +
         `\`claude mcp add --transport http makhzan ${site}/mcp\``,
       ...MCP_TOOLS.map(([name, what]) => `  - \`${name}\`: ${what}`),
+      `- [makhzan for AI assistants](${site}/for-ai-assistants): connecting Claude, ChatGPT ` +
+        "and other apps; limits and fair use",
     );
   }
   lines.push(
