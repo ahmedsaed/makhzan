@@ -250,6 +250,23 @@ def member_fields(members: Iterable[MemberText]) -> dict[str, list[str]]:
     }
 
 
+def ancestry(category_id, tree: dict) -> list[str]:
+    """The refs of a category and every ancestor above it, leaf first.
+
+    `tree` maps a category id to its (ref, parent id). Stops at a cycle rather
+    than looping: a corrupt parent pointer must not hang a reindex.
+    """
+    refs: list[str] = []
+    seen: set = set()
+    current = category_id
+    while current is not None and current in tree and current not in seen:
+        seen.add(current)
+        ref, current = tree[current]
+        if ref:
+            refs.append(ref)
+    return refs
+
+
 def build_product_document(
     product: "Product",
     category_slug: str | None,
