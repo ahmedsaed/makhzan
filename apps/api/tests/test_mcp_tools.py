@@ -456,3 +456,22 @@ async def test_a_hidden_shop_has_no_profile(server, db):
     async with Client(server) as client:
         result = await client.call_tool("get_shop", {"slug": "shop-h"})
     assert result.is_error and "+20225750000" not in error_text(result)
+
+
+# --- the registry entry -------------------------------------------------------------------------
+
+
+def test_the_registry_entry_matches_the_server():
+    """app/mcp/server.json, for the official MCP Registry (prepared, not
+    published: docs/mcp.md). Its schema's limits that have bitten: a 100-character
+    description, one slash in the name."""
+    from pathlib import Path
+
+    from app.mcp.main import DEFAULT_SITE_URL, PATH
+    from app.mcp.server import VERSION
+
+    entry = json.loads((Path(__file__).parents[1] / "app/mcp/server.json").read_text())
+    assert entry["version"] == VERSION
+    assert entry["remotes"] == [{"type": "streamable-http", "url": DEFAULT_SITE_URL + PATH}]
+    assert entry["name"].count("/") == 1 and entry["name"].startswith("dev.merope.makhzan/")
+    assert len(entry["description"]) <= 100 and len(entry["title"]) <= 100
