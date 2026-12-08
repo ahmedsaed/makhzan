@@ -20,9 +20,12 @@ import { cn } from "@/lib/utils";
  * `panel` is the filters panel's category tree (components/place-tree.tsx),
  * one element for every width: below `md` the phone sheet's look (the owner's
  * sheet-motion mockup, option A), the row and the control two tinted buttons,
- * 44px each, 8px corners and 6px apart, the control a funnel drawn in the
- * category icons' style that fills solid in `chip-on` while open (150ms); from
- * `md` the sidebar's plain rows and chevron. The children open by grid rows,
+ * 44px each, 8px corners and 6px apart, the control a chevron that fills
+ * solid in `chip-on` while open (150ms); from `md` the sidebar's plain rows and
+ * chevron. A chevron, not a funnel: the funnel is the search field's filters
+ * button, and this control only shows the categories under a row. Every
+ * level's control sits in one column: the fold's list gives back on its end
+ * side the padding it keeps for the focus ring. The children open by grid rows,
  * 0fr to 1fr over 250ms, nothing measured; folded, they stay in the page but
  * `inert`. Its rows are radios, not links, so a folded branch would be out of
  * reach without JavaScript: the server draws every branch open, and the fold
@@ -70,7 +73,7 @@ export function TreeGroup({
           <div className="min-w-0 flex-1">{head}</div>
           <button
             {...control}
-            data-funnel
+            data-fold-toggle
             className={cn(
               "grid size-11 shrink-0 place-items-center rounded-md transition-colors duration-150 md:size-9",
               open
@@ -79,13 +82,10 @@ export function TreeGroup({
               "md:hover:bg-ground md:hover:text-ink",
             )}
           >
-            <span className="md:hidden">
-              <Funnel />
-            </span>
             <ChevronDown
               aria-hidden="true"
               className={cn(
-                "hidden size-4 transition-transform md:block",
+                "size-[18px] transition-transform md:size-4",
                 open ? "rotate-0" : "-rotate-90",
               )}
             />
@@ -132,7 +132,10 @@ function Fold({ id, open, children }: { id: string; open: boolean; children: Rea
         open ? "grid-rows-[1fr]" : "grid-rows-[0fr]",
       )}
     >
-      <div inert={!open} className="min-h-0 overflow-hidden">
+      {/* `-me-1` gives back the list's `pe-1`: the clip still leaves a
+          category's focus ring room, and the rows end where their parent's
+          do, so every level's fold control lines up in one column. */}
+      <div inert={!open} className="-me-1 min-h-0 overflow-hidden">
         <div
           className={cn(
             "transition-opacity",
@@ -150,28 +153,5 @@ function Fold({ id, open, children }: { id: string; open: boolean; children: Rea
         </div>
       </div>
     </div>
-  );
-}
-
-/**
- * A funnel on the 24 grid, one 1.5 stroke, round caps and joins, no fill,
- * `currentColor`: the category icons' style (docs/DESIGN.md, S7).
- */
-export function Funnel() {
-  return (
-    <svg
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth={1.5}
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      aria-hidden="true"
-      focusable="false"
-      data-icon="funnel"
-      className="size-[18px]"
-    >
-      <path d="M3.5 5h17l-6.5 7.5V18l-4 2v-7.5z" />
-    </svg>
   );
 }

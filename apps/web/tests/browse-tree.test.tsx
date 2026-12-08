@@ -199,7 +199,7 @@ describe("the browse tree", () => {
       expect(region).toHaveAttribute("role", "list");
       expect(region.parentElement).toBe(node);
     }
-    expect(document.querySelector("button[data-funnel]")).toBeNull();
+    expect(document.querySelector("button[data-fold-toggle]")).toBeNull();
     expect(document.querySelector(".bg-tint")).toBeNull();
   });
 });
@@ -212,38 +212,38 @@ describe("the filters panel's category tree (the sheet's option A on a phone)", 
     );
   }
 
-  it("makes a group two separate buttons below md: its row and a funnel, 44px", () => {
+  it("makes a group two separate buttons below md: its row and a chevron, 44px", () => {
     panelTree("electronics:resistors");
     const node = document.querySelector("[data-tree-node='electronics:power']")!;
     const row = node.querySelector("[data-place='electronics:power']")!;
-    const funnel = node.querySelector("button[data-funnel]")!;
+    const toggle = node.querySelector("button[data-fold-toggle]")!;
     expect(row.tagName).toBe("LABEL");
-    expect(row.contains(funnel) || funnel.contains(row)).toBe(false);
-    expect(funnel.parentElement!.className).toMatch(/\bgap-1\.5\b/);
-    for (const el of [row, funnel]) {
+    expect(row.contains(toggle) || toggle.contains(row)).toBe(false);
+    expect(toggle.parentElement!.className).toMatch(/\bgap-1\.5\b/);
+    for (const el of [row, toggle]) {
       expect(el.className).toMatch(/\bbg-tint\b/);
       expect(el.className).toMatch(/\brounded-md\b/);
     }
     expect(row.className).toMatch(/\bmin-h-11\b/);
     expect(row.className).toMatch(/\bmd:min-h-9\b/);
-    expect(funnel.className).toMatch(/\bsize-11\b/);
-    expect(funnel.querySelector("svg[data-icon='funnel']")).not.toBeNull();
-    expect(funnel).toHaveAccessibleName("Subcategories of Power");
-    expect(funnel).toHaveAttribute("aria-expanded", "false");
+    expect(toggle.className).toMatch(/\bsize-11\b/);
+    expect(toggle.querySelector("svg.lucide-chevron-down")).not.toBeNull();
+    expect(toggle).toHaveAccessibleName("Subcategories of Power");
+    expect(toggle).toHaveAttribute("aria-expanded", "false");
   });
 
-  it("opens the picked place's branch, its funnel filled; a click opens another", () => {
+  it("opens the picked place's branch, its chevron filled; a click opens another", () => {
     panelTree("electronics:resistors");
-    const funnel = (ref: string) =>
-      document.querySelector(`[data-tree-node='${ref}'] button[data-funnel]`)!;
+    const toggle = (ref: string) =>
+      document.querySelector(`[data-tree-node='${ref}'] button[data-fold-toggle]`)!;
     for (const ref of ["electronics", "electronics:components"]) {
-      expect(funnel(ref)).toHaveAttribute("aria-expanded", "true");
-      expect(funnel(ref).className).toMatch(/\bbg-chip-on\b/);
+      expect(toggle(ref)).toHaveAttribute("aria-expanded", "true");
+      expect(toggle(ref).className).toMatch(/\bbg-chip-on\b/);
     }
-    expect(funnel("electronics:power")).toHaveAttribute("aria-expanded", "false");
-    expect(funnel("undrawn-dept")).toHaveAttribute("aria-expanded", "false");
-    fireEvent.click(funnel("electronics:power"));
-    expect(funnel("electronics:power")).toHaveAttribute("aria-expanded", "true");
+    expect(toggle("electronics:power")).toHaveAttribute("aria-expanded", "false");
+    expect(toggle("undrawn-dept")).toHaveAttribute("aria-expanded", "false");
+    fireEvent.click(toggle("electronics:power"));
+    expect(toggle("electronics:power")).toHaveAttribute("aria-expanded", "true");
   });
 
   it("keeps a folded branch's rows in the page, inert, folded by grid rows", () => {
@@ -254,7 +254,7 @@ describe("the filters panel's category tree (the sheet's option A on a phone)", 
     expect(fold.className).toMatch(/grid-rows-\[0fr\]/);
     expect(fold.querySelector("input[value='electronics:solar']")).not.toBeNull();
     expect(fold.firstElementChild).toHaveAttribute("inert");
-    fireEvent.click(power.querySelector("button[data-funnel]")!);
+    fireEvent.click(power.querySelector("button[data-fold-toggle]")!);
     expect(fold.className).toMatch(/grid-rows-\[1fr\]/);
     expect(fold.firstElementChild).not.toHaveAttribute("inert");
   });

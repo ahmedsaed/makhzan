@@ -446,7 +446,8 @@ test.describe("both themes", () => {
   }
 });
 
-// The owner's sheet-motion mockup, option A with the funnel (18 November 2026),
+// The owner's sheet-motion mockup, option A (18 November 2026), its fold control a
+// chevron since December (the funnel is the search field's filters button),
 // first the Browse sheet's, now the filters panel's category tree on a phone.
 test.describe("the panel's tree on a phone, option A", () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true });
@@ -466,7 +467,7 @@ test.describe("the panel's tree on a phone, option A", () => {
     const node = sheet.locator("[data-tree-node='seals-bearings:transmission']");
     await node.scrollIntoViewIfNeeded();
     const name = node.locator("[data-place='seals-bearings:transmission']");
-    const funnel = node.locator("button[data-funnel]");
+    const funnel = node.locator("button[data-fold-toggle]");
     const n = (await name.boundingBox())!;
     const f = (await funnel.boundingBox())!;
     expect(Math.round(n.height)).toBe(44);
@@ -484,11 +485,25 @@ test.describe("the panel's tree on a phone, option A", () => {
     expect(ns.bg).not.toMatch(/rgba\(0, 0, 0, 0\)/);
     expect(ns.radius).toBe("8px");
     expect(fs.radius).toBe("8px");
-    await expect(funnel.locator("svg[data-icon='funnel'] path")).toHaveCount(1);
+    await expect(funnel.locator("svg.lucide-chevron-down")).toHaveCount(1);
     await expect(funnel).toHaveAccessibleName("Subcategories of Bearings & Transmission");
   });
 
-  test("an open group's funnel fills solid in chip-on", async ({ page }) => {
+  test("every level's chevron sits in one column", async ({ page }) => {
+    const sheet = await openSheet(page);
+    // Seals & Bearings is open (department), and Seals & Gaskets inside it
+    // (group): a department's chevron and its group's end at the same x.
+    const toggles = sheet.locator("button[data-fold-toggle]:visible");
+    const ends = new Set<number>();
+    for (const toggle of await toggles.all()) {
+      const box = await toggle.boundingBox();
+      if (box && box.height > 0) ends.add(Math.round(box.x + box.width));
+    }
+    expect(await toggles.count()).toBeGreaterThan(1);
+    expect([...ends]).toHaveLength(1);
+  });
+
+  test("an open group's chevron fills solid in chip-on", async ({ page }) => {
     const sheet = await openSheet(page);
     const chipOn = await page.evaluate(() => {
       const probe = document.createElement("span");
@@ -499,14 +514,14 @@ test.describe("the panel's tree on a phone, option A", () => {
       return color;
     });
     const components = sheet.locator(
-      "[data-tree-node='seals-bearings:seals'] > div:first-child > button[data-funnel]",
+      "[data-tree-node='seals-bearings:seals'] > div:first-child > button[data-fold-toggle]",
     );
     await expect(components).toHaveAttribute("aria-expanded", "true");
     await expect
       .poll(() => components.evaluate((e) => getComputedStyle(e).backgroundColor))
       .toBe(chipOn);
     const tools = sheet.locator(
-      "[data-tree-node='seals-bearings:transmission'] > div:first-child > button[data-funnel]",
+      "[data-tree-node='seals-bearings:transmission'] > div:first-child > button[data-fold-toggle]",
     );
     expect(await tools.evaluate((e) => getComputedStyle(e).backgroundColor)).not.toBe(chipOn);
     await tools.click();

@@ -137,7 +137,9 @@ except Checked recently on a stale shop's page (C2b). **Shops**: Sold by 2+ shop
 EGP**: Min and Max. **Category**: one tree picker (`components/place-tree.tsx`), drawn like
 the department pages' browse tree: "All departments", then every department with its line
 icon, its groups with their object icons, and their categories with their symbols, each with
-its count, departments and groups folding by their own 44px funnel (a chevron from `md`).
+its count, departments and groups folding by their own 44px chevron button (36px from `md`),
+every level's chevron in one column. A chevron, not a funnel: the funnel is the filters
+button, and this only shows the categories under a row.
 Every row is a radio of one group named "Category" (`place`), so a whole department or a
 group is as pickable as a category; the pick is a 2px `chip-on` outline and bold, never a
 fill, and the arrow keys move between the rows in view. It opens on the page's own place,
