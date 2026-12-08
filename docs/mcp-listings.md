@@ -8,9 +8,9 @@ this too.
 
 | Directory | Name | Status |
 |---|---|---|
-| Official MCP Registry | `dev.merope.makhzan/makhzan` 1.0.0 | Published 8 December 2026 |
-| Claude Connectors Directory | `makhzan` | Submission started 8 December 2026 |
-| ChatGPT plugins | `makhzan` | Package ready (`apps/api/app/mcp/chatgpt-plugin/`); not submitted |
+| Official MCP Registry | `dev.merope.makhzan/makhzan` | 1.0.0 published 8 December 2026; 1.0.1 (icons, argument descriptions) to publish |
+| Claude Connectors Directory | `makhzan` | Submitted 8 December 2026 |
+| ChatGPT plugins | `makhzan` | Package uploaded and domain verified 8 December 2026 |
 
 How each directory takes a submission, and what it requires: `docs/mcp.md`,
 "Claude's and ChatGPT's directories".
@@ -76,8 +76,11 @@ How each directory takes a submission, and what it requires: `docs/mcp.md`,
 ## ChatGPT (plugins)
 
 The package is `apps/api/app/mcp/chatgpt-plugin/`: `plugin.json` holds the
-copy below (`shortDescription` "Egyptian hardware prices", 30 characters at
-most; category Shopping; brand colour `#C2410C`, the logo's), the test cases
+copy below, reworded for OpenAI's rules (no pricing, "free" or comparisons in
+the listing text; `shortDescription` "Egyptian hardware directory", 30
+characters at most; category Other, as no allowed category fits a directory;
+brand colour `#C2410C`, the logo's), the test cases (each negative one with its
+expected behaviour), release notes
 and `demo_recording_url`, filled in by `./scripts/chatgpt-plugin.sh <URL>`.
 Countries are set in the portal.
 

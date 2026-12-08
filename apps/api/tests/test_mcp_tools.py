@@ -583,5 +583,7 @@ async def test_the_chatgpt_plugin_matches_the_server(server):
     async with Client(server) as client:
         tools = {t.name for t in (await client.list_tools()).tools}
     for case in cases["positive"]:
-        assert set(case["tools_triggered"]) <= tools, case["prompt"]
+        # One string, the tools comma-separated: the portal refuses a list.
+        assert isinstance(case["tools_triggered"], str), case["prompt"]
+        assert set(case["tools_triggered"].split(", ")) <= tools, case["prompt"]
         assert case["expected_behavior"]

@@ -3,8 +3,24 @@
   "name": "dev.merope.makhzan/makhzan",
   "title": "makhzan: hardware from Egyptian shops",
   "description": "Search hardware sold by Egyptian shops; compare their prices and stock; link to buy.",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "websiteUrl": "https://makhzan.merope.dev",
+  "icons": [
+    {
+      "src": "https://makhzan.merope.dev/icon-512.png",
+      "mimeType": "image/png",
+      "sizes": [
+        "512x512"
+      ]
+    },
+    {
+      "src": "https://makhzan.merope.dev/icon.svg",
+      "mimeType": "image/svg+xml",
+      "sizes": [
+        "any"
+      ]
+    }
+  ],
   "repository": {
     "url": "https://github.com/ahmedsaed/makhzan",
     "source": "github",

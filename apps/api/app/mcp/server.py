@@ -38,7 +38,7 @@ from makhzan_schemas.search import looks_like_identifier
 from mcp.server import CacheHint, MCPServer
 from mcp.server.mcpserver import Context
 from mcp.server.mcpserver.exceptions import ToolError, UnexpectedToolError
-from mcp.types import CallToolResult, TextContent, ToolAnnotations
+from mcp.types import CallToolResult, Icon, TextContent, ToolAnnotations
 from mcp.types import Tool as MCPTool
 from pydantic import BaseModel, Field, ValidationError
 
@@ -53,7 +53,7 @@ from app.routers import suppliers as suppliers_router
 
 log = logging.getLogger(__name__)
 
-VERSION = "1.0.0"
+VERSION = "1.0.1"
 
 #: Input caps: an agent pages through a handful of results, it does not walk
 #: the catalogue (robots.txt says ai-train=no; docs/mcp.md).
@@ -293,6 +293,11 @@ def create_server(*, site_url: str, limiter: Limiter, cache: TTLCache | None = N
         description="Search hardware sold by Egyptian shops; compare prices and stock; link to buy.",
         instructions=INSTRUCTIONS,
         website_url=links.site,
+        # The site's own icons, as server.json lists them for the registry.
+        icons=[
+            Icon(src=f"{links.site}/icon-512.png", mime_type="image/png", sizes=["512x512"]),
+            Icon(src=f"{links.site}/icon.svg", mime_type="image/svg+xml", sizes=["any"]),
+        ],
         version=VERSION,
         cache_hints={
             "tools/list": CacheHint(ttl_ms=86_400_000, scope="public"),
@@ -427,13 +432,18 @@ def create_server(*, site_url: str, limiter: Limiter, cache: TTLCache | None = N
         ] = None,
         min_price: Annotated[float | None, Field(ge=0, le=100_000_000, description="EGP")] = None,
         max_price: Annotated[float | None, Field(ge=0, le=100_000_000, description="EGP")] = None,
-        min_shops: Annotated[int | None, Field(ge=1, le=50)] = None,
+        min_shops: Annotated[
+            int | None,
+            Field(ge=1, le=50, description="Only products sold by at least this many shops"),
+        ] = None,
         sort: Annotated[
             Literal["relevance", "price_asc", "price_desc", "most_shops", "recently_checked"],
-            Field(),
+            Field(description="Result order; price sorts use each product's lowest price"),
         ] = "relevance",
-        limit: Annotated[int, Field(ge=1, le=MAX_LIMIT)] = 10,
-        offset: Annotated[int, Field(ge=0, le=MAX_OFFSET)] = 0,
+        limit: Annotated[int, Field(ge=1, le=MAX_LIMIT, description="Results per page")] = 10,
+        offset: Annotated[
+            int, Field(ge=0, le=MAX_OFFSET, description="Results to skip, for the next page")
+        ] = 0,
     ) -> Annotated[CallToolResult, shapes.SearchResult]:
         async def work() -> CallToolResult:
             q = query.strip()
@@ -521,11 +531,15 @@ def create_server(*, site_url: str, limiter: Limiter, cache: TTLCache | None = N
                 description="Id from search_products, or a makhzan product URL",
             ),
         ],
-        max_offers: Annotated[int, Field(ge=1, le=MAX_OFFERS)] = 10,
-        include_out_of_stock: Annotated[bool, Field()] = False,
+        max_offers: Annotated[
+            int, Field(ge=1, le=MAX_OFFERS, description="Most offers to return, cheapest first")
+        ] = 10,
+        include_out_of_stock: Annotated[
+            bool, Field(description="Also return offers that are out of stock")
+        ] = False,
         include_stale: Annotated[
             bool,
-            Field(),
+            Field(description=f"Also return offers not checked for over {STALE_AFTER_DAYS} days"),
         ] = False,
         include_details: Annotated[
             bool,
@@ -588,7 +602,7 @@ def create_server(*, site_url: str, limiter: Limiter, cache: TTLCache | None = N
         ctx: Context,
         department: Annotated[
             Department | None,
-            Field(),
+            Field(description="One department's whole category tree; omit for every department"),
         ] = None,
     ) -> Annotated[CallToolResult, shapes.CategoryList]:
         async def work() -> CallToolResult:

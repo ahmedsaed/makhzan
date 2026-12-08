@@ -12,10 +12,11 @@ with a `title`. Each returns `structuredContent` and the same data as compact JS
 text. Names and fields are a public interface: add, never rename.
 
 `tools/list` is kept small, since every agent loads it before its first call
-(about 4.8 KB on the wire; a test holds it under 8 KB): short descriptions, input
+(about 5.2 KB on the wire; a test holds it under 8 KB): short descriptions, input
 schemas without generated titles, and an `outputSchema` of just `{"type": "object"}`.
 The full result shapes are `app/mcp/shapes.py`, and every result is validated
-against them before it is sent. Listing them cost about 17 KB.
+against them before it is sent. Listing them cost about 17 KB. Every argument
+has a short description: agents choose tools and fill arguments by them.
 
 Errors are one plain sentence the agent can act on (`limit must be between 1 and
 25.`, `No product with id …; ids come from search_products results.`), never a
