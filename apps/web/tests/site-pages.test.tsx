@@ -156,6 +156,7 @@ describe("the about page", () => {
     expect(hrefs).toEqual(
       expect.arrayContaining([
         "/how-we-crawl",
+        "/how-we-use-ai",
         "/contact",
         "/for-suppliers",
         `mailto:${HELLO_EMAIL}`,

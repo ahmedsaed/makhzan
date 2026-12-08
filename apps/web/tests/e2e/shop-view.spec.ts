@@ -146,7 +146,11 @@ test.describe("matched by AI", () => {
     await page.goto(URL);
     const note = page.locator("[data-ai-note]");
     await expect(note).toHaveText(
-      "2 of 5 offers were matched automatically by AI. If one isn’t the same product, tell us.",
+      "2 of 5 offers were matched automatically by AI. If one isn’t the same product, tell us. How AI matching works",
+    );
+    await expect(note.getByRole("link", { name: "How AI matching works" })).toHaveAttribute(
+      "href",
+      "/how-we-use-ai",
     );
     // In the title's column, after the facts, before the summary.
     const facts = await page.locator("h1").evaluate((h1) => {
