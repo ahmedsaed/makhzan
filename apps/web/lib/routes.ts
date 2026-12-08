@@ -27,6 +27,7 @@ export function joinRef(domain: string, slug: string): string {
 
 export const routes = {
   home: () => "/",
+  search: () => "/search",
 
   departments: () => "/departments",
   department: (domain: string) => `/departments/${encodeURIComponent(domain)}`,

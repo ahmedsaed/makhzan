@@ -364,26 +364,36 @@ export function HomeStats({
   departments: number;
   className?: string;
 }) {
+  // Each figure opens what it counts. There is no page of every product, so
+  // "products" opens search; categories are listed under their departments.
   const figures = [
-    stats && { label: "products", value: stats.products },
-    stats && { label: "shops", value: stats.suppliers },
-    departments > 0 && { label: "departments", value: departments },
-    stats && { label: "categories", value: stats.categories },
-  ].filter((figure): figure is { label: string; value: number } => Boolean(figure));
+    stats && { label: "products", value: stats.products, href: routes.search() },
+    stats && { label: "shops", value: stats.suppliers, href: routes.shops() },
+    departments > 0 && { label: "departments", value: departments, href: routes.departments() },
+    stats && { label: "categories", value: stats.categories, href: routes.departments() },
+  ].filter((figure): figure is { label: string; value: number; href: string } =>
+    Boolean(figure),
+  );
   if (figures.length === 0) return null;
   return (
-    <dl
+    <ul
+      aria-label="Totals"
       className={cn(
-        "grid auto-cols-fr grid-flow-col divide-x divide-line rounded-card border border-line bg-surface",
+        "grid auto-cols-fr grid-flow-col divide-x divide-line overflow-hidden rounded-card border border-line bg-surface",
         className,
       )}
     >
       {figures.map((figure) => (
-        <div key={figure.label} className="flex flex-col-reverse gap-0.5 px-4 py-3">
-          <dt className="text-[13px] text-ink-2">{figure.label}</dt>
-          <dd className="figure text-2xl text-ink">{formatCount(figure.value)}</dd>
-        </div>
+        <li key={figure.label}>
+          <Link
+            href={figure.href}
+            className="group flex h-full flex-col gap-0.5 px-4 py-3 hover:bg-ground"
+          >
+            <span className="figure text-2xl text-ink">{formatCount(figure.value)}</span>
+            <span className="text-[13px] text-ink-2 group-hover:text-ink">{figure.label}</span>
+          </Link>
+        </li>
       ))}
-    </dl>
+    </ul>
   );
 }
