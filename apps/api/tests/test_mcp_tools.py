@@ -535,8 +535,8 @@ async def test_a_hidden_shop_has_no_profile(server, db):
 
 
 def test_the_registry_entry_matches_the_server():
-    """app/mcp/server.json, for the official MCP Registry (prepared, not
-    published: docs/mcp.md). Its schema's limits that have bitten: a 100-character
+    """app/mcp/server.json, for the official MCP Registry (published:
+    docs/mcp.md). Its schema's limits that have bitten: a 100-character
     description, one slash in the name."""
     from pathlib import Path
 
@@ -548,3 +548,40 @@ def test_the_registry_entry_matches_the_server():
     assert entry["remotes"] == [{"type": "streamable-http", "url": DEFAULT_SITE_URL + PATH}]
     assert entry["name"].count("/") == 1 and entry["name"].startswith("dev.merope.makhzan/")
     assert len(entry["description"]) <= 100 and len(entry["title"]) <= 100
+
+
+async def test_the_chatgpt_plugin_matches_the_server(server):
+    """app/mcp/chatgpt-plugin/, the ChatGPT plugin submission (docs/mcp.md): the
+    server it names, no sign-in, every tool its test cases trigger, and the
+    portal's limits on the listing's fields."""
+    from pathlib import Path
+
+    from app.mcp.main import DEFAULT_SITE_URL, PATH
+    from app.mcp.server import VERSION
+
+    root = Path(__file__).parents[1] / "app/mcp/chatgpt-plugin"
+    plugin = json.loads((root / "plugin.json").read_text())
+    servers = json.loads((root / "mcp.json").read_text())["mcpServers"]
+    assert plugin["version"] == VERSION
+    assert list(servers.values()) == [
+        {
+            "type": "streamable-http",
+            "url": DEFAULT_SITE_URL + PATH,
+            "extensions": {"com.openai": {"auth": {"type": "none"}}},
+        }
+    ]
+    openai = plugin["extensions"]["com.openai"]
+    face = openai["interface"]
+    assert len(face["displayName"]) <= 30 and len(face["shortDescription"]) <= 30
+    assert len(face["longDescription"]) <= 4000 and len(plugin["description"]) <= 4000
+    assert all(len(p) <= 128 for p in face["defaultPrompt"]) and len(face["defaultPrompt"]) <= 3
+    assert (root / face["logo"]).is_file()
+    for field in ("websiteURL", "supportURL", "privacyPolicyURL", "termsOfServiceURL"):
+        assert face[field].startswith(DEFAULT_SITE_URL), field
+    cases = openai["review"]["test_cases"]
+    assert len(cases["positive"]) >= 5 and len(cases["negative"]) >= 3
+    async with Client(server) as client:
+        tools = {t.name for t in (await client.list_tools()).tools}
+    for case in cases["positive"]:
+        assert set(case["tools_triggered"]) <= tools, case["prompt"]
+        assert case["expected_behavior"]

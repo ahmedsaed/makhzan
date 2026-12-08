@@ -10,7 +10,7 @@ this too.
 |---|---|---|
 | Official MCP Registry | `dev.merope.makhzan/makhzan` 1.0.0 | Published 8 December 2026 |
 | Claude Connectors Directory | `makhzan` | Submission started 8 December 2026 |
-| ChatGPT plugins | | Not submitted |
+| ChatGPT plugins | `makhzan` | Package ready (`apps/api/app/mcp/chatgpt-plugin/`); not submitted |
 
 How each directory takes a submission, and what it requires: `docs/mcp.md`,
 "Claude's and ChatGPT's directories".
@@ -74,6 +74,12 @@ How each directory takes a submission, and what it requires: `docs/mcp.md`,
   payments and no generated media.
 
 ## ChatGPT (plugins)
+
+The package is `apps/api/app/mcp/chatgpt-plugin/`: `plugin.json` holds the
+copy below (`shortDescription` "Egyptian hardware prices", 30 characters at
+most; category Shopping; brand colour `#C2410C`, the logo's), the test cases
+and `demo_recording_url`, filled in by `./scripts/chatgpt-plugin.sh <URL>`.
+Countries are set in the portal.
 
 - Countries: all. The shops are Egyptian; buyers and engineers abroad source
   from them too.

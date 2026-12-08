@@ -345,3 +345,28 @@ async def test_an_ecdsa_p384_key_is_named_as_such(monkeypatch):
     async with serving(make_app()) as http:
         response = await http.get("/.well-known/mcp-registry-auth")
     assert response.text.strip() == f"v=MCPv1; k=ecdsap384; p={key}"
+
+
+# --- ChatGPT's domain verification -------------------------------------------------------------
+
+OPENAI_TOKEN = "oai-apps-3f9c2d1e7b6a4c58"
+
+
+@pytest.mark.parametrize("enabled", [True, False])
+async def test_the_openai_challenge_is_the_bare_token(monkeypatch, enabled):
+    monkeypatch.setenv("OPENAI_APPS_CHALLENGE", f"  {OPENAI_TOKEN}\n")
+    async with serving(make_app(enabled=enabled)) as http:
+        response = await http.get("/.well-known/openai-apps-challenge")
+    assert response.status_code == 200
+    assert response.headers["content-type"].startswith("text/plain")
+    assert response.text == OPENAI_TOKEN
+
+
+@pytest.mark.parametrize("value", [None, "", "short", '{"token": "abc12345"}', "two words here"])
+async def test_without_a_token_the_challenge_is_404(monkeypatch, value):
+    monkeypatch.delenv("OPENAI_APPS_CHALLENGE", raising=False)
+    if value is not None:
+        monkeypatch.setenv("OPENAI_APPS_CHALLENGE", value)
+    async with serving(make_app()) as http:
+        response = await http.get("/.well-known/openai-apps-challenge")
+    assert response.status_code == 404
