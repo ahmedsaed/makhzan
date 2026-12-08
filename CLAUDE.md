@@ -23,7 +23,7 @@ apps/fetcher     Crawl fetcher: sends a site's relayed requests (docs/crawler-fe
 packages/schemas  SQLAlchemy models, Alembic migrations, taxonomy, grouping, search contract
 ml/               AI matching: the worker (makhzan_ml/worker), its images and tests;
                   deploy/home-server/ is the home server's stack; experiments/ is research only
-scripts/          Operational scripts (deploy, backup, probes)
+scripts/          Operational scripts (deploy, backup, probes, release.py for CHANGELOG.md)
 config/           sources.example.toml only; the real configuration is ../makhzan-config (private)
 ```
 
@@ -1043,6 +1043,13 @@ An agent or a session recommends; it does not choose.
 - Commits: conventional prefixes (`feat:`, `fix:`, `docs:`, `ci:`, `style:`).
   Explain *why* in the body, especially for anything that corrects a wrong
   earlier diagnosis.
+- **A change people would notice goes in `CHANGELOG.md`**, under `[Unreleased]`, in
+  the same PR: a feature, a fix to something visible, a change to the API or MCP
+  tools. Written for someone using makhzan, not for its developers; refactors, tests
+  and CI do not go in. A release is a new dated section that opens with a bold
+  one-line headline; merging it publishes the release (`docs/DEPLOYMENT.md`,
+  "Releases"). Pick the version by SemVer: a removed or renamed API field or MCP
+  argument is a major bump.
 
 ## Current state
 

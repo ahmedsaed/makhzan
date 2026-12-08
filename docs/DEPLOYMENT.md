@@ -76,9 +76,14 @@ Workflows live in `.github/workflows/`:
 - `build.yml` — builds & pushes the three images to GHCR on push to `main` and on
   `v*` tags. Uses the built-in `GITHUB_TOKEN`; needs **Settings → Actions →
   General → Workflow permissions → Read and write**.
+- `release.yml` — after CI passes on `main`, releases the version `CHANGELOG.md`
+  names if it has no release yet (see "Releases" below).
 - `deploy.yml` — SSHes to the server and runs `scripts/deploy.sh` on manual
-  dispatch or when a Release is published. Add repo **Secrets**: `DEPLOY_HOST`,
-  `DEPLOY_USER`, `DEPLOY_SSH_KEY`, `DEPLOY_PATH` (e.g. `~/Documents/Projects/makhzan`).
+  dispatch or when a person publishes a Release (not one `release.yml` makes).
+  It needs repo **Secrets** `DEPLOY_HOST`, `DEPLOY_USER`, `DEPLOY_SSH_KEY` and
+  `DEPLOY_PATH` (e.g. `~/Documents/Projects/makhzan`), which are **not set**:
+  deploys run on the server (`make deploy`), and without the secrets this
+  workflow fails before it connects.
 - `ai-worker-images.yml` (with `ai-worker-image-build.yml`) — builds and
   smoke-tests the CPU AI worker images on changes under `ml/`, and on `main`
   pushes them to GHCR; `latest` moves only to a digest that passed the checks
@@ -238,7 +243,7 @@ crawler report from `scripts/status.py`, read from the live database.
 
 | Task | Command |
 |---|---|
-| Deploy latest | `make deploy` (or publish a Release → auto-deploy) |
+| Deploy latest | `make deploy` |
 | Restart without updating | `SKIP_PULL=1 ./scripts/deploy.sh` |
 | Run migrations only | `./scripts/migrate.sh` |
 | Re-seed from a dump | `./scripts/restore-seed.sh [path]` (= `./makhzan restore`, default file `seed/makhzan-seed.dump`) |
@@ -389,7 +394,7 @@ with a deploy or restore.)
    If a step fails, the last line still needs running: `restore_check` stays
    behind otherwise. An older plain-SQL backup (`*.sql.gz`) loads with
    `gunzip -c F | $C exec -T db psql -U makhzan -d restore_check -v ON_ERROR_STOP=1`.
-4. **Full restore:** pause releases first (publishing one deploys), open `tmux`
+4. **Full restore:** open `tmux`
    or `screen`, then `./makhzan restore backups/makhzan-<ts>.dump` (or a legacy
    `*.sql.gz`). It shows the stack and database and asks you to type the
    database name (`--yes` skips that), then:
@@ -434,6 +439,23 @@ still addresses the production containers. Its env file also needs its own
 `MAKHZAN_LOOPBACK` (e.g. `127.0.0.2`): the worker uses the host's network, so
 with production's `127.0.0.1` a `run ingestion ...` there would reach
 production's database, Redis and search index.
+
+## Releases
+
+`CHANGELOG.md` cuts them. Its newest dated section is the version on `main`, and
+when CI passes on a commit whose version has no release, `release.yml`:
+
+1. tags the commit `v<version>` and publishes the GitHub release, with that
+   section as its notes;
+2. gives the commit's images (`api`, `ingestion`, `web`) the tag `v<version>`,
+   without rebuilding them.
+
+To release, move what is under `[Unreleased]` into a new
+`## [x.y.z] — YYYY-MM-DD` section that opens with a one-line bold headline, and
+merge it. `python3 scripts/release.py check` (in CI) refuses a section the
+workflow could not release. A release does not deploy: production runs `latest`
+until someone runs `make deploy`. merope.dev's changelog picks the release up on
+its weekly sync (Mondays), or at once from that repo's *Sync changelog* workflow.
 
 ## Deploying
 
@@ -563,8 +585,8 @@ Two things worth knowing:
 
 ## Updating
 
-- **Code** → merge to `main`. `build.yml` publishes new images; publish a Release
-  (auto-deploy) or run `make deploy` on the server.
+- **Code** → merge to `main`. `build.yml` publishes new images; run `make deploy`
+  on the server. A new `CHANGELOG.md` section releases them too ("Releases").
 - **Schema** → add an Alembic revision under
   `packages/schemas/migrations/versions/`; it applies automatically on the next
   deploy via the `migrate` service.
