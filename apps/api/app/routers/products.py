@@ -150,6 +150,28 @@ async def get_product(
 USE_GRANULARITY = timedelta(days=1)
 
 
+async def redirect_target(
+    session: AsyncSession, product_id: uuid.UUID
+) -> tuple[uuid.UUID, bool] | None:
+    """Where a product id without a page of its own leads, read only: the
+    target and whether it was a merge (`Product.merged_into`) rather than an id
+    deleted before ids became permanent (`ProductRedirect`). None for anything
+    else. The route below also records the use; the MCP server reads the target
+    without that write, so an agent following an old id does not keep a
+    redirect alive (docs/mcp.md)."""
+    target = await session.scalar(
+        select(Product.merged_into).where(
+            Product.id == product_id, Product.merged_into.is_not(None)
+        )
+    )
+    if target is not None:
+        return target, True
+    target = await session.scalar(
+        select(ProductRedirect.new_id).where(ProductRedirect.old_id == product_id)
+    )
+    return None if target is None else (target, False)
+
+
 @router.get("/products/{product_id}/redirect")
 async def product_redirect(
     product_id: uuid.UUID, session: AsyncSession = Depends(get_session)
@@ -166,12 +188,11 @@ async def product_redirect(
     """
     now = datetime.now(UTC)
     stale = now - USE_GRANULARITY
-    target = await session.scalar(
-        select(Product.merged_into).where(
-            Product.id == product_id, Product.merged_into.is_not(None)
-        )
-    )
-    if target is not None:
+    found = await redirect_target(session, product_id)
+    if found is None:
+        raise HTTPException(status_code=404, detail="no redirect for this product")
+    target, merged = found
+    if merged:
         touch = (
             update(Product)
             .where(
@@ -181,11 +202,6 @@ async def product_redirect(
             .values(redirect_used_at=now)
         )
     else:
-        target = await session.scalar(
-            select(ProductRedirect.new_id).where(ProductRedirect.old_id == product_id)
-        )
-        if target is None:
-            raise HTTPException(status_code=404, detail="no redirect for this product")
         touch = (
             update(ProductRedirect)
             .where(
