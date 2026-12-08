@@ -85,7 +85,11 @@ Results are cached in-process: search 120 s, product 60 s, categories and shops
 The posture is "answer a buyer's question", not a data feed (robots.txt says
 `ai-train=no`): no list-everything tool, the offset cap, the daily limit.
 
-Each call is logged: tool, outcome, milliseconds, User-Agent. Never the address.
+Each call is logged: tool, outcome (`ok`, `error`, `limited`, `failed`), milliseconds,
+User-Agent. Never the address: uvicorn runs with `--no-access-log`, and the service's
+log is rotated at 3 × 10 MB. Rate-limit counters hold a salted hash and expire with
+their window (a minute, or 24 hours for the daily one). `/privacy` says exactly this
+(`apps/web/lib/content/privacy.ts`, held to the code by `tests/privacy.test.ts`).
 
 ## Configuration
 

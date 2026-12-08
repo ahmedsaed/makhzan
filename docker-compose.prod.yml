@@ -223,7 +223,15 @@ services:
       MCP_RATE_GLOBAL_PER_SECOND: ${MCP_RATE_GLOBAL_PER_SECOND:-20}
       MCP_RATE_REQUESTS_PER_MINUTE: ${MCP_RATE_REQUESTS_PER_MINUTE:-120}
       MCP_MAX_CONCURRENT: ${MCP_MAX_CONCURRENT:-5}
-    command: ["sh", "-c", "uvicorn app.mcp.main:app --host 0.0.0.0 --port 8000 --workers ${MCP_WORKERS:-1}"]
+    # No access log: the service logs each tool call itself (tool, outcome,
+    # duration, User-Agent) and never an address, as /privacy says. Its log is
+    # rotated at 3 x 10 MB, the "most recent 30 MB" /privacy states.
+    command: ["sh", "-c", "uvicorn app.mcp.main:app --host 0.0.0.0 --port 8000 --workers ${MCP_WORKERS:-1} --no-access-log"]
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
     depends_on:
       db:
         condition: service_healthy

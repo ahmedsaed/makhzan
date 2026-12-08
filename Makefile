@@ -102,7 +102,7 @@ api:  ## Run the API on :8000
 # The public MCP server (docs/mcp.md), switched on, counting in this process's
 # memory (no REDIS_URL). `make web` rewrites /mcp to it.
 mcp:  ## Run the MCP server on :8001 (endpoint http://localhost:8001/mcp)
-	cd apps/api && $(RUN_ENV) MCP_ENABLED=true SITE_URL=http://localhost:3000 poetry run uvicorn app.mcp.main:app --reload --port 8001
+	cd apps/api && $(RUN_ENV) MCP_ENABLED=true SITE_URL=http://localhost:3000 poetry run uvicorn app.mcp.main:app --reload --port 8001 --no-access-log
 
 web:  ## Run the Next.js app on :3000
 	cd apps/web && NEXT_PUBLIC_API_URL=http://localhost:8000 MCP_INTERNAL_URL=http://localhost:8001 pnpm dev

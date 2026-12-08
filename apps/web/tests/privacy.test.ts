@@ -6,7 +6,14 @@ import { join } from "node:path";
 
 import { describe, expect, it } from "vitest";
 
-import { ACCESS_LOG_DAYS, BACKUP_DAYS, privacyLead, privacySections } from "@/lib/content/privacy";
+import {
+  ACCESS_LOG_DAYS,
+  BACKUP_DAYS,
+  MCP_COUNT_HOURS,
+  MCP_LOG_MB,
+  privacyLead,
+  privacySections,
+} from "@/lib/content/privacy";
 import { EMAIL_KEPT_DAYS, IP_HASH_KEPT_HOURS } from "@/lib/report";
 
 const COPY = JSON.stringify([privacyLead, privacySections]);
@@ -56,6 +63,25 @@ describe("the privacy page", () => {
   it("keeps the crawling page free of Cloudflare", () => {
     const crawling = readFileSync(join(__dirname, "..", "lib/content/crawling.ts"), "utf8");
     expect(crawling).not.toMatch(/cloudflare/i);
+  });
+
+  it("says what the MCP endpoint keeps, as its code and service do", () => {
+    expect(COPY).toContain("It never records your IP address.");
+    expect(COPY).toContain(`at most ${MCP_COUNT_HOURS} hours for the daily limit`);
+    expect(COPY).toContain(`most recent ${MCP_LOG_MB} MB of its log`);
+    const limiter = readFileSync(join(ROOT, "apps/api/app/mcp/ratelimit.py"), "utf8");
+    // The per-minute and daily windows' lifetimes, and the address hashed first.
+    expect(limiter).toContain("// 60}\", 60)");
+    expect(limiter).toContain(`// 86400}", ${MCP_COUNT_HOURS * 3600})`);
+    expect(limiter).toContain("hashlib.sha256(self._salt + key.encode())");
+    const server = readFileSync(join(ROOT, "apps/api/app/mcp/server.py"), "utf8");
+    expect(server).toContain('"mcp tool=%s outcome=%s ms=%d agent=%r"');
+    const compose = readFileSync(join(ROOT, "docker-compose.prod.yml"), "utf8");
+    const mcp = compose.slice(compose.indexOf("\n  mcp:"), compose.indexOf("\n  ingestion:"));
+    expect(mcp).toContain("--no-access-log");
+    expect(mcp).toContain('max-size: "10m"');
+    expect(mcp).toContain('max-file: "3"');
+    expect(MCP_LOG_MB).toBe(10 * 3);
   });
 
   it("names no address but makhzan's own", () => {

@@ -318,6 +318,9 @@ def create_server(*, site_url: str, limiter: Limiter, cache: TTLCache | None = N
             except ToolError:
                 outcome = "error"
                 raise
+            except Exception:
+                outcome = "failed"
+                raise
             finally:
                 limiter.release(key)
         finally:
