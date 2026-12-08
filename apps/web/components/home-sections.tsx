@@ -204,9 +204,8 @@ export function HomeDepartments({ cards, rows }: { cards: DepartmentCard[]; rows
       </ul>
 
       {rest.length > 0 && (
-        <div className="mt-4 hidden items-start gap-2 md:flex">
-          <span className="flex h-9 shrink-0 items-center text-sm font-medium text-ink">Also:</span>
-          <ul className="flex flex-wrap gap-2">
+        <div className="mt-4 hidden md:block">
+          <ul aria-label="More departments" className="flex flex-wrap gap-2">
             {rest.map((card) => (
               <li key={card.domain}>
                 <Link
