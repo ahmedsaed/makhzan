@@ -1,25 +1,26 @@
 import { ChevronLeft } from "lucide-react";
 
 import { Breadcrumb, type Crumb } from "@/components/breadcrumb";
-import { BrowseSheet } from "@/components/browse-sheet";
 import { BrowseTree } from "@/components/browse-tree";
+import { FiltersPanel, type PanelContext } from "@/components/filters-panel";
 import { Link } from "@/components/link";
 import { NotAnswering, Results } from "@/components/results";
-import { SearchField } from "@/components/search-field";
 import { TREE_LABEL, TREE_PANEL } from "@/components/tree-rows";
 import { Container } from "@/components/section";
-import { categoryNameOf, type Category } from "@/lib/api";
+import { categoryNameOf, fetchCategories, type Category } from "@/lib/api";
 import { formatCount } from "@/lib/format";
 import { breadcrumbJsonLd } from "@/lib/metadata";
+import { facetCounter } from "@/lib/place-tree";
 import { jsonLdText } from "@/lib/product";
 import { routes } from "@/lib/routes";
 import {
   fetchResults,
+  flatParams,
   parseResultsQuery,
   type RawParams,
   type ResultsQuery,
 } from "@/lib/results-query";
-import { totalOf, departmentLabel, departmentTree } from "@/lib/departments";
+import { departmentLabel, departmentTree, narrowedCategory, totalOf } from "@/lib/departments";
 
 export type { RawParams };
 
@@ -29,18 +30,25 @@ export type { RawParams };
  *
  * From `md` the department's tree is a sticky sidebar on the left
  * (components/browse-tree.tsx) and the main column holds the way back (or the
- * breadcrumb), the name with its count, "Search in {department}", and the
- * products straight away, so no page here is a dead-end list of links. On a
- * phone there is no category row at all: a floating "{place} · Browse" pill
- * opens the same tree as a bottom sheet (components/browse-sheet.tsx).
+ * breadcrumb), the name with its count, and the products straight away, so no
+ * page here is a dead-end list of links. Search is the header's, scoped to the
+ * department (components/header-search-field.tsx), and so are the filters,
+ * with the category tree every listing page has (components/place-tree.tsx).
+ * On a phone there is no category row and no sidebar: the floating
+ * "{place} · Filters" pill opens the filters panel, tree and all
+ * (components/filters-pill.tsx).
  *
- * The results are the search page's (components/results.tsx, its `browse`
- * toolbar: the three toggles and a Price chip, no rail, no category facet), on
- * the same URL contract (lib/results-query.ts), with the department, and on a
- * category page the category, fixed by the path. `?category=` may narrow
- * further, but only to something inside the page's own category; anything else
- * is ignored rather than allowed to show another department's products under
- * this one's name.
+ * The results are the search page's (components/results.tsx), on the same
+ * URL contract (lib/results-query.ts), with the department, and on a group or
+ * category page the category, fixed by the path; the words (`q`) and every
+ * filter are read as on /search, and the sidebar's links carry them. `?category=`
+ * may narrow further, but only to something inside the page's own category;
+ * anything else is ignored rather than allowed to show another department's
+ * products under this one's name.
+ *
+ * Every count here (the heading's, the sidebar's, the panel's) is a facet of
+ * the page's own search run in every department, so they agree with each other
+ * and with the toolbar: what the place lists with the filters in force.
  *
  * `categories` is null when the taxonomy could not be fetched: the page then
  * says so instead of failing.
@@ -59,11 +67,27 @@ export async function DepartmentBrowse({
   params: RawParams;
 }) {
   const label = departmentLabel(department);
+  // Every department, for the panel's tree; this department's slice will do.
+  const taxonomy = await fetchCategories()
+    .catch(() => null)
+    .then((all) => (all?.length ? all : categories));
   if (!categories) {
+    const query = {
+      ...parseResultsQuery(params),
+      domain: department,
+      shop: undefined,
+      category: selected?.ref,
+    };
+    const place = selected?.ref ?? department;
     return (
       <Container className="py-3.5">
-        <PageHeading department={department} heading={label} />
+        <PageHeading heading={label} />
         <NotAnswering title="The catalogue is not answering" className="mt-3" />
+        {/* The header's funnel still opens it, so a new search keeps the department. */}
+        <FiltersPanel
+          query={query}
+          context={{ taxonomy, own: { place }, pill: label }}
+        />
       </Container>
     );
   }
@@ -71,13 +95,18 @@ export async function DepartmentBrowse({
   const tree = departmentTree(categories, selected?.ref ?? null);
   const pathname = selected ? routes.category(selected.ref) : routes.department(department);
   const query = scopedQuery(params, department, categories, selected);
-  const data = await fetchResults(query, { baseCategory: selected?.ref });
+  const data = await fetchResults(query);
+  const counts = data.wide ? facetCounter(data.wide.facets, categories) : undefined;
 
   const heading = selected ? categoryNameOf(selected) : label;
-  // The taxonomy's count, in and out of stock; the toolbar counts what shows.
-  const count = selected
-    ? totalOf(selected.ref, categories)
-    : categories.reduce((sum, category) => sum + category.count, 0);
+  // What the place lists with the filters in force: the sidebar's and the
+  // panel's count for it, and the toolbar's. The taxonomy's total (in and out
+  // of stock) only when the search failed.
+  const count =
+    (selected ? counts?.ref(selected.ref) : counts?.department(department)) ??
+    (selected
+      ? totalOf(selected.ref, categories)
+      : categories.reduce((sum, category) => sum + category.count, 0));
   const crumbs: Crumb[] = [
     { label: "Departments", href: routes.departments() },
     { label, href: routes.department(department) },
@@ -86,8 +115,14 @@ export async function DepartmentBrowse({
     crumbs.push({ label: categoryNameOf(tree.group), href: routes.category(tree.group.ref) });
   }
   if (selected) crumbs.push({ label: categoryNameOf(selected) });
-  const names = new Map(categories.map((c) => [c.ref, categoryNameOf(c)]));
-  const treeProps = { department, categories, selected: selected?.ref ?? null };
+  // The words and filters in force, which the sidebar's links carry; not the
+  // place (each link is one) or the page.
+  const keep = flatParams(params, ["category", "domain", "shop", "place", "offset", "all"]);
+  const panel: PanelContext = {
+    taxonomy,
+    own: { place: selected?.ref ?? department },
+    pill: heading,
+  };
 
   return (
     <>
@@ -97,48 +132,50 @@ export async function DepartmentBrowse({
         dangerouslySetInnerHTML={{ __html: jsonLdText(breadcrumbJsonLd(crumbs)) }}
       />
       <Container className="pt-1 pb-3.5 md:grid md:grid-cols-[15rem_minmax(0,1fr)] md:gap-x-6 md:pt-4 lg:grid-cols-[17.5rem_minmax(0,1fr)] lg:gap-x-8">
-        {/* The sidebar. Hidden on a phone, where the sheet shows the same tree;
-            but shown there as its target, which is where the pill leads with
-            JavaScript off. */}
-        <aside id="browse-tree" className="hidden target:block md:block">
+        {/* The sidebar, from `md`. On a phone the pill opens the filters
+            panel, whose tree is the same choice. */}
+        <aside className="hidden md:block">
           <div className="md:sticky md:top-4 md:max-h-[calc(100svh-2rem)] md:overflow-y-auto md:overscroll-contain md:pb-4">
             <p className={TREE_LABEL}>Browse {label}</p>
             <div className={TREE_PANEL}>
-              <BrowseTree {...treeProps} density="sidebar" />
+              <BrowseTree
+                department={department}
+                categories={categories}
+                selected={selected?.ref ?? null}
+                counts={counts}
+                keep={keep}
+              />
             </div>
           </div>
         </aside>
 
-        {/* Bottom padding on a phone, so the floating pill never covers the last card. */}
-        <div data-browse-main className="min-w-0 pb-24 md:pb-0">
+        <div data-browse-main className="min-w-0">
           <PageHeading
-            department={department}
             heading={heading}
             count={count}
+            q={query.q}
             crumbs={selected ? crumbs : undefined}
           />
           {data.result ? (
             <Results
-              variant="browse"
               pathname={pathname}
               raw={params}
               query={query}
               data={{ ...data, result: data.result }}
-              names={names}
+              panel={panel}
               locked={
                 selected && query.category === selected.ref ? ["domain", "category"] : ["domain"]
               }
               className="mt-3"
             />
           ) : (
-            <NotAnswering className="mt-3" />
+            <>
+              <NotAnswering className="mt-3" />
+              <FiltersPanel query={query} context={panel} />
+            </>
           )}
         </div>
       </Container>
-
-      <BrowseSheet place={heading} title={`Browse ${label}`}>
-        <BrowseTree {...treeProps} density="sheet" />
-      </BrowseSheet>
     </>
   );
 }
@@ -155,34 +192,23 @@ function scopedQuery(
   selected: Category | null,
 ): ResultsQuery {
   const query = parseResultsQuery(params);
-  const parents = new Map(categories.map((c) => [c.ref, c.parent]));
-  const within = (ref: string, ancestor: string) => {
-    for (let at: string | null | undefined = ref; at; at = parents.get(at)) {
-      if (at === ancestor) return true;
-    }
-    return false;
-  };
-  const asked = query.category;
-  const category =
-    asked && parents.has(asked) && (!selected || within(asked, selected.ref))
-      ? asked
-      : selected?.ref;
+  const category = narrowedCategory(categories, selected?.ref ?? null, query.category);
   return { ...query, domain: department, shop: undefined, category };
 }
 
-/** Back link or breadcrumb, the name, its count, and "Search in {department}". */
+/** Back link or breadcrumb, the name and its count (with the words searched
+ *  for, when there are some: "12 products matching “relay”"). */
 function PageHeading({
-  department,
   heading,
   count,
+  q,
   crumbs,
 }: {
-  department: string;
   heading: string;
   count?: number;
+  q?: string;
   crumbs?: Crumb[];
 }) {
-  const label = departmentLabel(department);
   return (
     <header className="flex flex-col gap-2.5">
       {crumbs ? (
@@ -196,23 +222,14 @@ function PageHeading({
           All departments
         </Link>
       )}
-      {/* From `lg` the search sits beside the name rather than under it. */}
-      <div className="flex flex-col gap-2.5 lg:flex-row lg:items-center lg:justify-between lg:gap-6">
-        <div className="flex min-w-0 items-baseline justify-between gap-3 lg:justify-start">
-          <h1 className="text-[26px] leading-tight">{heading}</h1>
-          {count !== undefined && (
-            <span data-catalogue-count className="shrink-0 text-[13px] text-ink-3 tabular">
-              {formatCount(count)} products
-            </span>
-          )}
-        </div>
-        <SearchField
-          compact
-          label={`Search in ${label}`}
-          placeholder={`Search in ${label}`}
-          scope={{ domain: department }}
-          className="md:max-w-xl lg:w-[22rem] lg:shrink-0"
-        />
+      <div className="flex min-w-0 items-baseline justify-between gap-3 lg:justify-start">
+        <h1 className="text-[26px] leading-tight">{heading}</h1>
+        {count !== undefined && (
+          <span data-catalogue-count className="min-w-0 text-[13px] text-ink-3 tabular">
+            {formatCount(count)} {count === 1 ? "product" : "products"}
+            {q && <> matching “{q}”</>}
+          </span>
+        )}
       </div>
     </header>
   );

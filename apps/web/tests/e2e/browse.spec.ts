@@ -1,9 +1,19 @@
 import { expect, test } from "@playwright/test";
 
+import {
+  pick,
+  place,
+  filter,
+  filtersButton,
+  filtersPanel,
+  openFilters,
+  showResults,
+} from "./helpers/filters";
+
 /**
- * The URL is the only state. Every narrowing is a link, so a filtered view can
- * be shared, bookmarked and reached with the back button — and none of it needs
- * JavaScript.
+ * The URL is the only state. Every narrowing is a link or a GET form, so a
+ * filtered view can be shared, bookmarked and reached with the back button —
+ * and none of it needs JavaScript.
  */
 
 test("search works with JavaScript disabled", async ({ browser }) => {
@@ -50,28 +60,28 @@ test("a phrase gets no identifier band", async ({ page }) => {
 test("a filter narrows by navigation and can be undone", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 900 });
   await page.goto("/search?q=ESP32");
-  await page
-    .getByRole("complementary", { name: "Filters" })
-    .getByRole("link", { name: /Integrated Circuits/ })
-    .click();
+  await openFilters(page);
+  await pick(page, "electronics:ics");
+  await showResults(page);
   await expect(page).toHaveURL(/category=electronics%3Aics/);
 
-  // The active filter is visible as a chip, so the result count is explained.
-  const chip = page.getByRole("link", { name: /Integrated Circuits ✕/ });
-  await expect(chip).toBeVisible();
-  await chip.click();
+  // The filter in force is counted on the funnel, so the result count is explained.
+  await expect(filtersButton(page)).toHaveAccessibleName("Filters, 1 in use");
+  await page.goBack();
   await expect(page).not.toHaveURL(/category=/);
+  await expect(filtersButton(page)).toHaveAccessibleName("Filters");
 });
 
-test("a chip toggles its parameter on and off", async ({ page }) => {
+test("a filter turns its parameter on and off", async ({ page }) => {
   await page.goto("/search?q=ESP32");
-  await page.getByRole("link", { name: "2+ shops" }).click();
+  await openFilters(page);
+  await filter(page, "Sold by 2+ shops").check();
+  await showResults(page);
   await expect(page).toHaveURL(/min_suppliers=2/);
-  await expect(page.getByRole("link", { name: "2+ shops" })).toHaveAttribute(
-    "aria-current",
-    "true",
-  );
-  await page.getByRole("link", { name: "2+ shops" }).click();
+  await openFilters(page);
+  await expect(filter(page, "Sold by 2+ shops")).toBeChecked();
+  await filter(page, "Sold by 2+ shops").uncheck();
+  await showResults(page);
   await expect(page).not.toHaveURL(/min_suppliers/);
 });
 
@@ -92,10 +102,10 @@ test("the list/grid choice is remembered", async ({ page }) => {
 test("on a phone the filters open as a sheet", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/search?q=ESP32");
-  await expect(page.getByRole("complementary", { name: "Filters" })).toBeHidden();
-  await page.locator("summary", { hasText: "Category, price" }).click();
-  const sheet = page.getByRole("dialog", { name: "Category, price" });
-  await expect(sheet.getByRole("link", { name: /Integrated Circuits/ })).toBeVisible();
+  await expect(filtersPanel(page)).toBeHidden();
+  const sheet = await openFilters(page);
+  await expect(page.getByRole("dialog", { name: "Filters" })).toBeVisible();
+  await expect(place(page, "electronics")).toBeVisible();
   await page.getByRole("button", { name: "Close filters" }).click();
   await expect(sheet).toBeHidden();
 });

@@ -1,5 +1,15 @@
 import { expect, test, type Page } from "@playwright/test";
 
+import {
+  pick,
+  place,
+  filter,
+  filtersButton,
+  filtersPanel,
+  openFilters,
+  showResults,
+} from "./helpers/filters";
+
 /**
  * The results page against fixtures/search.mjs: "relay" is 30 products in
  * stock (exactly one page) and 6 out of stock, "obsolete" is only out of stock.
@@ -11,30 +21,66 @@ const count = (page: Page) => page.locator("[data-count]");
 test("out of stock is hidden by default, and the page says how many (C2)", async ({ page }) => {
   await page.goto("/search?q=relay");
   await expect(count(page)).toHaveText("30 in stock · 6 more out of stock");
-  await expect(page.getByRole("link", { name: "In stock" })).toHaveAttribute(
-    "aria-current",
-    "true",
-  );
+  await openFilters(page);
+  await expect(filter(page, "In stock")).toBeChecked();
+  await page.keyboard.press("Escape");
 
   await page.getByRole("link", { name: "6 more out of stock" }).click();
   await expect(page).toHaveURL(/in_stock=all/);
   await expect(count(page)).toHaveText("36 results");
-  await expect(page.getByRole("link", { name: "In stock" })).not.toHaveAttribute("aria-current");
+  await openFilters(page);
+  await expect(filter(page, "In stock")).not.toBeChecked();
 });
 
-test("the chips toggle and combine", async ({ page }) => {
+test("the panel's filters combine, applied together by Show results", async ({ page }) => {
   await page.goto("/search?q=relay");
-  await page.getByRole("link", { name: "2+ shops" }).click();
-  await expect(page).toHaveURL(/min_suppliers=2/);
+  await expect(filtersButton(page)).toHaveAccessibleName("Filters");
+  await openFilters(page);
+  await filter(page, "Sold by 2+ shops").check();
+  // Nothing applies until Show results.
+  await expect(page).not.toHaveURL(/min_suppliers/);
+  await showResults(page);
+  await expect(page).toHaveURL("/search?q=relay&min_suppliers=2");
   // 0, 4, 8 … 28 in stock; 32 is out of stock.
   await expect(count(page)).toHaveText("8 in stock · 1 more out of stock");
+  await expect(filtersButton(page)).toHaveAccessibleName("Filters, 1 in use");
+  await expect(page.locator("[data-filters-count]")).toHaveText("1");
 
-  await page.getByRole("link", { name: "In stock" }).click();
-  await expect(page).toHaveURL(/min_suppliers=2.*in_stock=all|in_stock=all.*min_suppliers=2/);
+  await openFilters(page);
+  await expect(filter(page, "Sold by 2+ shops")).toBeChecked();
+  await filter(page, "In stock").uncheck();
+  await showResults(page);
+  await expect(page).toHaveURL("/search?q=relay&in_stock=all&min_suppliers=2");
   await expect(count(page)).toHaveText("9 results");
+  await expect(filtersButton(page)).toHaveAccessibleName("Filters, 2 in use");
 
-  await page.getByRole("link", { name: "In stock" }).click();
-  await expect(page).not.toHaveURL(/in_stock/);
+  await openFilters(page);
+  await filter(page, "In stock").check();
+  await filter(page, "Sold by 2+ shops").uncheck();
+  await showResults(page);
+  await expect(page).toHaveURL("/search?q=relay");
+  await expect(page.locator("[data-filters-count]")).toHaveCount(0);
+});
+
+test("Checked recently applies through Show results", async ({ page }) => {
+  await page.goto("/search?q=relay");
+  await openFilters(page);
+  await expect(filter(page, /^Checked recently/)).toBeChecked();
+  await filter(page, /^Checked recently/).uncheck();
+  await showResults(page);
+  await expect(page).toHaveURL("/search?q=relay&stale=all");
+  await openFilters(page);
+  await expect(filter(page, /^Checked recently/)).not.toBeChecked();
+});
+
+test("Show results submits the words in the field with the filters", async ({ page }) => {
+  await page.goto("/search?q=obsolete");
+  await page.getByRole("banner").getByRole("searchbox").fill("relay");
+  await openFilters(page);
+  await filter(page, "Sold by 2+ shops").check();
+  await showResults(page);
+  await expect(page).toHaveURL("/search?q=relay&min_suppliers=2");
+  await expect(filtersPanel(page)).toBeHidden();
 });
 
 test("top categories for the query narrow the search", async ({ page }) => {
@@ -43,129 +89,210 @@ test("top categories for the query narrow the search", async ({ page }) => {
   await expect(top.getByRole("link")).toHaveCount(3);
   await top.getByRole("link", { name: /Resistors/ }).click();
   await expect(page).toHaveURL(/\/search\?q=relay&category=electronics%3Aresistors/);
-  await expect(page.getByRole("link", { name: "Resistors ✕" })).toBeVisible();
+  // The category in force is counted on the funnel, and picked in the panel.
+  await expect(filtersButton(page)).toHaveAccessibleName("Filters, 1 in use");
+  await openFilters(page);
+  await expect(place(page, "electronics:resistors")).toBeChecked();
 });
 
-test("on a phone, the filter sheet works without JavaScript", async ({ browser }) => {
+test("on a phone, the filters work without JavaScript", async ({ browser }) => {
   const context = await browser.newContext({
     javaScriptEnabled: false,
     viewport: { width: 390, height: 844 },
   });
   const page = await context.newPage();
   await page.goto("/search?q=relay&min_suppliers=2");
-  await expect(page.getByRole("complementary", { name: "Filters" })).toBeHidden();
+  await expect(filtersPanel(page)).toBeHidden();
 
-  // A category is a link: one tap picks it, as in the browse sheet.
-  await page.locator("summary", { hasText: "Category, price" }).click();
-  let sheet = page.getByRole("dialog", { name: "Category, price" });
-  await expect(sheet.getByText("Electronics", { exact: true })).toBeVisible();
-  await sheet.getByRole("link", { name: /Integrated Circuits/ }).click();
-  await expect(page).toHaveURL(/category=electronics%3Aics/);
-
-  // The price is a form, and keeps the category and the chips it does not own.
-  await page.locator("summary", { hasText: "Category, price" }).click();
-  sheet = page.getByRole("dialog", { name: "Category, price" });
-  await expect(sheet.getByRole("link", { name: /Integrated Circuits/ })).toHaveAttribute(
-    "aria-current",
-    "true",
-  );
-  await sheet.getByRole("spinbutton", { name: "Max" }).fill("300");
-  await sheet.getByRole("button", { name: "Show results" }).click();
+  // The funnel opens the panel by itself (popovertarget), and every choice
+  // goes with the header's form.
+  await openFilters(page);
+  await expect(filtersPanel(page).getByText("Electronics", { exact: true })).toBeVisible();
+  await pick(page, "electronics:ics");
+  await filtersPanel(page).getByRole("spinbutton", { name: "Max" }).fill("300");
+  await showResults(page);
 
   await expect(page).toHaveURL(/category=electronics%3Aics/);
   await expect(page).toHaveURL(/max_price=300/);
   await expect(page).toHaveURL(/min_suppliers=2/);
-  await expect(page.getByRole("link", { name: "Up to EGP 300 ✕" })).toBeVisible();
+  await expect(page).toHaveURL(/q=relay/);
+  await expect(filtersButton(page)).toHaveAccessibleName("Filters, 3 in use");
+  await expect(count(page)).toHaveText(/in stock/);
+
+  // Unticking a default-on filter sticks without JavaScript too.
+  await openFilters(page);
+  await expect(place(page, "electronics:ics")).toBeChecked();
+  await filter(page, "In stock").uncheck();
+  await showResults(page);
+  await expect(count(page)).toHaveText(/results?$/);
   await context.close();
 });
 
-test("on a phone, a category tapped in the sheet closes it and narrows the results", async ({
+test("on a phone, the panel is a bottom sheet; Show results closes it and narrows the results", async ({
   page,
 }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/search?q=relay");
-  await page.locator("summary", { hasText: "Category, price" }).click();
-  const sheet = page.getByRole("dialog", { name: "Category, price" });
-  await expect(sheet).toBeVisible();
-  await sheet.getByRole("link", { name: /Measuring Tools/ }).click();
+  const sheet = await openFilters(page);
+  const box = (await sheet.boundingBox())!;
+  expect(Math.round(box.x)).toBe(0);
+  expect(Math.round(box.width)).toBe(390);
+  expect(Math.round(box.y + box.height)).toBe(844);
+  // The page behind stays put while it is open.
+  await expect(page.locator("html")).toHaveCSS("overflow", "hidden");
+  await pick(page, "tools:measurement");
+  await showResults(page);
   await expect(page).toHaveURL(/category=tools%3Ameasurement/);
   await expect(sheet).toBeHidden();
-  await expect(
-    page.locator("details:has(> summary:has-text('Category, price'))"),
-  ).not.toHaveAttribute("open");
   // 0, 5 … 25 are measuring tools and in stock.
   await expect(count(page)).toHaveText(/^6 in stock/);
-  await expect(page.getByRole("link", { name: "Measuring Tools ✕" })).toBeVisible();
 });
 
-test("on desktop, the rail picks a category the moment it is clicked", async ({ page }) => {
+test("the sheet closes with Escape, Close, or a tap outside it, applying nothing unchanged", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/search?q=relay");
+  await openFilters(page);
+  await page.keyboard.press("Escape");
+  await expect(filtersPanel(page)).toBeHidden();
+  await expect(filtersButton(page)).toBeFocused();
+  await openFilters(page);
+  await filtersPanel(page).getByRole("button", { name: "Close filters" }).click();
+  await expect(filtersPanel(page)).toBeHidden();
+  await openFilters(page);
+  // A change undone is no change.
+  await filter(page, "Sold by 2+ shops").check();
+  await filter(page, "Sold by 2+ shops").uncheck();
+  await page.mouse.click(195, 20);
+  await expect(filtersPanel(page)).toBeHidden();
+  await page.waitForTimeout(300);
+  await expect(page).toHaveURL("/search?q=relay");
+});
+
+for (const [how, close] of [
+  ["Escape", (page: Page) => page.keyboard.press("Escape")],
+  [
+    "Close",
+    (page: Page) => filtersPanel(page).getByRole("button", { name: "Close filters" }).click(),
+  ],
+  ["a tap outside", (page: Page) => page.mouse.click(195, 20)],
+] as const) {
+  test(`closing the sheet by ${how} applies what changed, as Show results would`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto("/search?q=relay");
+    await openFilters(page);
+    await filter(page, "Sold by 2+ shops").check();
+    await pick(page, "electronics:ics");
+    await close(page);
+    await page.waitForURL("/search?q=relay&category=electronics%3Aics&min_suppliers=2");
+    await expect(filtersPanel(page)).toBeHidden();
+    await expect(filtersButton(page)).toHaveAccessibleName("Filters, 2 in use");
+  });
+}
+
+test("closing applies once: Show results does not submit twice", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.goto("/search?q=relay");
+  const navigations: string[] = [];
+  page.on("framenavigated", (frame) => {
+    if (frame === page.mainFrame()) navigations.push(frame.url());
+  });
+  await openFilters(page);
+  await filter(page, "Sold by 2+ shops").check();
+  await showResults(page);
+  await page.waitForTimeout(500);
+  expect(navigations.filter((url) => url.includes("min_suppliers=2"))).toHaveLength(1);
+  await expect(page).toHaveURL("/search?q=relay&min_suppliers=2");
+});
+
+test("a price the browser refuses reopens the panel on it instead of losing it", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.goto("/search?q=relay");
+  await openFilters(page);
+  await filtersPanel(page).getByRole("spinbutton", { name: "Min" }).fill("-5");
+  await page.keyboard.press("Escape");
+  await expect(filtersPanel(page)).toBeVisible();
+  await expect(page).toHaveURL("/search?q=relay");
+});
+
+test("on desktop, the panel's Category list picks a category", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 900 });
   await page.goto("/search?q=relay&offset=30&in_stock=all");
-  const rail = page.getByRole("complementary", { name: "Filters" });
-  const categories = rail.getByRole("navigation", { name: "Category" });
-  await expect(categories.getByRole("link", { name: /Any category/ })).toHaveAttribute(
-    "aria-current",
-    "true",
-  );
-  await categories.getByRole("link", { name: /Measuring Tools/ }).click();
+  await openFilters(page);
+  await expect(place(page, "")).toBeChecked();
+  await pick(page, "tools:measurement");
+  await showResults(page);
   await expect(page).toHaveURL(/category=tools%3Ameasurement/);
   // A new pick starts at the first page and keeps the other filters.
   await expect(page).not.toHaveURL(/offset=/);
   await expect(page).toHaveURL(/in_stock=all/);
-  // Every category stays pickable once one is picked; only the pick is current.
-  await expect(categories.getByRole("link", { name: /Resistors/ })).toBeVisible();
-  await expect(categories.getByRole("link", { name: /Measuring Tools/ })).toHaveAttribute(
-    "aria-current",
-    "true",
-  );
-  await expect(categories.locator("[aria-current]")).toHaveCount(1);
-  await expect(categories.getByRole("link", { name: /Measuring Tools/ })).toHaveCSS(
-    "outline-style",
-    "solid",
-  );
+  // Every place stays pickable once one is picked; only the pick is checked.
+  await openFilters(page);
+  await expect(place(page, "electronics")).toBeVisible();
+  await expect(place(page, "tools:measurement")).toBeChecked();
+  await expect(place(page, "tools:measurement")).toBeVisible();
+  await expect(filtersPanel(page).locator("input[name=place]:checked")).toHaveCount(1);
+  await pick(page, "electronics:resistors");
+  await expect(place(page, "tools:measurement")).not.toBeChecked();
 
-  // "Any category" clears it, from the keyboard too.
-  await categories.getByRole("link", { name: /Any category/ }).focus();
+  // "All departments" clears it, from the keyboard too.
+  await place(page, "").focus();
+  await page.keyboard.press("Space");
+  await filtersPanel(page).getByRole("button", { name: "Show results" }).focus();
   await page.keyboard.press("Enter");
+  await page.waitForURL((url) => !url.search.includes("category="));
   await expect(page).not.toHaveURL(/category=/);
 });
 
-test("the rail's price applies with the category kept, and Clear clears only the price", async ({
+test("the panel's price applies with the category kept, and emptying it clears it", async ({
   page,
 }) => {
   await page.setViewportSize({ width: 1280, height: 900 });
   await page.goto("/search?q=relay&category=electronics%3Aresistors");
-  const price = page.getByRole("complementary", { name: "Filters" }).getByRole("form", {
-    name: "Price",
-  });
-  await price.getByRole("spinbutton", { name: "Min" }).fill("100");
-  await price.getByRole("button", { name: "Apply" }).click();
+  await openFilters(page);
+  await filtersPanel(page).getByRole("spinbutton", { name: "Min" }).fill("100");
+  await showResults(page);
   await expect(page).toHaveURL(/min_price=100/);
   await expect(page).toHaveURL(/category=electronics%3Aresistors/);
-  await page
-    .getByRole("complementary", { name: "Filters" })
-    .getByRole("link", { name: "Clear" })
-    .click();
+  await expect(filtersButton(page)).toHaveAccessibleName("Filters, 2 in use");
+  await openFilters(page);
+  await expect(filtersPanel(page).getByRole("spinbutton", { name: "Min" })).toHaveValue("100");
+  await filtersPanel(page).getByRole("spinbutton", { name: "Min" }).fill("");
+  await showResults(page);
   await expect(page).not.toHaveURL(/min_price/);
   await expect(page).toHaveURL(/category=electronics%3Aresistors/);
 });
 
-test("the rail looks like the browse sidebar: icons, 36px rows, a bordered panel", async ({
+test("on desktop the panel hangs under the field, as wide as it, with the category icons", async ({
   page,
 }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto("/search?q=relay");
-  const categories = page
-    .getByRole("complementary", { name: "Filters" })
-    .getByRole("navigation", { name: "Category" });
-  await expect(categories.locator("[data-icon='electronics:resistors']")).toBeVisible();
-  await expect(categories.locator("[data-department-icon=electronics]")).toBeVisible();
-  const row = categories.getByRole("link", { name: /Measuring Tools/ });
+  const panel = await openFilters(page);
+  await pick(page, "electronics:resistors");
+  await expect(panel.locator("[data-icon='electronics:resistors']")).toBeVisible();
+  await expect(panel.locator("[data-department-icon=electronics]")).toBeVisible();
+  const row = panel.locator("[data-place='electronics:resistors']");
   expect((await row.boundingBox())!.height).toBeGreaterThanOrEqual(36);
-  await expect(categories.locator("div.rounded-card.border")).toHaveCount(1);
-  // The same width as the department pages' sidebar from `lg` (17.5rem).
-  const rail = page.getByRole("complementary", { name: "Filters" });
-  expect(Math.round((await rail.boundingBox())!.width)).toBe(280);
+  const field = (await page.locator("[data-search-field]").boundingBox())!;
+  const box = (await panel.boundingBox())!;
+  expect(Math.abs(box.x - field.x)).toBeLessThan(1);
+  expect(Math.abs(box.width - field.width)).toBeLessThan(1);
+  expect(box.y - (field.y + field.height)).toBeGreaterThanOrEqual(4);
+  expect(box.y - (field.y + field.height)).toBeLessThanOrEqual(8);
+  // No rail and no chip bar: the panel is the one place filters live.
+  await expect(page.getByRole("complementary", { name: "Filters" })).toHaveCount(0);
+  await expect(page.getByRole("navigation", { name: "Quick filters" })).toHaveCount(0);
+  // Not modal: the page behind still takes a click, which closes it (and,
+  // something being picked, applies it).
+  await page.getByRole("heading", { level: 1 }).click();
+  await expect(panel).toBeHidden();
+  await page.waitForURL(/category=electronics%3Aresistors/);
 });
 
 test("sort works without JavaScript", async ({ browser }) => {
@@ -269,10 +396,20 @@ test("?all=1 lists every product, and its filters keep it", async ({ page }) => 
   await page.goto("/search?all=1");
   await expect(page.getByRole("heading", { level: 1, name: "All products" })).toBeVisible();
   await expect(page.locator("[data-result]").first()).toBeVisible();
-  // A filter link keeps the page listing everything rather than falling back
-  // to the landing page.
-  const twoShops = page.getByRole("link", { name: /2\+ shops/ }).first();
-  await expect(twoShops).toHaveAttribute("href", /all=1/);
+  // A filter applied keeps the page listing everything rather than falling
+  // back to the landing page.
+  await openFilters(page);
+  await filter(page, "Sold by 2+ shops").check();
+  await showResults(page);
+  await expect(page).toHaveURL(/all=1/);
+  await expect(page).toHaveURL(/min_suppliers=2/);
+  await expect(page.getByRole("heading", { level: 1, name: "All products" })).toBeVisible();
+});
+
+test("the landing page has no funnel: it lists nothing to filter", async ({ page }) => {
+  await page.goto("/search");
+  await expect(filtersButton(page)).toHaveCount(0);
+  await expect(filtersPanel(page)).toHaveCount(0);
 });
 
 test("the title names the query", async ({ page }) => {
@@ -307,3 +444,61 @@ for (const [name, url] of [
     });
   }
 }
+
+test("the panel is reached from the keyboard, its focus visible", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.goto("/search?q=relay");
+  await filtersButton(page).focus();
+  await page.keyboard.press("Enter");
+  await expect(filtersPanel(page)).toBeVisible();
+  await expect(page.getByRole("button", { name: "Filters", expanded: true })).toBeVisible();
+  // Tab goes from the funnel into the panel, not past it.
+  await page.keyboard.press("Tab");
+  const close = filtersPanel(page).getByRole("button", { name: "Close filters" });
+  await expect(close).toBeFocused();
+  await expect(close).toHaveCSS("outline-style", "solid");
+  await page.keyboard.press("Tab");
+  const box = filter(page, "In stock");
+  await expect(box).toBeFocused();
+  await expect(box).toHaveCSS("outline-style", "solid");
+  await page.keyboard.press("Escape");
+  await expect(filtersPanel(page)).toBeHidden();
+  await expect(filtersButton(page)).toBeFocused();
+});
+
+test("search picks a whole department or a group, and the heading says which", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.goto("/search?q=relay");
+  await openFilters(page);
+  await pick(page, "electronics");
+  await showResults(page);
+  await expect(page).toHaveURL("/search?q=relay&domain=electronics");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(
+    "Results for “relay” in Electronics",
+  );
+  await expect(filtersButton(page)).toHaveAccessibleName("Filters, 1 in use");
+
+  await openFilters(page);
+  await expect(place(page, "electronics")).toBeChecked();
+  await pick(page, "electronics:components");
+  await showResults(page);
+  await expect(page).toHaveURL("/search?q=relay&category=electronics%3Acomponents");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(
+    "Results for “relay” in Components",
+  );
+});
+
+test("a category on /search is in the heading, not only in the results", async ({ page }) => {
+  await page.goto("/search?q=relay&category=electronics%3Aresistors");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(
+    "Results for “relay” in Resistors",
+  );
+});
+
+test("the panel's counts are the results', and agree with the toolbar", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.goto("/search?q=relay&in_stock=all");
+  await openFilters(page);
+  const total = await place(page, "").locator("xpath=..").innerText();
+  await expect(count(page)).toContainText(total.replace(/\D/g, ""));
+});

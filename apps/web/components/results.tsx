@@ -1,19 +1,14 @@
-import { Chip, ChipBar } from "@/components/chips";
-import { FadingChipBar } from "@/components/fading-chip-bar";
-import { FilterRail, FilterSheet } from "@/components/filter-panel";
+import { FiltersPanel, type PanelContext } from "@/components/filters-panel";
 import { Link } from "@/components/link";
-import { PriceChip } from "@/components/price-chip";
 import { ResultList, ViewToggle } from "@/components/result-list";
-import { ResultsFilters } from "@/components/results-filters";
 import { SortSelect } from "@/components/sort-select";
 import type { SearchResponse } from "@/lib/api";
-import { formatCount, formatPriceRange, plural } from "@/lib/format";
+import { formatCount, plural } from "@/lib/format";
 import {
   PAGE_SIZE,
   SORTS,
   countText,
   flatParams,
-  groupCategoryFacet,
   hiddenCounts,
   resultsLinks,
   type HiddenCounts,
@@ -21,55 +16,56 @@ import {
   type ResultsData,
   type ResultsQuery,
 } from "@/lib/results-query";
-import { departmentLabel } from "@/lib/departments";
 import { STALE_AFTER_DAYS } from "@/lib/freshness";
 import { cn } from "@/lib/utils";
 
 type Links = ReturnType<typeof resultsLinks>;
 
 /** Parameters a page fixes itself (a department page's department), which the visitor
- *  therefore cannot remove from the results. */
+ *  therefore cannot remove from the results by a link on this page. */
 export type Locked = ("domain" | "category" | "shop")[];
 
 /**
  * The results half of every results page — search, department, category, a shop's
- * search: the chip bar, the "Category, price" sheet (a rail on desktop), the
- * toolbar, the results or why there are none, and paging. One component, so
- * the pages cannot drift apart in wording or layout.
+ * search: the toolbar, the results or why there are none, paging, and the
+ * filters panel the header's funnel opens (components/filters-panel.tsx). One
+ * component, so the pages cannot drift apart in wording or layout.
  *
- * `top` is an optional block above the results (search's "Top categories");
- * from `lg` it spans the page above the rail.
+ * Every filter is in that panel; nothing filters from the page itself any more
+ * (the chip bar, the "Category, price" rail and its sheet are gone). The
+ * toolbar keeps the count, the "N more out of stock / out of date"
+ * shortcuts, the sort and list/grid.
  *
- * `variant="browse"` is the department, group and category pages' (layout B):
- * no category filter and no rail, since the page's own tree navigates, and
- * Price as a chip in the toolbar beside the three toggles.
+ * `top` is an optional block above the results (search's "Top categories").
+ * `panel` is what the filters panel needs from the page (the taxonomy for its
+ * category tree, what the page is, the pill's words); the tree's counts are
+ * the facets of the same search run in every department (`data.wide`).
+ *
+ * On a phone the results end with room for the floating filters pill
+ * (components/filters-pill.tsx), so it never covers the last card.
  */
 export function Results({
   pathname,
   raw,
   query,
   data,
-  names,
+  panel,
   locked = [],
   shopName,
   hideShop,
   top,
-  variant = "search",
   className,
 }: {
   pathname: string;
   raw: RawParams;
   query: ResultsQuery;
   data: ResultsData & { result: SearchResponse };
-  /** `ref` → display name, from GET /categories. */
-  names: Map<string, string>;
+  panel: PanelContext;
   locked?: Locked;
   shopName?: string;
   /** One shop's own page: results leave its name out (see ResultRow). */
   hideShop?: boolean;
   top?: React.ReactNode;
-  /** `browse`: the department pages' toolbar, with no rail and a Price chip. */
-  variant?: "search" | "browse";
   className?: string;
 }) {
   const { result } = data;
@@ -79,59 +75,6 @@ export function Results({
   const now = new Date();
   const removable = (key: Locked[number]) => !locked.includes(key);
 
-  // The category list, counted as if each were picked.
-  const wide = data.wide ?? result;
-  const groups = groupCategoryFacet(wide.facets?.category_ref);
-  const picked = removable("category") ? query.category : undefined;
-  if (picked && !groups.some((g) => g.categories.some((c) => c.ref === picked))) {
-    // The picked category must stay visible (and checked) even at zero, and a
-    // group (whose products sit on its children) is never in the leaf facet.
-    groups.push({
-      domain: picked.split(":")[0],
-      count: 0,
-      categories: [{ ref: picked, count: 0 }],
-    });
-  }
-  const filters = (variant: "sheet" | "rail") => (
-    <ResultsFilters
-      pathname={pathname}
-      raw={raw}
-      query={{ ...query, category: picked }}
-      groups={groups}
-      names={names}
-      anyCount={wide.total ?? total}
-      variant={variant}
-    />
-  );
-
-  // Narrowings beyond the two everyday chips, each removable from the bar so
-  // the result count is never unexplained.
-  const active: { label: string; href: string }[] = [];
-  if (query.domain && removable("domain")) {
-    active.push({ label: departmentLabel(query.domain), href: links.clear("domain") });
-  }
-  if (picked) {
-    active.push({ label: names.get(picked) ?? picked, href: links.clear("category") });
-  }
-  const priced = query.minPrice !== undefined || query.maxPrice !== undefined;
-  // On a browse page the Price chip itself shows and clears the price.
-  if (priced && variant === "search") {
-    active.push({ label: priceLabel(query), href: links.clear("min_price", "max_price") });
-  }
-  const sheetCount = [picked, query.minPrice ?? query.maxPrice].filter(
-    (v) => v !== undefined,
-  ).length;
-
-  const toolbar = (
-    <ResultsToolbar
-      pathname={pathname}
-      raw={raw}
-      query={query}
-      total={total}
-      hidden={hidden}
-      links={links}
-    />
-  );
   const list =
     total === 0 ? (
       <NoResults
@@ -153,86 +96,21 @@ export function Results({
       </>
     );
 
-  if (variant === "browse") {
-    return (
-      <div className={cn("flex flex-col gap-3", className)}>
-        {/* Positioned, so the Price panel is placed against this row and the
-            chip bar's sideways scrolling never clips it. */}
-        <div className="relative">
-          {/* Price before "2+ shops", so on a phone it shows rather than
-              sitting cut off at the bar's edge; the edge fades where the bar
-              hides chips. */}
-          <FadingChipBar>
-            <Chip href={links.inStock} active={query.inStockOnly}>
-              In stock
-            </Chip>
-            <Chip href={links.fresh} active={query.freshOnly}>
-              Checked recently
-            </Chip>
-            <PriceChip
-              action={pathname}
-              hidden={flatParams(raw, ["min_price", "max_price", "offset"])}
-              min={query.minPrice}
-              max={query.maxPrice}
-              label={priced ? priceLabel(query) : undefined}
-              clearHref={links.clear("min_price", "max_price")}
-            />
-            <Chip href={links.twoShops} active={Boolean(query.minSuppliers)}>
-              2+ shops
-            </Chip>
-            {active.map((chip) => (
-              <Chip key={chip.href} href={chip.href} active>
-                {chip.label} ✕
-              </Chip>
-            ))}
-          </FadingChipBar>
-        </div>
-        <div className="min-w-0">
-          {toolbar}
-          {list}
-        </div>
-      </div>
-    );
-  }
-
   return (
-    // One grid, two orders: on a phone chips → top → results; from `lg` the
-    // top block spans the page and the rail runs down the left beside the
-    // chips and results.
-    <div
-      className={cn(
-        "flex flex-col gap-3 lg:grid lg:grid-cols-[17.5rem_minmax(0,1fr)] lg:grid-rows-[auto_auto_1fr] lg:gap-x-8 lg:gap-y-4",
-        className,
-      )}
-    >
-      <ChipBar className="lg:col-start-2 lg:row-start-2">
-        <Chip href={links.inStock} active={query.inStockOnly}>
-          In stock
-        </Chip>
-        <Chip href={links.fresh} active={query.freshOnly}>
-          Checked recently
-        </Chip>
-        <Chip href={links.twoShops} active={Boolean(query.minSuppliers)}>
-          2+ shops
-        </Chip>
-        <FilterSheet activeCount={sheetCount}>{filters("sheet")}</FilterSheet>
-        {active.map((chip) => (
-          <Chip key={chip.href} href={chip.href} active>
-            {chip.label} ✕
-          </Chip>
-        ))}
-      </ChipBar>
-
-      {top && <div className="lg:col-span-2 lg:row-start-1">{top}</div>}
-
-      <FilterRail className="lg:col-start-1 lg:row-span-2 lg:row-start-2">
-        {filters("rail")}
-      </FilterRail>
-
-      <div className="min-w-0 lg:col-start-2 lg:row-start-3">
-        {toolbar}
+    <div data-results className={cn("flex flex-col gap-3 pb-20 md:pb-0 lg:gap-4", className)}>
+      {top}
+      <div className="min-w-0">
+        <ResultsToolbar
+          pathname={pathname}
+          raw={raw}
+          query={query}
+          total={total}
+          hidden={hidden}
+          links={links}
+        />
         {list}
       </div>
+      <FiltersPanel query={query} context={panel} wide={data.wide} />
     </div>
   );
 }
@@ -496,11 +374,4 @@ function NoResults({
       )}
     </div>
   );
-}
-
-/** "EGP 100 – 500", "EGP 100 and up", "Up to EGP 500". */
-function priceLabel({ minPrice, maxPrice }: ResultsQuery): string {
-  if (minPrice !== undefined && maxPrice !== undefined) return formatPriceRange(minPrice, maxPrice);
-  if (minPrice !== undefined) return `${formatPriceRange(minPrice)} and up`;
-  return `Up to ${formatPriceRange(maxPrice)}`;
 }

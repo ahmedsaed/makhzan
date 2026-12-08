@@ -5,8 +5,13 @@
  * reached with the back button, and built with JavaScript off.
  *
  *   q              the query text
- *   category       `domain:slug` (a bare slug is accepted, as the API does)
+ *   category       `domain:slug`, a category or a group (a bare slug is
+ *                  accepted, as the API does)
  *   domain         a department
+ *   place          the filters panel's category picker, only ever in a form
+ *                  submitted without JavaScript: a department's slug, a
+ *                  ref, or empty for every department. It replaces `domain`
+ *                  and `category`; the search page redirects it to them.
  *   shop           a supplier slug: search within one shop
  *   in_stock       absent → in stock only (rule C2); `all` → everything.
  *                  `false` is read as `all`, `true` as the default.
@@ -55,6 +60,22 @@ export const SORTS = [
   { value: "supplier_count:desc", label: "Most shops" },
   { value: "last_verified_at:desc", label: "Checked recently" },
 ] as const;
+
+/**
+ * The category picker's field (components/place-tree.tsx): one radio group for
+ * the whole tree, so a department, a group and a category are one choice. Its
+ * value is a department's slug, a category's or group's ref (`domain:slug`,
+ * always with a colon), or empty for every department. It is only ever in a
+ * submitted form: `normalizeSearch` (lib/filters.ts, with JavaScript) and the
+ * search page (without) turn it into `domain` or `category`.
+ */
+export const PLACE = "place";
+
+/** `place`'s value as the contract's `domain` and `category`. */
+export function fromPlace(place: string): { domain?: string; category?: string } {
+  if (!place) return {};
+  return place.includes(":") ? { category: place } : { domain: place };
+}
 
 export type ResultsQuery = {
   q: string;
@@ -114,10 +135,12 @@ export function parseResultsQuery(
   if (minPrice !== undefined && maxPrice !== undefined && minPrice > maxPrice) {
     [minPrice, maxPrice] = [maxPrice, minPrice];
   }
+  // The picker's choice, when a form without JavaScript sent one, is the place.
+  const place = raw[PLACE] === undefined ? null : fromPlace(one(raw[PLACE]) ?? "");
   return {
     q: one(raw.q) ?? "",
-    category: one(raw.category),
-    domain: one(raw.domain),
+    category: place ? place.category : one(raw.category),
+    domain: place ? place.domain : one(raw.domain),
     shop: one(raw.shop),
     all: one(raw.all) === "1",
     inStockOnly: stock !== SHOW_ALL_STOCK && stock !== "false",
@@ -163,21 +186,18 @@ export type ResultsData = {
   /** The same search without either default filter, for how many out-of-date
    *  results the freshness default hides (and the overlap of the two). */
   everything?: SearchResponse | null;
-  /** The same search without the picked category, for the category list. */
+  /** The same search in every department (no `domain`, no `category`): its
+   *  facets are every count the category tree shows, the place's own
+   *  included (lib/place-tree.ts). The main search when it is narrowed to no
+   *  place already. */
   wide: SearchResponse | null;
 };
 
 /**
  * Every search a results page needs, run together, each failure caught so a
  * broken API degrades the page instead of taking it down.
- *
- * `baseCategory` is the category the page itself is (a category page's own);
- * the category list is counted against that, not against the whole catalogue.
  */
-export async function fetchResults(
-  query: ResultsQuery,
-  { baseCategory }: { baseCategory?: string } = {},
-): Promise<ResultsData> {
+export async function fetchResults(query: ResultsQuery): Promise<ResultsData> {
   const params = apiParams(query);
   // Counts only: one hit is the least the API will return.
   const countOnly = { limit: 1, offset: undefined, sort: undefined };
@@ -198,10 +218,14 @@ export async function fetchResults(
           () => null,
         )
       : null,
-    // Likewise the category list: with one picked, the main search's facet
-    // holds only that one, and the others must stay pickable.
-    query.category !== baseCategory
-      ? searchProducts({ ...params, ...countOnly, category: baseCategory }).catch(() => null)
+    // Likewise the category tree: narrowed to a place, the main search's
+    // facets hold only that place, and every other must stay pickable with
+    // the count it would give. Everything else (the words, the shop, the
+    // filters) is kept, so each count is what picking that row would list.
+    query.category || query.domain
+      ? searchProducts({ ...params, ...countOnly, category: undefined, domain: undefined }).catch(
+          () => null,
+        )
       : null,
   ]);
   return { result, unfiltered, everything, wide: wide ?? result };
@@ -226,7 +250,7 @@ export function hiddenOutOfStock(unfilteredFacets: Facets | undefined): number {
 /** How many results a response counts, read off its `in_stock` facet (every
  *  document has one) so it is counted the same way as the hidden counts it is
  *  compared with; the estimated total when the facet is missing. */
-function facetTotal(response: SearchResponse | null | undefined): number {
+export function facetTotal(response: SearchResponse | null | undefined): number {
   const facet = response?.facets?.in_stock;
   if (facet) return (facet.true ?? 0) + (facet.false ?? 0);
   return response?.total ?? 0;
@@ -266,18 +290,6 @@ export function hiddenCounts(query: ResultsQuery, data: ResultsData): HiddenCoun
   };
 }
 
-/** Whether anything beyond the query and the defaults narrows the results. */
-export function activeFilterCount(query: ResultsQuery): number {
-  return [
-    query.category,
-    query.domain,
-    query.shop,
-    query.minSuppliers,
-    query.minPrice,
-    query.maxPrice,
-  ].filter((value) => value !== undefined).length;
-}
-
 /** The hrefs every results page needs, built from the current URL so anything
  *  the page does not know about is kept. */
 export function resultsLinks(pathname: string, raw: RawParams, query: ResultsQuery) {
@@ -286,7 +298,7 @@ export function resultsLinks(pathname: string, raw: RawParams, query: ResultsQue
       in_stock: query.inStockOnly ? SHOW_ALL_STOCK : null,
     }),
     showOutOfStock: withParams(pathname, raw, { in_stock: SHOW_ALL_STOCK }),
-    /** The "Checked recently" chip: turns the freshness filter (C2b) off or on. */
+    /** Turns the freshness filter (C2b) off or on against the page's default. */
     fresh: withParams(pathname, raw, {
       stale: query.freshOnly === query.freshByDefault
         ? query.freshByDefault
@@ -309,28 +321,6 @@ export function resultsLinks(pathname: string, raw: RawParams, query: ResultsQue
     page: (offset: number) =>
       withParams(pathname, raw, { offset: offset > 0 ? String(offset) : null }),
   };
-}
-
-/** Categories from the facet, grouped under their department; both orders are by
- *  count, largest first. */
-export function groupCategoryFacet(facet: Record<string, number> | undefined): {
-  domain: string;
-  count: number;
-  categories: { ref: string; count: number }[];
-}[] {
-  const departments = new Map<string, { ref: string; count: number }[]>();
-  for (const [ref, count] of Object.entries(facet ?? {})) {
-    if (count <= 0) continue;
-    const domain = ref.includes(":") ? ref.slice(0, ref.indexOf(":")) : "";
-    departments.set(domain, [...(departments.get(domain) ?? []), { ref, count }]);
-  }
-  return [...departments.entries()]
-    .map(([domain, categories]) => ({
-      domain,
-      count: categories.reduce((sum, c) => sum + c.count, 0),
-      categories: categories.sort((a, b) => b.count - a.count),
-    }))
-    .sort((a, b) => b.count - a.count);
 }
 
 /** The URL's query as plain pairs, first value of each, empties dropped: what

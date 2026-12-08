@@ -3,11 +3,9 @@ import { describe, expect, it } from "vitest";
 import type { SearchResponse } from "@/lib/api";
 import {
   MAX_MIN_SUPPLIERS,
-  activeFilterCount,
   apiParams,
   countText,
   flatParams,
-  groupCategoryFacet,
   hiddenCounts,
   hiddenOutOfStock,
   parseResultsQuery,
@@ -108,6 +106,21 @@ describe("parseResultsQuery", () => {
     expect(countText(36, false)).toBe("36 results");
   });
 
+  it("reads the category picker's place as a department, a category, or none", () => {
+    expect(parseResultsQuery({ place: "electronics" })).toMatchObject({
+      domain: "electronics",
+      category: undefined,
+    });
+    expect(parseResultsQuery({ place: "electronics:components", domain: "tools" })).toMatchObject({
+      domain: undefined,
+      category: "electronics:components",
+    });
+    expect(parseResultsQuery({ place: "", category: "tools:x", domain: "tools" })).toMatchObject({
+      domain: undefined,
+      category: undefined,
+    });
+  });
+
   it("takes the first of a repeated parameter", () => {
     expect(parseResultsQuery({ q: ["a", "b"] }).q).toBe("a");
   });
@@ -151,9 +164,9 @@ describe("resultsLinks", () => {
 
   it("works on any results path, so department and category pages share it", () => {
     const department = { q: "relay" };
-    expect(resultsLinks("/departments/tools", department, parseResultsQuery(department)).twoShops).toBe(
-      "/departments/tools?q=relay&min_suppliers=2",
-    );
+    expect(
+      resultsLinks("/departments/tools", department, parseResultsQuery(department)).twoShops,
+    ).toBe("/departments/tools?q=relay&min_suppliers=2");
   });
 });
 
@@ -164,20 +177,6 @@ describe("category facets", () => {
     "electronics:resistors": 50,
     "electronics:empty": 0,
   };
-
-  it("groups under departments, both largest first, and skips empty ones", () => {
-    expect(groupCategoryFacet(facet)).toEqual([
-      {
-        domain: "electronics",
-        count: 90,
-        categories: [
-          { ref: "electronics:resistors", count: 50 },
-          { ref: "electronics:ics", count: 40 },
-        ],
-      },
-      { domain: "tools", count: 70, categories: [{ ref: "tools:measurement", count: 70 }] },
-    ]);
-  });
 
   it("picks the top three for the query", () => {
     expect(topCategories(facet).map((c) => c.ref)).toEqual([
@@ -220,7 +219,6 @@ describe("the stale filter (C2b)", () => {
   it("is independent of the stock filter", () => {
     const query = parseResultsQuery({ in_stock: "all" });
     expect(query).toMatchObject({ inStockOnly: false, freshOnly: true });
-    expect(activeFilterCount(query)).toBe(0);
   });
 
   it("links: the chip toggles the parameter, and paging is dropped", () => {
@@ -271,9 +269,11 @@ describe("hiddenCounts", () => {
   it("with out of stock shown, every stale result is one click away", () => {
     const query = parseResultsQuery({ q: "relay", in_stock: "all" });
     const result = response({ true: 40, false: 10 });
-    expect(
-      hiddenCounts(query, { result, unfiltered: null, everything, wide: result }),
-    ).toEqual({ outOfStock: 0, stale: 50, both: 0 });
+    expect(hiddenCounts(query, { result, unfiltered: null, everything, wide: result })).toEqual({
+      outOfStock: 0,
+      stale: 50,
+      both: 0,
+    });
   });
 
   it("with stale shown, only the stock count is left", () => {

@@ -355,7 +355,50 @@ function search(url) {
       // Counted, so a filter that empties the hits empties this too.
       in_stock: hits.length ? { true: hits.filter((hit) => hit.in_stock).length } : {},
     };
+    // The whole catalogue (no words, no place, no shop), as the category
+    // tree's counts ask for it: the departments' fixtures are in it too, each
+    // filtered as its own search would be.
+    if (!q && !domain && !url.searchParams.get("category") && !shop) {
+      for (const [department, answer] of [
+        ["seals-bearings", departmentSearch],
+        ["piping", searchFixture],
+      ]) {
+        const scoped = new URL(url);
+        scoped.searchParams.set("domain", department);
+        const facets = answer(scoped)?.body?.facets;
+        if (facets) body.facets = mergeFacets(body.facets, facets);
+      }
+    }
   }
+  return body;
+}
+
+/** Facet counts added together, value by value. */
+function mergeFacets(a, b) {
+  const out = structuredClone(a);
+  for (const [name, values] of Object.entries(b)) {
+    out[name] ??= {};
+    for (const [value, count] of Object.entries(values)) {
+      out[name][value] = (out[name][value] ?? 0) + count;
+    }
+  }
+  return out;
+}
+
+/**
+ * `category_refs`, as the API facets it: a product counts under its category
+ * and every group above it. Every fixture counts `category_ref` (each product
+ * has one), so the groups' counts are that facet rolled up the taxonomy.
+ */
+function withCategoryRefs(body) {
+  const leaves = body?.facets?.category_ref;
+  if (!leaves || body.facets.category_refs) return body;
+  const parents = new Map([...CATEGORIES, ...DEPARTMENT_CATEGORIES].map((c) => [c.ref, c.parent]));
+  const refs = {};
+  for (const [leaf, count] of Object.entries(leaves)) {
+    for (let at = leaf; at; at = parents.get(at) ?? null) refs[at] = (refs[at] ?? 0) + count;
+  }
+  body.facets.category_refs = refs;
   return body;
 }
 
@@ -404,10 +447,10 @@ const server = createServer((req, res) => {
     return send(200, domain ? all.filter((c) => c.domain === domain) : all);
   }
   const fixture = path === "/search" && searchFixture(url);
-  if (fixture) return send(fixture.status, fixture.body);
+  if (fixture) return send(fixture.status, withCategoryRefs(fixture.body));
   const department = path === "/search" && departmentSearch(url);
-  if (department) return send(department.status, department.body);
-  if (path === "/search") return send(200, search(url));
+  if (department) return send(department.status, withCategoryRefs(department.body));
+  if (path === "/search") return send(200, withCategoryRefs(search(url)));
   if (path === "/sitemap/products") return send(200, sitemapProducts(url));
   if (path === "/crawler/activity") return send(200, crawlerActivity());
   if (path === "/.well-known/http-message-signatures-directory") {

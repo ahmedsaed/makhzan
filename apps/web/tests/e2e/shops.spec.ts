@@ -1,5 +1,7 @@
 import { expect, test } from "@playwright/test";
 
+import { filter, filtersButton, openFilters, pick, showResults } from "./helpers/filters";
+
 /**
  * The shop pages and the supplier page. Fixtures: tests/e2e/fixtures/shops.mjs
  * — "Shop A" checked days ago, "Stale Shop" months ago, "Gone Shop" with no
@@ -52,10 +54,12 @@ test("a fresh shop page: stats, the way out, search and what it carries", async 
     "/shops/shop-a?domain=electronics",
   );
 
-  // The products are search's results, scoped to the shop: chips, toolbar,
-  // and every result opens its product page (P1).
+  // The products are search's results, scoped to the shop: the toolbar, the
+  // filters behind the header's funnel, and every result opens its product
+  // page (P1).
   const products = page.locator("[data-shop-products]");
-  await expect(products.getByRole("link", { name: "In stock" })).toBeVisible();
+  // The shop is the page, not a filter: nothing is in force.
+  await expect(filtersButton(page)).toHaveAccessibleName("Filters");
   await expect(products.locator("[data-count]")).toHaveText("2 in stock");
   const results = products.locator("[data-result]");
   await expect(results).toHaveCount(2);
@@ -211,9 +215,11 @@ test("on a phone, how to reach the shop comes straight after Visit, its buttons 
   await page.goto("/shops/shop-a");
   const visit = await page.getByRole("link", { name: "Visit shop-a.test" }).boundingBox();
   const contact = await page.locator("[data-shop-contact]").boundingBox();
-  const search = await page.getByRole("searchbox", { name: "Search Shop A" }).boundingBox();
+  const carries = await page.getByRole("main").getByText("What they carry").boundingBox();
   expect(contact?.y ?? 0).toBeGreaterThan(visit?.y ?? 0);
-  expect(contact?.y ?? 0).toBeLessThan(search?.y ?? 0);
+  expect(contact?.y ?? 0).toBeLessThan(carries?.y ?? 0);
+  // One search box, the header's, ticked to this shop.
+  await expect(page.getByRole("searchbox")).toHaveCount(1);
   // Two to a row, never a button stranded: Shop A's two numbers side by side,
   // WhatsApp and Email side by side under them.
   const boxes = await page.locator("[data-contact-actions] > a").evaluateAll((all) =>
@@ -272,7 +278,8 @@ test("a shop's page uses a desktop's width, and its rows do not repeat its name"
     .evaluateAll((all) => all.map((a) => Math.round(a.getBoundingClientRect().top)));
   expect(new Set(tops).size).toBe(1);
 
-  // Desktop has the category rail beside the results, not the phone's list.
+  // Desktop leaves the phone's list out: the department bar narrows, and the
+  // filters panel lists every category.
   await expect(page.getByRole("heading", { name: "Biggest categories here" })).toBeHidden();
 
   const rows = main.locator('[data-result="row"]');
@@ -302,29 +309,46 @@ test("searching a shop submits to /search scoped to it, without JavaScript", asy
   const context = await browser.newContext({ javaScriptEnabled: false });
   const page = await context.newPage();
   await page.goto("/shops/shop-a");
-  const field = page.getByRole("searchbox", { name: "Search Shop A" });
+  const field = page.getByRole("banner").getByRole("searchbox");
   await field.fill("lm358");
   await field.press("Enter");
-  await expect(page).toHaveURL(/\/search\?shop=shop-a&q=lm358$/);
+  await page.waitForURL(/\/search\?/);
+  const url = new URL(page.url());
+  expect(url.searchParams.get("q")).toBe("lm358");
+  expect(url.searchParams.get("shop")).toBe("shop-a");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Results for “lm358” in Shop A");
   await context.close();
 });
 
-test("the header search keeps a shop's scope, and can drop it", async ({ page }) => {
+test("the header search keeps a shop's scope, and unticking it drops it", async ({ page }) => {
   await page.goto("/search?q=relay&shop=shop-a");
   const header = page.getByRole("banner");
-  const field = header.getByRole("searchbox");
-  await expect(header.getByRole("checkbox", { name: "This shop only" })).toBeChecked();
-  await field.fill("lm358");
-  await field.press("Enter");
-  await expect(page).toHaveURL(/\/search\?shop=shop-a&q=lm358$|\/search\?q=lm358&shop=shop-a$/);
-
-  // On the shop's own page too; unticked, it searches every shop.
-  await page.goto("/shops/shop-a");
-  await header.getByRole("checkbox", { name: "This shop only" }).uncheck();
-  await header.getByRole("searchbox").fill("relay");
+  await expect(header.getByRole("searchbox")).toHaveAttribute("placeholder", "Search in Shop A");
+  await header.getByRole("searchbox").fill("lm358");
   await header.getByRole("searchbox").press("Enter");
-  await expect(page).toHaveURL(/\/search\?q=relay$/);
-  await expect(header.getByRole("checkbox")).toHaveCount(0);
+  await expect(page).toHaveURL("/search?q=lm358&shop=shop-a");
+
+  // On the shop's own page too; with the shop unticked, it searches every shop.
+  await page.goto("/shops/shop-a");
+  await openFilters(page);
+  await filter(page, /^Shop A/).uncheck();
+  await header.getByRole("searchbox").fill("relay");
+  await showResults(page);
+  await expect(page).toHaveURL("/search?q=relay");
+  await expect(header.getByRole("searchbox")).toHaveAttribute("placeholder", "Part number or name");
+});
+
+test("a shop's panel picks a category from the shop's results", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.goto("/shops/shop-a");
+  await openFilters(page);
+  await expect(filter(page, /^Shop A/)).toBeChecked();
+  await pick(page, "electronics:ics");
+  await showResults(page);
+  // The shop's own page, narrowed: the shop is the page, the category a filter.
+  await expect(page).toHaveURL("/shops/shop-a?category=electronics%3Aics");
+  await expect(filtersButton(page)).toHaveAccessibleName("Filters, 1 in use");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Shop A");
 });
 
 test("a stale shop says so in plain language (F3)", async ({ page }) => {

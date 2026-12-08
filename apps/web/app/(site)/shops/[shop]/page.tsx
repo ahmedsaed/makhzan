@@ -4,8 +4,8 @@ import { notFound } from "next/navigation";
 
 import { Dotted, INLINE_LINK } from "@/components/dotted";
 import { Link } from "@/components/link";
+import { FiltersPanel, type PanelContext } from "@/components/filters-panel";
 import { NotAnswering, Results } from "@/components/results";
-import { SearchField } from "@/components/search-field";
 import { Container, SectionHeading } from "@/components/section";
 import { ShopLink } from "@/components/shop-link";
 import {
@@ -32,6 +32,7 @@ import {
   type RawParams,
   type ResultsQuery,
 } from "@/lib/results-query";
+import { searchScope } from "@/lib/search-scope";
 import { formatDay, hostOf, isStale, departmentShares } from "@/lib/shops";
 import { cn } from "@/lib/utils";
 
@@ -47,17 +48,20 @@ import { ShopContactSection } from "../_components/shop-contact";
  * owner how to add or correct their details.
  *
  * Below the header band the page is the search page scoped to this shop
- * (components/results.tsx, on the lib/results-query.ts contract): chips, the
- * category and price rail on desktop, sort, list or grid, paging. The shop is
- * fixed by the path, and its name is left off every row, where it would only
- * repeat the heading.
+ * (components/results.tsx, on the lib/results-query.ts contract): the toolbar,
+ * list or grid, paging, and the filters panel the header's funnel opens. The
+ * shop is fixed by the path, and its name is left off every row, where it
+ * would only repeat the heading. The page reads the words (`q`) and every
+ * filter, so the panel's Show results, with the shop still ticked under
+ * "Searching in", stays here with JavaScript (lib/filters.ts, `searchTarget`)
+ * and goes to /search without it; unticking the shop searches every shop.
  *
  * Stale products are hidden by default everywhere else (C2b), but not here
  * when the shop's own data is stale: the visitor asked for this shop, the note
  * in the header already says its data is old (F3), and the filter would
  * otherwise hide nearly everything, or show only the few products a fresher
  * shop also sells, which reads as the shop's catalogue having shrunk. The
- * "Checked recently" chip still turns it on. A shop that is up to date gets
+ * "Checked recently" in the filters panel still turns it on. A shop that is up to date gets
  * the usual default; its products are fresh through its own offers anyway.
  */
 export async function generateMetadata({
@@ -107,6 +111,20 @@ export default async function ShopPage({
   const pathname = routes.shop(supplier.slug);
   const missing = missingLine(supplier.contact);
   const names = new Map(categories.map((c) => [c.ref, categoryNameOf(c)]));
+  const panel: PanelContext = {
+    taxonomy: categories.length ? categories : null,
+    own: { shop },
+    shopName: supplier.name,
+    // "Resistors at Shop A", as the header's placeholder says it.
+    pill:
+      searchScope({
+        shop,
+        shopName: supplier.name,
+        domain: query.domain,
+        category: query.category,
+        categoryName: query.category ? names.get(query.category) : null,
+      })?.label ?? supplier.name,
+  };
   const narrow = (key: "category" | "domain", value: string) =>
     withParams(pathname, raw, { [key]: value });
 
@@ -122,8 +140,9 @@ export default async function ShopPage({
 
       <Container className="flex flex-col gap-6 py-6 lg:gap-4">
         {supplier.top_categories.length > 0 && (
-          // Phones only: from `lg` the rail beside the results lists every
-          // category with its count, so this would say the same thing twice.
+          // Phones only, where the shop's band is short enough to leave it in
+          // view; from `lg` the band's department bar narrows instead, and the
+          // filters panel lists every category with its count.
           <section className="lg:hidden">
             <SectionHeading>Biggest categories here</SectionHeading>
             <ul className="overflow-hidden rounded-card border border-line bg-surface">
@@ -145,20 +164,26 @@ export default async function ShopPage({
         )}
 
         <section data-shop-products>
-          <SectionHeading className="lg:mb-4">Products</SectionHeading>
+          <SectionHeading className="lg:mb-4">
+            {query.q ? <>Products matching “{query.q}”</> : "Products"}
+          </SectionHeading>
           {data.result ? (
             <Results
               pathname={pathname}
               raw={raw}
               query={query}
               data={{ ...data, result: data.result }}
-              names={names}
+              panel={panel}
               locked={["shop"]}
               shopName={supplier.name}
               hideShop
             />
           ) : (
-            <NotAnswering />
+            <>
+              <NotAnswering />
+              {/* The panel still opens from the header: a new search keeps the shop. */}
+              <FiltersPanel query={query} context={panel} wide={data.wide} />
+            </>
           )}
         </section>
 
@@ -176,12 +201,15 @@ export default async function ShopPage({
 
 /**
  * The band at the top. Phones: one column — name, figures, the stale note,
- * "Visit", how to reach the shop, search, what they carry. From `lg` it uses
- * the width: the name and search on the left, the figures and "Visit" on the
- * right, the note across the whole band, then what they carry and the crawl
+ * "Visit", how to reach the shop, what they carry. From `lg` it uses the
+ * width: the name on the left, the figures and "Visit" on the right, the note across the whole band, then what they carry and the crawl
  * line on the left beside how to reach the shop on the right, under "Visit".
  * The contact details no longer take a band of their own, which pushed the
  * products below the fold.
+ *
+ * Search is the header's, with the shop ticked in its filters panel
+ * (components/header-search-field.tsx). The band had a "Search {shop}" field of its
+ * own too: two search boxes on one screen ask the visitor to choose.
  */
 function ShopHeader({
   supplier,
@@ -204,8 +232,8 @@ function ShopHeader({
         className={cn(
           "flex flex-col gap-3 py-5 lg:grid lg:grid-cols-[minmax(0,1fr)_34rem] lg:gap-x-12 lg:gap-y-4 lg:py-7",
           contact
-            ? "lg:[grid-template-areas:'name_stats'_'search_visit'_'note_note'_'more_contact']"
-            : "lg:[grid-template-areas:'name_stats'_'search_visit'_'note_note'_'more_more']",
+            ? "lg:[grid-template-areas:'name_stats'_'name_visit'_'note_note'_'more_contact']"
+            : "lg:[grid-template-areas:'name_stats'_'name_visit'_'note_note'_'more_more']",
         )}
       >
         <div className="lg:self-center lg:[grid-area:name]">
@@ -248,7 +276,7 @@ function ShopHeader({
           </ShopLink>
         )}
 
-        {/* Phones: straight under "Visit", before the search. From `lg`: the
+        {/* Phones: straight under "Visit". From `lg`: the
             right-hand column, under "Visit", beside what the shop carries. */}
         {contact && (
           <ShopContactSection
@@ -262,14 +290,6 @@ function ShopHeader({
             className="mt-1 sm:max-w-xl lg:mt-0 lg:max-w-none lg:[grid-area:contact]"
           />
         )}
-
-        <SearchField
-          compact
-          scope={{ shop: supplier.slug }}
-          label={`Search ${supplier.name}`}
-          placeholder={`Search ${supplier.name}`}
-          className="mt-2 sm:max-w-xl lg:mt-0 lg:max-w-none lg:[grid-area:search]"
-        />
 
         {/* One flow on phones; from `lg` one column on the left, so the crawl
             line sits under the bar rather than under the taller contact block. */}
@@ -398,7 +418,10 @@ function Carries({
       {/* Each department kept whole, so a wrap never strands a dot. */}
       <Dotted className="mt-2 text-[13px] text-ink-2">
         {shares.map((share) => (
-          <span key={share.domain ?? "other"} className="inline-flex items-center gap-1.5 whitespace-nowrap">
+          <span
+            key={share.domain ?? "other"}
+            className="inline-flex items-center gap-1.5 whitespace-nowrap"
+          >
             <Swatch domain={share.domain} />
             {share.domain ? (
               <Link
