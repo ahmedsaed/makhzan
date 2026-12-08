@@ -12,8 +12,8 @@ workers, and serves both the 2026-07-28 protocol and the older
 
 In front of the SDK's app, outermost first:
 
-- the kill switch: unless `MCP_ENABLED` is true, everything but `/health`
-  answers 503;
+- the kill switch: unless `MCP_ENABLED` is true, everything but `/health` and
+  the registry proof (`/.well-known/mcp-registry-auth`) answers 503;
 - a body cap on every POST (`MCP_MAX_BODY`, 32 KiB): a tool call is a few
   hundred bytes;
 - the per-visitor request limit, 429 with `Retry-After` (app/mcp/ratelimit.py).
@@ -21,11 +21,14 @@ In front of the SDK's app, outermost first:
 Configuration, from the environment: `MCP_ENABLED`, `SITE_URL` (links and the
 allowed Host/Origin), `MCP_ALLOWED_HOSTS` / `MCP_ALLOWED_ORIGINS` (added to
 the defaults), `REDIS_URL`, the `MCP_RATE_*` limits, `DATABASE_URL`,
-`MEILI_URL`, `MEILI_MASTER_KEY`.
+`MEILI_URL`, `MEILI_MASTER_KEY`, `MCP_REGISTRY_PUBLIC_KEY` /
+`MCP_REGISTRY_KEY_TYPE` (the registry proof; 404 while unset).
 """
 
 from __future__ import annotations
 
+import base64
+import binascii
 import json
 import os
 from contextlib import AbstractAsyncContextManager
@@ -34,7 +37,7 @@ from urllib.parse import urlsplit
 from mcp.server import MCPServer
 from mcp.server.transport_security import TransportSecuritySettings
 from starlette.requests import Request
-from starlette.responses import JSONResponse, Response
+from starlette.responses import JSONResponse, PlainTextResponse, Response
 from starlette.types import ASGIApp, Receive, Scope, Send
 
 from app.body_limit import BodyLimit
@@ -43,6 +46,13 @@ from app.mcp.ratelimit import Limiter
 from app.mcp.server import create_server
 
 DEFAULT_SITE_URL = "https://makhzan.merope.dev"
+#: The MCP Registry's HTTP ownership proof (docs/mcp.md, "Publishing").
+REGISTRY_AUTH_PATH = "/.well-known/mcp-registry-auth"
+#: Answered even while switched off: the proof lets the owner log in to the
+#: registry before the endpoint is opened.
+ALWAYS_SERVED = {"/health", REGISTRY_AUTH_PATH}
+#: Raw public key length per algorithm, as `mcp-publisher` and the registry use them.
+_KEY_BYTES = {"ed25519": 32, "ecdsap384": 49}
 MAX_BODY = int(os.getenv("MCP_MAX_BODY", str(32 * 1024)))
 PATH = "/mcp"
 
@@ -53,6 +63,26 @@ def _flag(name: str) -> bool:
 
 def _list(name: str) -> list[str]:
     return [v.strip() for v in os.getenv(name, "").split(",") if v.strip()]
+
+
+def registry_proof() -> str | None:
+    """`v=MCPv1; k=<type>; p=<base64 public key>`, from MCP_REGISTRY_PUBLIC_KEY
+    (and MCP_REGISTRY_KEY_TYPE, default ed25519); None when unset or malformed.
+
+    Only the public key is configured here: the private key stays with whoever
+    runs `mcp-publisher login http`, never in the repository or on the server.
+    """
+    key = os.getenv("MCP_REGISTRY_PUBLIC_KEY", "").strip()
+    kind = os.getenv("MCP_REGISTRY_KEY_TYPE", "ed25519").strip().lower()
+    if not key or kind not in _KEY_BYTES:
+        return None
+    try:
+        raw = base64.b64decode(key, validate=True)
+    except (binascii.Error, ValueError):
+        return None
+    if len(raw) != _KEY_BYTES[kind]:
+        return None
+    return f"v=MCPv1; k={kind}; p={key}"
 
 
 def security_settings(site_url: str) -> TransportSecuritySettings:
@@ -81,7 +111,7 @@ class _KillSwitch:
         self.app, self.enabled = app, enabled
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
-        if self.enabled or scope["type"] != "http" or scope["path"] == "/health":
+        if self.enabled or scope["type"] != "http" or scope["path"] in ALWAYS_SERVED:
             await self.app(scope, receive, send)
             return
         response = JSONResponse(
@@ -130,6 +160,15 @@ class MCPApp:
         @self.server.custom_route("/health", methods=["GET"])
         async def health(_: Request) -> JSONResponse:
             return JSONResponse({"status": "ok", "enabled": self.enabled})
+
+        @self.server.custom_route(REGISTRY_AUTH_PATH, methods=["GET"])
+        async def registry_auth(_: Request) -> Response:
+            # A plain 200 at exactly this path: the registry follows no redirect
+            # and reads at most 4096 bytes (modelcontextprotocol.io/registry/authentication).
+            proof = registry_proof()
+            if proof is None:
+                return PlainTextResponse("no registry key is configured\n", status_code=404)
+            return PlainTextResponse(proof + "\n", headers={"Cache-Control": "public, max-age=300"})
 
         inner = self.server.streamable_http_app(
             streamable_http_path=PATH,

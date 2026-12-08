@@ -223,6 +223,10 @@ services:
       MCP_RATE_GLOBAL_PER_SECOND: ${MCP_RATE_GLOBAL_PER_SECOND:-20}
       MCP_RATE_REQUESTS_PER_MINUTE: ${MCP_RATE_REQUESTS_PER_MINUTE:-120}
       MCP_MAX_CONCURRENT: ${MCP_MAX_CONCURRENT:-5}
+      # The MCP Registry's ownership proof, /.well-known/mcp-registry-auth
+      # (docs/mcp.md): the public key only. Unset: 404.
+      MCP_REGISTRY_PUBLIC_KEY: ${MCP_REGISTRY_PUBLIC_KEY:-}
+      MCP_REGISTRY_KEY_TYPE: ${MCP_REGISTRY_KEY_TYPE:-ed25519}
     # No access log: the service logs each tool call itself (tool, outcome,
     # duration, User-Agent) and never an address, as /privacy says. Its log is
     # rotated at 3 x 10 MB, the "most recent 30 MB" /privacy states.

@@ -10,6 +10,7 @@ faked.
 from __future__ import annotations
 
 import asyncio
+import base64
 import json
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime, timedelta
@@ -296,3 +297,51 @@ async def test_over_http_errors_are_plain_and_the_tool_list_is_small(backend, mo
         )
     assert listed.status_code == 200
     assert len(listed.content) < 8_000, len(listed.content)
+
+
+# --- the MCP Registry's ownership proof ----------------------------------------------------------
+
+ED25519_KEY = "CmELkdW27Q+pySZRD1ezkXAG/SbeDhGWAjtuKKMKixg="  # 32 bytes, the docs' example
+
+
+@pytest.mark.parametrize("enabled", [True, False])
+async def test_the_registry_proof_is_a_plain_200_at_exactly_its_path(monkeypatch, enabled):
+    monkeypatch.setenv("MCP_REGISTRY_PUBLIC_KEY", ED25519_KEY)
+    async with serving(make_app(enabled=enabled)) as http:
+        response = await http.get(
+            "/.well-known/mcp-registry-auth",
+            headers={"accept": "text/plain", "user-agent": "mcp-registry/1.0"},
+        )
+    assert response.status_code == 200
+    assert response.headers["content-type"].startswith("text/plain")
+    assert response.text.strip() == f"v=MCPv1; k=ed25519; p={ED25519_KEY}"
+    assert len(response.content) <= 4096
+
+
+@pytest.mark.parametrize(
+    "env",
+    [
+        {},
+        {"MCP_REGISTRY_PUBLIC_KEY": "not base64!"},
+        {"MCP_REGISTRY_PUBLIC_KEY": "c2hvcnQ="},  # decodes, but not 32 bytes
+        {"MCP_REGISTRY_PUBLIC_KEY": ED25519_KEY, "MCP_REGISTRY_KEY_TYPE": "rsa"},
+    ],
+)
+async def test_without_a_valid_public_key_the_proof_is_404(monkeypatch, env):
+    monkeypatch.delenv("MCP_REGISTRY_PUBLIC_KEY", raising=False)
+    monkeypatch.delenv("MCP_REGISTRY_KEY_TYPE", raising=False)
+    for name, value in env.items():
+        monkeypatch.setenv(name, value)
+    async with serving(make_app()) as http:
+        response = await http.get("/.well-known/mcp-registry-auth")
+    assert response.status_code == 404
+    assert "MCPv1" not in response.text
+
+
+async def test_an_ecdsa_p384_key_is_named_as_such(monkeypatch):
+    key = base64.b64encode(b"\x02" + b"\x11" * 48).decode()
+    monkeypatch.setenv("MCP_REGISTRY_PUBLIC_KEY", key)
+    monkeypatch.setenv("MCP_REGISTRY_KEY_TYPE", "ecdsap384")
+    async with serving(make_app()) as http:
+        response = await http.get("/.well-known/mcp-registry-auth")
+    assert response.text.strip() == f"v=MCPv1; k=ecdsap384; p={key}"

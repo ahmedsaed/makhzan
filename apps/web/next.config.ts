@@ -38,6 +38,12 @@ const nextConfig: NextConfig = {
       // The MCP endpoint, for agents. A rewrite, not a redirect: MCP clients
       // follow no cross-origin redirect, and the endpoint answers POSTs.
       { source: "/mcp", destination: `${mcp}/mcp` },
+      // The MCP Registry's ownership proof, served by the mcp service from
+      // MCP_REGISTRY_PUBLIC_KEY. A rewrite: the registry follows no redirect.
+      {
+        source: "/.well-known/mcp-registry-auth",
+        destination: `${mcp}/.well-known/mcp-registry-auth`,
+      },
     ];
   },
 };

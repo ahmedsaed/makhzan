@@ -134,13 +134,8 @@ eras, and the Host check, body cap, kill switch and limits.
 ## Discovery
 
 - `apps/api/app/mcp/server.json`: the official MCP Registry entry
-  (`dev.merope.makhzan/makhzan`), **prepared, not published**. To publish:
-  serve the public proof `v=MCPv1; k=ed25519; p=…` at
-  `/.well-known/mcp-registry-auth` (200, `text/plain`, no redirect, reachable
-  from Google Cloud; nothing serves that path yet), keep the private key with
-  the production secrets, then `mcp-publisher login http --domain makhzan.merope.dev …`
-  and `mcp-publisher publish` from that directory. Bump `version` with
-  `server.VERSION` (a test holds them equal).
+  (`dev.merope.makhzan/makhzan`), **prepared, not published** (see below). Bump
+  `version` with `server.VERSION` (a test holds them equal).
 - `/llms.txt` (`apps/web/lib/llms.ts`): names `/mcp` and its tools only while
   `MCP_ENABLED` is on.
 - robots.txt disallows `/mcp` (no page; MCP clients do not read robots.txt).
@@ -148,3 +143,54 @@ eras, and the Host check, body cap, kill switch and limits.
   Connectors Directory requires one before submission), RFC 9727
   `/.well-known/api-catalog`, the Server Card and `ai-catalog.json` proposals,
   directory submissions.
+
+## Publishing to the MCP Registry (owner, when ready)
+
+The name `dev.merope.makhzan/...` is proved by HTTP authentication: the registry
+fetches `https://makhzan.merope.dev/.well-known/mcp-registry-auth` (GET,
+`Accept: text/plain`, `User-Agent: mcp-registry/1.0`, from Google Cloud
+addresses; 200 only, **redirects are not followed**, body ≤ 4096 bytes, 10 s
+timeout) and checks it against a signature made with your private key
+([registry docs](https://modelcontextprotocol.io/registry/authentication)). The
+mcp service serves that record from `MCP_REGISTRY_PUBLIC_KEY`, through the web's
+rewrite, even while `MCP_ENABLED` is off; unset, the path is a 404. Only the
+public key ever reaches the server.
+
+1. On your own machine (OpenSSL 3; macOS needs `brew install openssl@3`), in a
+   directory outside any repository:
+
+   ```bash
+   openssl genpkey -algorithm Ed25519 -out mcp-registry-key.pem
+   chmod 600 mcp-registry-key.pem
+   openssl pkey -in mcp-registry-key.pem -pubout -outform DER | tail -c 32 | base64
+   ```
+
+   Keep `mcp-registry-key.pem` with the other production secrets (a password
+   manager), never in git or on the server.
+2. Put the printed base64 public key in `.env.prod` as
+   `MCP_REGISTRY_PUBLIC_KEY=...` and deploy (`SKIP_PULL=1 ./scripts/deploy.sh`).
+   Check it as the registry will, from outside your network:
+
+   ```bash
+   curl -sS -o - -w '\n%{http_code}\n' -H 'Accept: text/plain' -A 'mcp-registry/1.0' \
+     https://makhzan.merope.dev/.well-known/mcp-registry-auth
+   # v=MCPv1; k=ed25519; p=<your public key>
+   # 200
+   ```
+
+   A Cloudflare bot or WAF rule that challenges non-browser clients on that path
+   makes the login fail with `token exchange failed with status 401`.
+3. Install `mcp-publisher`
+   ([quickstart](https://modelcontextprotocol.io/registry/quickstart)), then
+   log in and publish from `apps/api/app/mcp/` (where `server.json` is):
+
+   ```bash
+   cd apps/api/app/mcp
+   PRIVATE_KEY="$(openssl pkey -in /path/to/mcp-registry-key.pem -noout -text \
+     | grep -A3 'priv:' | tail -n +2 | tr -d ' :\n')"
+   mcp-publisher login http --domain makhzan.merope.dev --private-key "${PRIVATE_KEY}"
+   mcp-publisher publish
+   ```
+
+   Publish only once `MCP_ENABLED=true` in production: a registry entry must be
+   publicly reachable. To rotate the key, repeat 1-3 with a new one.
