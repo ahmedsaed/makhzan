@@ -61,6 +61,9 @@ export type ResultsQuery = {
   category?: string;
   domain?: string;
   shop?: string;
+  /** `?all=1`: every product, with no search or scope. Without it, a URL with
+   *  none of q, category, department or shop is the search landing page. */
+  all: boolean;
   /** True unless the URL asks for everything: in stock is the default. */
   inStockOnly: boolean;
   /** True unless the URL asks for everything: recently checked is the default
@@ -116,6 +119,7 @@ export function parseResultsQuery(
     category: one(raw.category),
     domain: one(raw.domain),
     shop: one(raw.shop),
+    all: one(raw.all) === "1",
     inStockOnly: stock !== SHOW_ALL_STOCK && stock !== "false",
     freshOnly: stale === SHOW_STALE ? false : stale === HIDE_STALE ? true : freshByDefault,
     freshByDefault,

@@ -364,10 +364,10 @@ export function HomeStats({
   departments: number;
   className?: string;
 }) {
-  // Each figure opens what it counts. There is no page of every product, so
-  // "products" opens search; categories are listed under their departments.
+  // Each figure opens what it counts: every product, the shops, and the
+  // departments, under which the categories are listed.
   const figures = [
-    stats && { label: "products", value: stats.products, href: routes.search() },
+    stats && { label: "products", value: stats.products, href: routes.allProducts() },
     stats && { label: "shops", value: stats.suppliers, href: routes.shops() },
     departments > 0 && { label: "departments", value: departments, href: routes.departments() },
     stats && { label: "categories", value: stats.categories, href: routes.departments() },

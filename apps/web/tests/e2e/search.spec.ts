@@ -265,6 +265,16 @@ test("an empty query prompts and offers departments", async ({ page }) => {
   );
 });
 
+test("?all=1 lists every product, and its filters keep it", async ({ page }) => {
+  await page.goto("/search?all=1");
+  await expect(page.getByRole("heading", { level: 1, name: "All products" })).toBeVisible();
+  await expect(page.locator("[data-result]").first()).toBeVisible();
+  // A filter link keeps the page listing everything rather than falling back
+  // to the landing page.
+  const twoShops = page.getByRole("link", { name: /2\+ shops/ }).first();
+  await expect(twoShops).toHaveAttribute("href", /all=1/);
+});
+
 test("the title names the query", async ({ page }) => {
   await page.goto("/search?q=relay");
   await expect(page).toHaveTitle("relay · makhzan");

@@ -31,6 +31,12 @@ describe("parseResultsQuery", () => {
     expect(apiParams(parseResultsQuery({ q: "relay", in_stock: "all" })).inStock).toBe(false);
   });
 
+  it("reads ?all=1 as every product, and nothing else as it", () => {
+    expect(parseResultsQuery({ all: "1" }).all).toBe(true);
+    expect(parseResultsQuery({ all: "yes" }).all).toBe(false);
+    expect(parseResultsQuery({}).all).toBe(false);
+  });
+
   it("drops malformed values rather than passing them on", () => {
     const query = parseResultsQuery({
       q: "  relay ",
@@ -46,6 +52,7 @@ describe("parseResultsQuery", () => {
       category: undefined,
       domain: undefined,
       shop: undefined,
+      all: false,
       inStockOnly: true,
       freshOnly: true,
       freshByDefault: true,

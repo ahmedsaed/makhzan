@@ -116,7 +116,7 @@ test.describe("on a desktop", () => {
     const totals = hero.getByRole("list", { name: "Totals" });
     await expect(totals.getByRole("link", { name: /57,207\s*products/ })).toHaveAttribute(
       "href",
-      "/search",
+      "/search?all=1",
     );
     await expect(totals.getByRole("link", { name: /shops/ })).toHaveAttribute("href", "/shops");
     await expect(totals.getByRole("link", { name: /categories/ })).toHaveAttribute(

@@ -28,6 +28,8 @@ export function joinRef(domain: string, slug: string): string {
 export const routes = {
   home: () => "/",
   search: () => "/search",
+  /** Every product, unsearched: the search page with `?all=1`. */
+  allProducts: () => "/search?all=1",
 
   departments: () => "/departments",
   department: (domain: string) => `/departments/${encodeURIComponent(domain)}`,
