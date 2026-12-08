@@ -1,5 +1,5 @@
 /**
- * The crawler's published addresses: the Addresses tab on /how-we-crawl and
+ * The crawler's published addresses: "Our addresses" on /how-we-crawl and
  * /crawler-addresses.json. Both show nothing until the worker states a list
  * (GET /crawler/addresses answers 404 until the owner publishes it).
  */
@@ -29,18 +29,18 @@ const PUBLISHED: CrawlerAddresses = {
   updated_at: "2026-11-23T12:00:00+00:00",
 };
 
-const { verify } = crawlingContent;
+const { addresses } = crawlingContent;
 
 beforeEach(() => {
   api.fetchCrawlerAddresses.mockReset();
 });
 
-describe("the Addresses tab", () => {
+describe("Our addresses, on /how-we-crawl", () => {
   it("is absent, and the page says no addresses are published, until a list is", async () => {
     api.fetchCrawlerAddresses.mockResolvedValue(null);
     render(await HowWeCrawlPage());
-    expect(screen.queryByText(verify.tabs.addresses.label)).toBeNull();
-    expect(screen.getByText(verify.noAddresses)).toBeInTheDocument();
+    expect(screen.queryByText(addresses.heading)).toBeNull();
+    expect(screen.getByText(addresses.none)).toBeInTheDocument();
   });
 
   it("lists every address, the reverse DNS check and the shared IPv4", async () => {
@@ -52,8 +52,11 @@ describe("the Addresses tab", () => {
     expect(panel).toHaveTextContent("It should be crawler.example.dev.");
     expect(panel).toHaveTextContent("our server's address, 8.8.8.8");
     expect(panel).toHaveTextContent("/crawler-addresses.json");
-    expect(screen.queryByText(verify.noAddresses)).toBeNull();
-    expect(screen.getByText(verify.withAddresses.title)).toBeInTheDocument();
+    expect(screen.queryByText(addresses.none)).toBeNull();
+    expect(screen.getByRole("heading", { level: 3, name: addresses.heading })).toHaveAttribute(
+      "id",
+      "addresses",
+    );
   });
 
   it("calls a dedicated IPv4 address a crawler address, not the server's", async () => {

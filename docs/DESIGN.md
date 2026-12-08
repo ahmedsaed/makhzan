@@ -509,18 +509,22 @@ link going to `/how-we-crawl#activity`; for a paused shop only "makhzan is not r
 site at the moment." The line is left out, and the page still renders, when the activity
 cannot be fetched. Then "Own this shop? Add your details."
 
-**How we crawl.** A contents list (a sticky chip row on phones that scrolls inside
-itself, a rail from `lg`, the section in view marked), then a lead and four
-at-a-glance tiles linking down, then the sections in order: what we read (do / do not);
-how to recognise us (an annotated example request: User-Agent, From and the Web Bot
-Auth signature headers, numbered to their notes; then tabs for User-Agent, robots.txt
-token and Web Bot Auth, which without JavaScript are all three panels in turn under
-their own headings; copy buttons appear only with JavaScript); robots.txt (four steps,
-Crawl-delay as a floor, the two lines that block us); our pace (one request at a time,
-a week's pass as daily slices, how we react to push-back, the hour); what we keep (and
-the price warning); Crawler activity; for suppliers; questions; contact. **Each fact is
-stated once**: the questions are `<details>` whose answers are a few words and a link to
-the section that says it in full, never a second copy. Cloudflare is not named until
+**How we crawl.** One 48 rem reading column (wider than the reading pages'
+`max-w-2xl`, for the activity table), written as prose (rewrite of December 2026): an
+h1, a two-paragraph lead, an "On this page" list of plain anchor links (no rail, no
+scroll-spy), then the sections in order, each an h2 with paragraphs: what we read; how
+to recognise us (the example request with its User-Agent, From and Web Bot Auth
+signature headers, then h3s "In your logs" with the User-Agent to copy, "Checking the
+signature" with the key directory to copy, and "Our addresses" when a list is
+published); robots.txt (how it is read and when it cannot be, Crawl-delay as a floor,
+then `#block`, the two lines that stop us, to copy); our pace (one request at a time, a
+week's pass as daily slices, push-back as a short list, then "At the end of a pass"
+with the confirm, re-check and product-page requests); what we keep (a plain list, then
+paragraphs on photos, AI, our robots.txt and, as `#prices`, the price warning in plain
+text); Crawler activity; if you run a shop; contact. The only things that are not prose
+are what a shop copies or checks (the request and three snippets, whose copy buttons
+appear only with JavaScript) and the live record. **Each fact is stated once**; the
+page has no FAQ, since every answer is one scroll away. Cloudflare is not named until
 the verified-bots registration is settled. Then **Crawler activity** (`#activity`): the measured
 proof of it, from `GET /crawler/activity`, cached for ten minutes. Four tiles of totals
 (shops read this week of all shops, requests this week, the next daily run as a relative
