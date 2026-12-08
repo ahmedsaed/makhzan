@@ -351,7 +351,10 @@ async def test_a_product_shows_the_offers_the_page_leads_with(server, db):
         "governorate": None,
         "url": "https://makhzan.test/shops/shop-a",
     }
-    assert offer["shop_url"] == "https://shop-a.test/lm358"
+    # Tagged as the website tags it, with the medium that names an assistant.
+    assert offer["shop_url"] == (
+        "https://shop-a.test/lm358?ref=makhzan&utm_source=makhzan&utm_medium=ai-assistant"
+    )
     assert offer["price"] == 12.5 and offer["price_note"] == "each, minimum order 5"
     assert offer["stock"] == "in_stock" and offer["stale"] is False
     assert offer["source"] == "makhzan"
@@ -485,6 +488,9 @@ async def test_shops_leave_out_hidden_and_empty_ones(server, db):
     async with Client(server) as client:
         body = (await call(client, "list_shops")).structured_content
     [shop] = body["shops"]
+    assert shop["website_url"] == (
+        "https://shop-a.test?ref=makhzan&utm_source=makhzan&utm_medium=ai-assistant"
+    )
     assert shop["slug"] == "shop-a"
     assert shop["listing_count"] == 1 and shop["in_stock_count"] == 1
     assert shop["stale"] is False
@@ -517,6 +523,7 @@ async def test_a_shop_profile_carries_its_contact_and_where_it_came_from(server,
 
     assert body["contact"]["phones"] == ["+20225750000"]
     assert body["contact"]["whatsapp"] == "+201001234567"
+    # Where the details were published is a way to reach the shop: untagged, as on the site.
     assert body["contact"]["sources"][0]["url"] == "https://shop-a.test/contact"
     assert body["top_categories"] == [{"ref": "electronics:ics", "name": "ICs", "count": 1}]
     assert body["stale"] is True
@@ -587,3 +594,26 @@ async def test_the_chatgpt_plugin_matches_the_server(server):
         assert isinstance(case["tools_triggered"], str), case["prompt"]
         assert set(case["tools_triggered"].split(", ")) <= tools, case["prompt"]
         assert case["expected_behavior"]
+
+
+@pytest.mark.parametrize(
+    ("url", "tagged"),
+    [
+        (
+            "https://shop-a.test/p?id=12&variant=3#specs",
+            "https://shop-a.test/p?id=12&variant=3&ref=makhzan&utm_source=makhzan"
+            "&utm_medium=ai-assistant#specs",
+        ),
+        (
+            "https://shop-a.test/p?utm_source=facebook&ref=x",
+            "https://shop-a.test/p?ref=makhzan&utm_source=makhzan&utm_medium=ai-assistant",
+        ),
+        ("not a url", "not a url"),
+        ("mailto:sales@shop-a.test", "mailto:sales@shop-a.test"),
+        (None, None),
+    ],
+)
+def test_links_to_shops_carry_our_tags(url, tagged):
+    from app.mcp.shapes import shop_link
+
+    assert shop_link(url) == tagged

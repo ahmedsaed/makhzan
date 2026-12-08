@@ -191,6 +191,7 @@ emails went out.
   2026-11-06).
 - A "For suppliers" page — done (`/for-suppliers`).
 - `ref=makhzan` on shop links, and clicks per shop counted (Umami events) — done.
+- UTM tags on shop links (`utm_source=makhzan`, `utm_medium=referral`, or `ai-assistant` from MCP results), so shops' analytics name us as a source — done.
 - Each shop's own makhzan page spot-checked — **not done.**
 - No half-finished Arabic — done (English only).
 

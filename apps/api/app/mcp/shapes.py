@@ -4,7 +4,9 @@ The routers return what the website renders: photos, both languages of every
 title, the whole `_ShopDetails` bag per offer. An agent's context is far
 smaller than a page, so these keep what a buyer's question needs and the two
 links that hand the buyer on: `url`, the makhzan page, and on each offer
-`shop_url`, the shop's own page for it.
+`shop_url`, the shop's own page for it. Links to a shop's pages are tagged as
+the website tags them (`shop_link`), so the shop can count the visitors an
+assistant sent; ways to reach a shop (its contact sources, maps) are not.
 
 Field names are a public interface from the first release (renaming a tool's
 field breaks the agents built on it), so add fields, never rename them.
@@ -14,11 +16,17 @@ from __future__ import annotations
 
 from datetime import UTC, datetime
 from typing import Any, Literal
-from urllib.parse import quote
+from urllib.parse import parse_qsl, quote, urlencode, urlsplit, urlunsplit
 
 from makhzan_schemas.contracts import OfferRead, ProductRead
 from makhzan_schemas.freshness import STALE_AFTER_DAYS, fresh_since
 from pydantic import BaseModel, Field
+
+#: The tags on every link to a shop's own pages, as apps/web/lib/shop-url.ts adds
+#: them on the website (rule P4), with the medium that says an assistant sent
+#: the visitor: what a shop's analytics (Google Analytics, Shopify,
+#: WooCommerce) reports as "makhzan / ai-assistant".
+SHOP_LINK_TAGS = {"ref": "makhzan", "utm_source": "makhzan", "utm_medium": "ai-assistant"}
 
 #: Caps on what one offer's details carry (`get_product(include_details=true)`).
 MAX_SPECS = 10
@@ -303,7 +311,7 @@ def offer(read: OfferRead, links: Links, *, details: bool, now: datetime | None 
         stock=read.stock_signal.value,
         last_verified_at=read.last_verified_at,
         stale=not is_fresh(read.last_verified_at, now),
-        shop_url=read.source_url,
+        shop_url=shop_link(read.source_url),
         matched_by=read.matched_by,
         details=_details(read) if details else None,
     )
@@ -494,13 +502,32 @@ class Shop(ShopRow):
     top_categories: list[ShopCategory]
 
 
+def shop_link(url: str | None) -> str | None:
+    """A shop's URL with our tags, its own parameters and fragment kept; a value
+    that is not an absolute http(s) URL is returned as it was (a link without
+    the tags beats none)."""
+    if not url:
+        return url
+    try:
+        parts = urlsplit(url)
+    except ValueError:
+        return url
+    if parts.scheme not in ("http", "https") or not parts.netloc:
+        return url
+    query = [
+        (k, v) for k, v in parse_qsl(parts.query, keep_blank_values=True) if k not in SHOP_LINK_TAGS
+    ]
+    query += list(SHOP_LINK_TAGS.items())
+    return urlunsplit(parts._replace(query=urlencode(query)))
+
+
 def shop_row(row: dict, links: Links, now: datetime | None = None) -> ShopRow:
     checked = parse_time(row.get("last_verified_at"))
     return ShopRow(
         slug=row["slug"],
         name=row["name"],
         name_ar=row.get("name_ar"),
-        website_url=row.get("website_url"),
+        website_url=shop_link(row.get("website_url")),
         listing_count=row.get("listing_count", 0),
         in_stock_count=row.get("in_stock_count", 0),
         last_verified_at=checked,

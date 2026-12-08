@@ -25,7 +25,7 @@ Pydantic dump; an unexpected failure says only that makhzan could not answer.
 | Tool | Reads through | Returns |
 |---|---|---|
 | `search_products` | `app.search.search_products` | Products: lowest price of one (EGP), cheapest shop, shop count, stock, last check, page `url`. Caps: query 200 chars, `limit` ≤ 25, `offset` ≤ 200 |
-| `get_product` | `routers.products.get_product` (+ `redirect_target`) | One product and its offers, cheapest first; each offer's shop, price, stock, check date, `shop_url` (the product on the shop's site). Accepts an id or a product URL. `max_offers` ≤ 30, ≤ 10 with `include_details` |
+| `get_product` | `routers.products.get_product` (+ `redirect_target`) | One product and its offers, cheapest first; each offer's shop, price, stock, check date, `shop_url` (the product on the shop's site, tagged `ref=makhzan&utm_source=makhzan&utm_medium=ai-assistant` as the website tags its links, so the shop can count what assistants sent; `website_url` too). Accepts an id or a product URL. `max_offers` ≤ 30, ≤ 10 with `include_details` |
 | `list_categories` | `routers.categories.list_categories` | Departments, and their top-level categories (or one department's whole tree), with product counts rolled up the tree |
 | `list_shops` | `routers.suppliers.list_suppliers` | Shops with listings, largest first |
 | `get_shop` | `routers.suppliers.get_supplier` | One shop's resolved contact (phones, WhatsApp, email, address, map, hours, branches, and where each was published), top categories |
