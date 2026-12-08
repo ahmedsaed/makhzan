@@ -17,9 +17,11 @@ import {
 
 const noop = () => () => {};
 
+import { Link } from "@/components/link";
 import { PhotoFrame } from "@/components/photo-frame";
 import type { GalleryPhoto } from "@/lib/product";
 import { openOffersReport } from "@/lib/report";
+import { routes } from "@/lib/routes";
 import { aiNoteText, shopViewUrl } from "@/lib/shop-view";
 import { cn } from "@/lib/utils";
 
@@ -436,7 +438,13 @@ export function AiNote({ count, total }: { count: number; total: number }) {
       ) : (
         "tell us"
       )}
-      .
+      .{" "}
+      <Link
+        href={routes.howWeUseAi()}
+        className="relative font-medium text-link underline after:absolute after:-inset-x-1 after:-inset-y-3.5 after:content-['']"
+      >
+        How AI matching works
+      </Link>
     </p>
   );
 }

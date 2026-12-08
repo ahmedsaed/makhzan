@@ -1,7 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 
 /**
- * /about, /faq, /contact and /terms, and the grouped footer that reaches
+ * /about, /faq, /contact, /terms and /how-we-use-ai, and the grouped footer that reaches
  * them: server-rendered, whole without JavaScript, usable by keyboard, in
  * both themes, and never wider than a phone.
  */
@@ -11,6 +11,7 @@ const PAGES = [
   { path: "/faq", h1: "Questions", footer: "FAQ" },
   { path: "/contact", h1: "Contact", footer: "Contact" },
   { path: "/terms", h1: "Terms of use", footer: "Terms" },
+  { path: "/how-we-use-ai", h1: "How we use AI", footer: "How we use AI" },
 ] as const;
 
 async function noSidewaysScroll(page: Page) {
@@ -246,7 +247,7 @@ test.describe("the footer on a phone", () => {
     expect(boxes[1].x).toBeGreaterThan(boxes[0].x);
     expect(boxes[2].y).toBeGreaterThan(boxes[0].y);
     const links = await footer.getByRole("navigation", { name: "Footer" }).getByRole("link").all();
-    expect(links).toHaveLength(7);
+    expect(links).toHaveLength(8);
     for (const link of links) {
       expect((await link.boundingBox())!.height).toBeGreaterThanOrEqual(44);
     }

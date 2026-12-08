@@ -1,5 +1,8 @@
 """Thresholds and models for AI matching: what a decision means, and which model made it.
 
+The public page /how-we-use-ai (`apps/web/lib/content/ai.ts`) names the models and the
+departments served (`MODELS`, `DOMAINS`): change it with them.
+
 **Policies** (decision P7, 2026-11-17). Thresholds are named versions in code, so a
 change is a pull request and git is its record. A policy maps threshold keys to
 values; each pipeline stage names the key it is judged by

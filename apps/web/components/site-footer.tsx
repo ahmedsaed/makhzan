@@ -1,28 +1,32 @@
 import { Link } from "@/components/link";
 import { Logo } from "@/components/logo";
 import { ThemeToggle } from "@/components/theme-toggle";
+import { ARTICLES } from "@/lib/content/articles";
 import { routes } from "@/lib/routes";
+
+/** The articles a footer group lists (lib/content/articles.ts), as links. */
+const articlesIn = (group: (typeof ARTICLES)[number]["footer"]) =>
+  ARTICLES.filter((a) => a.footer === group).map((a) => ({ label: a.title, href: a.href }));
 
 /**
  * The footer's links, in three labelled groups (the owner's choice over one
  * long row, November 2026): makhzan itself; the pages a supplier needs, on
  * every page because a shop owner can arrive anywhere; and the legal pages.
+ * Articles are listed from the registry, after their group's first page.
  */
 export const FOOTER_GROUPS = [
   {
     title: "makhzan",
     links: [
       { label: "About", href: routes.about() },
+      ...articlesIn("makhzan"),
       { label: "FAQ", href: routes.faq() },
       { label: "Contact", href: routes.contact() },
     ],
   },
   {
     title: "For shops",
-    links: [
-      { label: "For suppliers", href: routes.forSuppliers() },
-      { label: "How we crawl", href: routes.howWeCrawl() },
-    ],
+    links: [{ label: "For suppliers", href: routes.forSuppliers() }, ...articlesIn("For shops")],
   },
   {
     title: "Legal",

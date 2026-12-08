@@ -8,7 +8,8 @@
  * days (lib/content/supplier-requests.ts); the 90 days a report's email is
  * kept (EMAIL_KEPT_DAYS, lib/report.ts); the report form's reasons, quoted
  * from REASONS in lib/report.ts so they cannot drift; AI training crawlers
- * refused (lib/robots.ts). tests/site-pages.test.ts holds them equal.
+ * refused (lib/robots.ts); AI matching, explained in full on /how-we-use-ai
+ * (lib/content/ai.ts). tests/site-pages.test.ts holds them equal.
  *
  * Owner's decisions (November 2026): a buyer may suggest a shop to hello@;
  * makhzan's data is not offered for reuse (no API, no licence).
@@ -83,6 +84,11 @@ export const faqGroups: FaqGroup[] = [
             { strong: REPORT_LABEL },
             ` and choose “${reason("same_as_other")}”.`,
           ],
+          [
+            "AI matching finds some of the pairs our rules miss, but it is cautious too: ",
+            { link: "How we use AI", href: routes.howWeUseAi() },
+            " explains how it decides.",
+          ],
         ],
       },
       {
@@ -93,6 +99,11 @@ export const faqGroups: FaqGroup[] = [
             "That is a mistake in our matching: two parts with similar names, such as a module and a bare chip, or a pack and a single unit, were treated as one. Use ",
             { strong: REPORT_LABEL },
             `, choose “${reason("offers_not_same")}” and tick the ones that differ. A person reads every report.`,
+          ],
+          [
+            "Some matches are made by AI, and each of those offers is marked. ",
+            { link: "How we use AI", href: routes.howWeUseAi() },
+            " explains how it works and what overrules it.",
           ],
         ],
       },

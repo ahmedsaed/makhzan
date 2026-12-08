@@ -351,6 +351,10 @@ describe("the AI note", () => {
     );
     const note = screen.getByText(/2 of 3 offers were matched automatically by AI\./);
     expect(note).toHaveTextContent("If one isn’t the same product, tell us.");
+    expect(screen.getByRole("link", { name: "How AI matching works" })).toHaveAttribute(
+      "href",
+      "/how-we-use-ai",
+    );
     fireEvent.click(screen.getByRole("button", { name: "tell us" }));
     const dialog = await screen.findByRole("dialog");
     expect(within(dialog).getByText("Step 2 of 2")).toBeInTheDocument();

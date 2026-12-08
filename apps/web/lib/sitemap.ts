@@ -7,6 +7,7 @@ import {
   type SitemapPage,
   type SitemapProduct,
 } from "@/lib/api";
+import { ARTICLES } from "@/lib/content/articles";
 import { routes } from "@/lib/routes";
 import { listedShops } from "@/lib/shops";
 import { absoluteUrl } from "@/lib/site";
@@ -49,7 +50,7 @@ export function sitemapEntries(
     ...listedShops(shops).map((shop) =>
       page(routes.shop(shop.slug), "weekly", 0.6, shop.last_verified_at ?? undefined),
     ),
-    page(routes.howWeCrawl(), "monthly", 0.3),
+    ...ARTICLES.map((article) => page(article.href, "monthly", 0.3)),
     page(routes.forSuppliers(), "monthly", 0.3),
     page(routes.about(), "monthly", 0.3),
     page(routes.faq(), "monthly", 0.3),

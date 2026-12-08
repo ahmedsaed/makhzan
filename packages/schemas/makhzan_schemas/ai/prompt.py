@@ -1,5 +1,8 @@
 """The owner-approved judge prompt, verbatim (docs/ai/decision-review.md, sections 3 to 5).
 
+The public page /how-we-use-ai (`apps/web/lib/content/ai.ts`) lists the fields shown, says
+price is never shown, and summarises `RULES`: change it with them.
+
 The text and the renderer are ported unchanged from the file the owner approved
 (`render_payloads.py`, kept with the labels outside the repository, and its copy
 `ml/experiments/models/grid_payloads.py`). What a judge sees is therefore fixed here, and a

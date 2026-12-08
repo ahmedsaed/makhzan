@@ -8,7 +8,8 @@
  * one shop (CLAUDE.md grouping, docs/DESIGN.md's 98.6%); no cart, payment or
  * delivery (docs/PLAN.md); free, no ads, nobody pays to appear or rank
  * (/for-suppliers); results ordered by relevance or the visitor's sort, never
- * by payment (the search API, the owner's promise of November 2026).
+ * by payment (the search API, the owner's promise of November 2026); AI
+ * matching, linked from step 2 (lib/content/ai.ts, /how-we-use-ai).
  *
  * The one live line is the catalogue's size (`catalogueLine`), from the API's
  * totals; without them it falls back to words, never to a zero.
@@ -73,6 +74,7 @@ export const aboutSections: AboutSection[] = [
       {
         title: "We match the same product across shops",
         body: "When several shops sell the same part, one page shows all their offers side by side. When we are not sure two listings are the same thing, we keep them apart: fewer shops on a page is better than a price range that is not real. Most products are sold by one listed shop.",
+        more: { label: "How we use AI", href: routes.howWeUseAi() },
       },
       {
         title: "You go to the shop",

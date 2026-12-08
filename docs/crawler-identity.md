@@ -326,4 +326,10 @@ shops are read from an address in Egypt.
 The `/how-we-crawl` redesign, listed here until 2026-11-19, shipped on
 2026-11-13 (commit c5d6be4): the page explains the token, the block snippet,
 Web Bot Auth (with an annotated signed request) and the key directory,
-publishes the activity record, and deliberately names no IP address.
+publishes the activity record, and deliberately names no IP address. It was
+rewritten as prose on 2026-12-08 (tabs, tiles, step cards and its FAQ gone; the
+same anchors, the snippets and the activity record kept): it no longer hedges
+about a browser User-Agent, since every enabled shop has been read as
+makhzanbot since 2026-11-18, and it now describes the confirm-before-archive
+requests, the re-check of a reported price and the product-page details stage,
+which a shop sees in its logs.
