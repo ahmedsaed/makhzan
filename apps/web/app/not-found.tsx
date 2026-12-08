@@ -15,7 +15,7 @@ export const metadata: Metadata = { title: "Not found" };
 export default function NotFound() {
   return (
     <>
-      <SiteHeader search={false} />
+      <SiteHeader />
       <main className="flex-1">
         <Container className="py-16 text-center">
           <p className="figure text-sm text-ink-3">404</p>

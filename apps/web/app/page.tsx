@@ -99,7 +99,7 @@ export default async function HomePage() {
         type="application/ld+json"
         dangerouslySetInnerHTML={{ __html: jsonLdText(homeJsonLd(absoluteUrl("/"))) }}
       />
-      <SiteHeader search={false} />
+      <SiteHeader />
       <main className="flex-1 pb-12">
         <Container className="flex flex-col gap-10 lg:grid lg:grid-cols-[minmax(0,1fr)_22rem] lg:gap-x-12 lg:gap-y-14">
           <section

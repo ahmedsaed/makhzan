@@ -25,7 +25,7 @@ export default function ErrorPage({
 
   return (
     <>
-      <SiteHeader search={false} />
+      <SiteHeader />
       <main className="flex-1">
         <Container className="py-16 text-center">
           <h1 className="text-2xl sm:text-3xl">Something went wrong</h1>

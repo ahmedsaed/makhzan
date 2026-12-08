@@ -20,10 +20,13 @@ This file starts at `1.0.0`. Everything before it is in the git history and
 
 ### Fixed
 
-- Department and shop pages have one search box, not two. The header's field
-  searches inside the department or shop while the "✓ This department" or
-  "✓ This shop" chip inside it is on, and says so ("Search in Tools"); tap the
-  chip to search everywhere. The scope holds with JavaScript off too.
+- A new search keeps where you are. Searching from a category page used to search
+  its whole department, and searching from filtered results kept only the query.
+  Now the category, department or shop you narrowed to is kept, shown as a chip
+  beside the search ("Bearings", "Integrated Circuits at Shop A"); tap its ✕ to
+  search everywhere. In stock, Checked recently, 2+ shops and the sort are kept
+  too; the price range is not. This works with JavaScript off.
+- Department and shop pages have one search box, not two.
 
 ## [1.0.0] — 2026-12-08
 

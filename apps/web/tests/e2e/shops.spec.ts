@@ -304,7 +304,6 @@ test("searching a shop submits to /search scoped to it, without JavaScript", asy
   const context = await browser.newContext({ javaScriptEnabled: false });
   const page = await context.newPage();
   await page.goto("/shops/shop-a");
-  // The header's field, its "This shop only" box ticked in the HTML itself.
   const field = page.getByRole("banner").getByRole("searchbox");
   await field.fill("lm358");
   await field.press("Enter");
@@ -315,19 +314,18 @@ test("searching a shop submits to /search scoped to it, without JavaScript", asy
 test("the header search keeps a shop's scope, and can drop it", async ({ page }) => {
   await page.goto("/search?q=relay&shop=shop-a");
   const header = page.getByRole("banner");
-  const field = header.getByRole("searchbox");
-  await expect(header.getByRole("checkbox", { name: "This shop only" })).toBeChecked();
-  await field.fill("lm358");
-  await field.press("Enter");
-  await expect(page).toHaveURL(/\/search\?shop=shop-a&q=lm358$|\/search\?q=lm358&shop=shop-a$/);
+  await expect(header.locator("[data-search-scope]")).toHaveText("Shop A");
+  await header.getByRole("searchbox").fill("lm358");
+  await header.getByRole("searchbox").press("Enter");
+  await expect(page).toHaveURL(/\/search\?(shop=shop-a&q=lm358|q=lm358&shop=shop-a)$/);
 
-  // On the shop's own page too; unticked, it searches every shop.
+  // On the shop's own page too; without the chip, it searches every shop.
   await page.goto("/shops/shop-a");
-  await header.getByRole("checkbox", { name: "This shop only" }).uncheck();
+  await header.getByRole("button", { name: "Search everywhere, not only in Shop A" }).click();
   await header.getByRole("searchbox").fill("relay");
   await header.getByRole("searchbox").press("Enter");
   await expect(page).toHaveURL(/\/search\?q=relay$/);
-  await expect(header.getByRole("checkbox")).toHaveCount(0);
+  await expect(header.locator("[data-search-scope]")).toHaveCount(0);
 });
 
 test("a stale shop says so in plain language (F3)", async ({ page }) => {

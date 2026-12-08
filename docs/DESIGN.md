@@ -75,17 +75,26 @@ pages.
 ```
 
 **One search box per screen.** The header's field is the only one, except on the home
-page, which leads with its own large field and leaves the header without one. On a
-shop's pages and a department's (and `/search` scoped to either) the header's field is
-scoped to it: a toggle chip inside the field's border, at its end, "✓ This shop" or
-"✓ This department" ("Shop", "Department" below 360px), drawn as the chip bar's
-`chip-on` chip, and outlined once dropped. The placeholder says where the search will
-look: "Search in {department}" or "Search this shop" while the chip is on, "Part number
-or name" once it is off, ending in an ellipsis where a long name runs out of room.
-The chip is a real checkbox under it (named "Only in {department}" or "This shop
-only"), its tap area the field's full 44px, so the scope holds without JavaScript.
-Shop and department pages once had a second field of their own under the header's;
-two boxes ask the visitor to choose between them.
+page, which leads with its own large field and leaves the header without one. Shop and
+department pages once had a second field of their own under the header's; two boxes ask
+the visitor to choose between them.
+
+**A new search keeps where you are** (`lib/search-scope.ts`). What the page is narrowed
+to — a shop, a department, a category, or a category at a shop — is the search's scope:
+a chip naming it ("Bearings", "Integrated Circuits at Shop A") in `chip-on`, outside the
+field, beside it from `sm` and on its own line under it on a phone, so the field keeps
+the full width. The placeholder says where the search will look ("Search in Bearings").
+The chip's ✕ drops the scope: the search is then everywhere, the placeholder "Part number
+or name", and focus moves to the field. The standing filters — In stock, Checked
+recently, 2+ shops, the sort — are kept either way; the price range and the page are
+not, since they belonged to the last results. A search from the Resistors page once
+searched all of Electronics, and one from a filtered /search kept only the query.
+
+The field is the layout's `@search` slot, rendered on the server by the page's own route
+under `app/(site)/@search` from its params and the names the page already fetches, so
+the scope and the filters are in the HTML and hold without JavaScript; only the ✕ needs
+it, and is drawn only once it works. `@search/[...rest]` gives every other page the plain
+field, so moving from a shop's page to /about inside the site drops the shop's scope.
 
 - **No language in URLs.** `/en/…` and `/ar/…` redirect permanently to the same path
   without the prefix.

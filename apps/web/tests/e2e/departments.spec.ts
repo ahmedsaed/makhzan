@@ -247,48 +247,13 @@ test("a taxonomy failure degrades too, rather than claiming a 404", async ({ pag
   }
 });
 
-test("a department page has one search box, the header's, scoped to it", async ({ page }) => {
+test("a department page has one search box, the header's", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/departments/seals-bearings/bearings");
-  // One field on the page: two ask the visitor to choose between them.
+  // One field on the page: two ask the visitor to choose between them. Its
+  // scope is tests/e2e/search-scope.spec.ts's.
   await expect(page.getByRole("searchbox")).toHaveCount(1);
-  const header = page.getByRole("banner");
-  const only = header.getByRole("checkbox", { name: "Only in Seals & Bearings" });
-  await expect(only).toBeChecked();
-  const field = header.getByRole("searchbox");
-  // The field says where it will look, and says so again when the chip is dropped.
-  await expect(field).toHaveAttribute("placeholder", "Search in Seals & Bearings");
-  await only.uncheck();
-  await expect(field).toHaveAttribute("placeholder", "Part number or name");
-  await only.check();
-  await expect(field).toHaveAttribute("placeholder", "Search in Seals & Bearings");
-  await field.fill("bearing");
-  await field.press("Enter");
-  await expect(page).toHaveURL(
-    /\/search\?(domain=seals-bearings&q=bearing|q=bearing&domain=seals-bearings)$/,
-  );
-
-  // The search keeps the scope, and unticked it searches every department.
-  await expect(only).toBeChecked();
-  await expect(header.getByRole("searchbox")).toHaveValue("bearing");
-  await only.uncheck();
-  await header.getByRole("searchbox").press("Enter");
-  await expect(page).toHaveURL(/\/search\?q=bearing$/);
-  await expect(header.getByRole("checkbox")).toHaveCount(0);
-});
-
-test("a department's search keeps its scope without JavaScript", async ({ browser }) => {
-  const context = await browser.newContext({ javaScriptEnabled: false });
-  const page = await context.newPage();
-  await page.goto("/departments/seals-bearings");
-  const header = page.getByRole("banner");
-  await expect(header.getByRole("checkbox", { name: "Only in Seals & Bearings" })).toBeChecked();
-  await header.getByRole("searchbox").fill("bearing");
-  await header.getByRole("searchbox").press("Enter");
-  await expect(page).toHaveURL(
-    /\/search\?(domain=seals-bearings&q=bearing|q=bearing&domain=seals-bearings)$/,
-  );
-  await context.close();
+  await expect(page.getByRole("banner").getByRole("searchbox")).toBeVisible();
 });
 
 test("searching a department for nothing says everything in it", async ({ page }) => {
