@@ -247,7 +247,7 @@ test.describe("the footer on a phone", () => {
     expect(boxes[1].x).toBeGreaterThan(boxes[0].x);
     expect(boxes[2].y).toBeGreaterThan(boxes[0].y);
     const links = await footer.getByRole("navigation", { name: "Footer" }).getByRole("link").all();
-    expect(links).toHaveLength(8);
+    expect(links).toHaveLength(9);
     for (const link of links) {
       expect((await link.boundingBox())!.height).toBeGreaterThanOrEqual(44);
     }
