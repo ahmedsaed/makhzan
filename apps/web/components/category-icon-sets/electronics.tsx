@@ -368,6 +368,21 @@ export const ELECTRONICS_ICONS: Record<string, Glyph> = {
       </>
     ),
   },
+  // A quadcopter from above: four rotors on the arms of a small body.
+  "electronics:drones-rc": {
+    label: "Drones & RC",
+    kind: "category",
+    body: (
+      <>
+        <rect x="10" y="10" width="4" height="4" rx="1" />
+        <circle cx="6" cy="6" r="3" />
+        <circle cx="18" cy="6" r="3" />
+        <circle cx="6" cy="18" r="3" />
+        <circle cx="18" cy="18" r="3" />
+        <path d="M8.12 8.12 10 10M15.88 8.12 14 10M8.12 15.88 10 14M15.88 15.88 14 14" />
+      </>
+    ),
+  },
   "electronics:printers-3d": {
     label: "3D Printers",
     kind: "category",

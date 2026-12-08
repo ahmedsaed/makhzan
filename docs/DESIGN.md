@@ -778,11 +778,11 @@ departments); a group is a top-level category, so it is keyed by its ref too. Ea
 department's set lives in `components/category-icon-sets/<department>.tsx`. Every
 department with a profile is drawn in full: each group and category in its taxonomy has
 an icon, and a group's tile falls back to the department's tile icon only for a ref with
-no drawing. Electronics includes Cameras & Imaging and Educational & Robot Kits;
-Photography's categories have no schematic symbols, so they are the things themselves (a
-softbox, a tripod, a bag, a lens). A department's set is a batch: a new category in a
-department fails the test until its icon is added, and so does an icon for a ref no
-taxonomy has (none may be drawn ahead). No two icons in the registry may be the same
+no drawing. Electronics includes Cameras & Imaging, Educational & Robot Kits and Drones &
+RC (a quadcopter from above); Photography's categories have no schematic symbols, so they
+are the things themselves (a softbox, a tripod, a bag, a lens). A department's set is a
+batch: a new category in a department fails the test until its icon is added, and so does
+an icon for a ref no taxonomy has (none may be drawn ahead). No two icons in the registry may be the same
 drawing unless the test's allow-list says they mean the same thing (today six "Other ..."
 refs: the four Tools "Other" categories, Machinery's "Other Pumps" and Garden's "Other
 Garden Power Tools").
