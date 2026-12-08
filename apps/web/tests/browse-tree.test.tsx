@@ -1,14 +1,15 @@
 /**
  * Layout B's navigation (docs/DESIGN.md, "Department and category"): the
- * department's tree as the desktop sidebar and the phone sheet, the phone's
- * Browse pill.
+ * department's tree as the desktop sidebar, and the filters panel's category
+ * tree, which draws the same rows (and on a phone the sheet's option A).
  */
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 
-import { BrowseSheet } from "@/components/browse-sheet";
 import { BrowseTree } from "@/components/browse-tree";
+import { PlaceTree } from "@/components/place-tree";
 import type { Category } from "@/lib/api";
+import { placeTree } from "@/lib/place-tree";
 
 const cat = (
   domain: string,
@@ -54,14 +55,7 @@ function regionOf(node: Element): HTMLElement {
 }
 
 function tree(selected: string | null, categories = ELECTRONICS, department = "electronics") {
-  return render(
-    <BrowseTree
-      department={department}
-      categories={categories}
-      selected={selected}
-      density="sidebar"
-    />,
-  );
+  return render(<BrowseTree department={department} categories={categories} selected={selected} />);
 }
 
 describe("the browse tree", () => {
@@ -158,118 +152,45 @@ describe("the browse tree", () => {
     }
   });
 
-  it("uses finger-sized rows in the sheet (S4)", () => {
+  it("counts what the filters in force leave, and keeps them on every link", () => {
+    const facets = { domain: { electronics: 9 }, category_refs: { "electronics:components": 7 } };
     render(
       <BrowseTree
         department="electronics"
         categories={ELECTRONICS}
         selected="electronics:resistors"
-        density="sheet"
+        counts={{
+          ref: (ref) => facets.category_refs[ref as "electronics:components"] ?? 0,
+          department: () => facets.domain.electronics,
+        }}
+        keep={{ in_stock: "all", min_price: "10" }}
       />,
     );
-    expect(screen.getByRole("link", { name: /^Resistors/ }).className).toMatch(/min-h-11/);
-    expect(screen.getByRole("button", { name: /Subcategories of Power/ }).className).toMatch(
-      /size-11/,
-    );
-  });
-});
-
-describe("the sheet's tree (option A of the sheet-motion mockup)", () => {
-  function sheetTree(selected: string | null, categories = ELECTRONICS) {
-    return render(
-      <BrowseTree
-        department="electronics"
-        categories={categories}
-        selected={selected}
-        density="sheet"
-      />,
-    );
-  }
-
-  it("makes a group two separate tinted buttons, its name and a funnel", () => {
-    sheetTree("electronics:resistors");
-    const node = document.querySelector("[data-tree-node='electronics:power']")!;
-    const name = node.querySelector("[data-tree-group]")!;
-    const funnel = node.querySelector("button[data-funnel]")!;
-    expect(name.tagName).toBe("A");
-    expect(funnel.tagName).toBe("BUTTON");
-    // Separate elements, neither inside the other, 6px apart with no divider.
-    expect(name.contains(funnel) || funnel.contains(name)).toBe(false);
-    expect(funnel.parentElement!.className).toMatch(/\bgap-1\.5\b/);
-    for (const el of [name, funnel]) {
-      expect(el.className).toMatch(/\bbg-tint\b/);
-      expect(el.className).toMatch(/\brounded-md\b/);
-    }
-    expect(name.className).toMatch(/\bmin-h-11\b/);
-    expect(funnel.className).toMatch(/\bsize-11\b/);
-    expect(funnel.querySelector("svg[data-icon='funnel']")).not.toBeNull();
-    expect(funnel).toHaveAccessibleName("Subcategories of Power");
-    expect(funnel).toHaveAttribute("aria-expanded", "false");
-  });
-
-  it("fills the funnel solid while its group is open", () => {
-    sheetTree("electronics:resistors");
-    const funnel = (ref: string) =>
-      document.querySelector(`[data-tree-node='${ref}'] button[data-funnel]`)!;
-    expect(funnel("electronics:components")).toHaveAttribute("aria-expanded", "true");
-    expect(funnel("electronics:components").className).toMatch(/\bbg-chip-on\b/);
-    expect(funnel("electronics:power").className).not.toMatch(/\bbg-chip-on\b/);
-    fireEvent.click(funnel("electronics:power"));
-    expect(funnel("electronics:power").className).toMatch(/\bbg-chip-on\b/);
-  });
-
-  it("keeps a closed group's categories in the page, inert, folded by grid rows", () => {
-    sheetTree("electronics:resistors");
-    const power = document.querySelector("[data-tree-node='electronics:power']")!;
-    const fold = regionOf(power);
-    expect(fold).toHaveAttribute("data-fold");
-    expect(fold.className).toMatch(/grid-rows-\[0fr\]/);
-    expect(fold.className).toMatch(/transition-\[grid-template-rows\]/);
-    // Crawlable: the links are there, only unreachable while folded.
-    expect(fold.querySelector("a[href='/departments/electronics/solar']")).not.toBeNull();
-    expect(fold.firstElementChild).toHaveAttribute("inert");
-    fireEvent.click(power.querySelector("button[data-funnel]")!);
-    expect(fold.className).toMatch(/grid-rows-\[1fr\]/);
-    expect(fold.firstElementChild).not.toHaveAttribute("inert");
-  });
-
-  it("gives categories and 'All of' the same button, the current one outlined", () => {
-    sheetTree("electronics:resistors");
     const all = screen.getByRole("link", { name: /^All of Electronics/ });
-    const resistors = screen.getByRole("link", { name: /^Resistors/ });
-    for (const el of [all, resistors]) expect(el.className).toMatch(/\bbg-tint\b/);
-    expect(resistors.className).toMatch(/outline-chip-on/);
-    expect(resistors.className).not.toMatch(/\bbg-chip-on\b/);
+    expect(all).toHaveTextContent("All of Electronics9");
+    expect(all).toHaveAttribute("href", "/departments/electronics?in_stock=all&min_price=10");
+    // Not a page of its own to a search engine: its canonical is the bare path.
+    expect(all).toHaveAttribute("rel", "nofollow");
+    const components = document.querySelector("[data-tree-group='electronics:components']")!;
+    expect(components).toHaveTextContent("Components7");
+    // The structure is the taxonomy's: a branch the filters leave empty stays, at 0.
+    const capacitors = document.querySelector("[data-tree-category='electronics:capacitors']")!;
+    expect(capacitors).toHaveTextContent("Capacitors0");
+    expect(capacitors).toHaveAttribute(
+      "href",
+      "/departments/electronics/capacitors?in_stock=all&min_price=10",
+    );
   });
 
-  it("outlines the group's name button on the group's own page", () => {
-    sheetTree("electronics:power");
-    const name = document.querySelector("[data-tree-group='electronics:power']")!;
-    expect(name).toHaveAttribute("aria-current", "page");
-    expect(name.className).toMatch(/outline-chip-on/);
+  it("links plainly, with nothing in force", () => {
+    tree("electronics:resistors");
+    for (const link of document.querySelectorAll("a")) {
+      expect(link.getAttribute("href")).not.toContain("?");
+      expect(link).not.toHaveAttribute("rel");
+    }
   });
 
-  it("keeps a single-link group's two buttons, the funnel disabled", () => {
-    sheetTree(null);
-    const other = document.querySelector("[data-tree-group='electronics:other']")!;
-    expect(other).toHaveAttribute("href", "/departments/electronics/accessories");
-    const row = other.closest("li")!;
-    const funnel = row.querySelector("button")!;
-    expect(funnel).toBeDisabled();
-    expect(funnel).toHaveAccessibleName("No subcategories in Accessories & Other");
-    expect(funnel).not.toHaveAttribute("aria-expanded");
-    expect(funnel).not.toHaveAttribute("aria-controls");
-    expect(funnel.className).toMatch(/\bsize-11\b/);
-    expect(funnel.className).toMatch(/\btext-ink-3\b/);
-    expect(funnel.className).toMatch(/\bcursor-default\b/);
-    expect(funnel.querySelector("svg[data-icon='funnel']")).not.toBeNull();
-    // The same shape as a group that opens: name button, then a 6px gap.
-    expect(funnel.parentElement!.className).toMatch(/\bgap-1\.5\b/);
-    fireEvent.click(funnel);
-    expect(document.querySelectorAll("[aria-expanded='true']")).toHaveLength(0);
-  });
-
-  it("leaves the desktop sidebar as it was", () => {
+  it("leaves the desktop sidebar's look as it was", () => {
     tree("electronics:resistors");
     // The region the chevron names is the categories' own list, as before.
     for (const node of document.querySelectorAll("[data-tree-node]")) {
@@ -283,33 +204,84 @@ describe("the sheet's tree (option A of the sheet-motion mockup)", () => {
   });
 });
 
-describe("the phone's Browse pill and sheet", () => {
-  function sheet() {
+describe("the filters panel's category tree (the sheet's option A on a phone)", () => {
+  const TAXONOMY = [...ELECTRONICS, ...UNDRAWN];
+  function panelTree(picked: string) {
     return render(
-      <BrowseSheet place="Resistors" title="Browse Electronics">
-        <BrowseTree
-          department="electronics"
-          categories={ELECTRONICS}
-          selected="electronics:resistors"
-          density="sheet"
-        />
-      </BrowseSheet>,
+      <PlaceTree nodes={placeTree(TAXONOMY, null, picked)} picked={picked} total={null} />,
     );
   }
 
-  it("names where the page is, and leads to the tree without JavaScript", () => {
-    sheet();
-    const pill = document.querySelector("[data-browse-pill]")!;
-    expect(pill).toHaveTextContent("Resistors· Browse");
-    expect(pill).toHaveAttribute("href", "#browse-tree");
-    expect(pill).toHaveAttribute("aria-haspopup", "dialog");
+  it("makes a group two separate buttons below md: its row and a funnel, 44px", () => {
+    panelTree("electronics:resistors");
+    const node = document.querySelector("[data-tree-node='electronics:power']")!;
+    const row = node.querySelector("[data-place='electronics:power']")!;
+    const funnel = node.querySelector("button[data-funnel]")!;
+    expect(row.tagName).toBe("LABEL");
+    expect(row.contains(funnel) || funnel.contains(row)).toBe(false);
+    expect(funnel.parentElement!.className).toMatch(/\bgap-1\.5\b/);
+    for (const el of [row, funnel]) {
+      expect(el.className).toMatch(/\bbg-tint\b/);
+      expect(el.className).toMatch(/\brounded-md\b/);
+    }
+    expect(row.className).toMatch(/\bmin-h-11\b/);
+    expect(row.className).toMatch(/\bmd:min-h-9\b/);
+    expect(funnel.className).toMatch(/\bsize-11\b/);
+    expect(funnel.querySelector("svg[data-icon='funnel']")).not.toBeNull();
+    expect(funnel).toHaveAccessibleName("Subcategories of Power");
+    expect(funnel).toHaveAttribute("aria-expanded", "false");
   });
 
-  it("is a dialog named by its heading", () => {
-    sheet();
-    const dialog = document.querySelector("dialog[data-browse-sheet]")!;
-    const heading = document.getElementById(dialog.getAttribute("aria-labelledby")!)!;
-    expect(heading).toHaveTextContent("Browse Electronics");
-    expect(dialog.querySelector("[aria-current='page']")).toHaveTextContent("Resistors");
+  it("opens the picked place's branch, its funnel filled; a click opens another", () => {
+    panelTree("electronics:resistors");
+    const funnel = (ref: string) =>
+      document.querySelector(`[data-tree-node='${ref}'] button[data-funnel]`)!;
+    for (const ref of ["electronics", "electronics:components"]) {
+      expect(funnel(ref)).toHaveAttribute("aria-expanded", "true");
+      expect(funnel(ref).className).toMatch(/\bbg-chip-on\b/);
+    }
+    expect(funnel("electronics:power")).toHaveAttribute("aria-expanded", "false");
+    expect(funnel("undrawn-dept")).toHaveAttribute("aria-expanded", "false");
+    fireEvent.click(funnel("electronics:power"));
+    expect(funnel("electronics:power")).toHaveAttribute("aria-expanded", "true");
+  });
+
+  it("keeps a folded branch's rows in the page, inert, folded by grid rows", () => {
+    panelTree("electronics:resistors");
+    const power = document.querySelector("[data-tree-node='electronics:power']")!;
+    const fold = regionOf(power);
+    expect(fold).toHaveAttribute("data-fold");
+    expect(fold.className).toMatch(/grid-rows-\[0fr\]/);
+    expect(fold.querySelector("input[value='electronics:solar']")).not.toBeNull();
+    expect(fold.firstElementChild).toHaveAttribute("inert");
+    fireEvent.click(power.querySelector("button[data-funnel]")!);
+    expect(fold.className).toMatch(/grid-rows-\[1fr\]/);
+    expect(fold.firstElementChild).not.toHaveAttribute("inert");
+  });
+
+  it("outlines the row picked, never fills it, and picks without navigating", () => {
+    panelTree("electronics:resistors");
+    const row = document.querySelector("[data-place='electronics:resistors']")!;
+    expect(row.className).toMatch(/has-checked:outline-chip-on/);
+    expect(row.className).not.toMatch(/bg-chip-on/);
+    expect(row.querySelector("input")).toBeChecked();
+    expect(document.querySelector("[data-place] a")).toBeNull();
+    fireEvent.click(document.querySelector("[data-place='electronics:power'] input")!);
+    expect(
+      document.querySelector<HTMLInputElement>("[data-place='electronics:power'] input")!.checked,
+    ).toBe(true);
+    expect(row.querySelector("input")).not.toBeChecked();
+  });
+
+  it("draws each level's icon: a department's, a group's, a drawn category's", () => {
+    panelTree("electronics:resistors");
+    expect(document.querySelector("[data-place='electronics'] svg")).not.toBeNull();
+    expect(
+      document.querySelector(
+        "[data-place='electronics:resistors'] svg[data-icon='electronics:resistors']",
+      ),
+    ).not.toBeNull();
+    // An undrawn department's categories are plain.
+    expect(document.querySelector("[data-place='undrawn-dept:o-rings'] svg")).toBeNull();
   });
 });

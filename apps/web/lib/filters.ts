@@ -5,15 +5,23 @@
  *
  * Every control in the panel belongs to the header's form through the HTML
  * `form` attribute, so "Show results" submits the search words and the filters
- * together, as one plain GET to /search, with JavaScript off too. What a page is
- * narrowed to and its standing filters are the panel's controls in their
- * current state, so a new search typed in the field keeps them unless the
- * visitor changes them in the panel.
+ * together: with JavaScript off as one plain GET to /search, with it to the
+ * page the visitor is on when that page can show the result (`searchTarget`).
+ * What a page is narrowed to and its standing filters are the panel's
+ * controls in their current state, so a new search typed in the field keeps
+ * them unless the visitor changes them in the panel.
  *
  * Parameter names are lib/results-query.ts's URL contract.
  */
-import { departmentLabel } from "@/lib/departments";
-import { HIDE_STALE, SHOW_ALL_STOCK, SHOW_STALE, type ResultsQuery } from "@/lib/results-query";
+import {
+  HIDE_STALE,
+  PLACE,
+  SHOW_ALL_STOCK,
+  SHOW_STALE,
+  fromPlace,
+  type ResultsQuery,
+} from "@/lib/results-query";
+import { routes } from "@/lib/routes";
 
 /** The header form's id, which every control in the panel names in `form=`. */
 export const SEARCH_FORM_ID = "site-search";
@@ -30,54 +38,33 @@ export const SEARCH_FIELD_ANCHOR = "--search-field";
  */
 export const IN_STOCK_ON = "true";
 
-/** One level of what the page is narrowed to: a checkbox in "Searching in". */
-export type ScopeLevel = {
-  name: "shop" | "domain" | "category";
-  value: string;
-  label: string;
-  /** What kind of level it is, beside its name: "Shop", "Department", "Category". */
-  kind: string;
-};
-
-const KINDS = { shop: "Shop", domain: "Department", category: "Category" } as const;
-
-/**
- * The levels a results page is narrowed to, broadest first: the shop, the
- * department, the category. `categoryLevel` is false where the category is
- * chosen in the panel's own Category list instead (search, a shop's page);
- * a department page's category is where the visitor is, so it is a level.
- */
-export function scopeLevels(
-  query: Pick<ResultsQuery, "shop" | "domain" | "category">,
-  {
-    shopName,
-    names,
-    categoryLevel,
-  }: { shopName?: string | null; names?: Map<string, string>; categoryLevel: boolean },
-): ScopeLevel[] {
-  const levels: ScopeLevel[] = [];
-  const add = (name: ScopeLevel["name"], value: string, label: string) =>
-    levels.push({ name, value, label, kind: KINDS[name] });
-  if (query.shop) add("shop", query.shop, shopName || query.shop);
-  if (query.domain) add("domain", query.domain, departmentLabel(query.domain));
-  if (categoryLevel && query.category) {
-    add("category", query.category, names?.get(query.category) ?? query.category.split(":").pop()!);
-  }
-  return levels;
+/** The place a query is narrowed to: its category, else its department. */
+export function placeOf(query: Pick<ResultsQuery, "domain" | "category">): string {
+  return query.category ?? query.domain ?? "";
 }
 
 /**
- * The badge on the funnel: how many things narrow the results or depart from
- * the defaults, which is what the panel lets the visitor untick or reset —
- * each level the page is narrowed to, 2+ shops, a price range (one, however
- * many ends it has), and In stock or Checked recently set against the page's
- * own default.
+ * What a page is by its own path: a department or category page's place, a
+ * shop page's shop. Not a filter: it is where the visitor is.
  */
-export function filtersInForce(query: ResultsQuery): number {
+export type OwnPlace = { shop?: string; place?: string };
+
+/**
+ * The badge on the funnel and the pill: how many filters are in force beyond
+ * what the page itself is. The rule, the same on every page type
+ * (docs/DESIGN.md, "Filters live in one place"): the place and shop the page's
+ * own path names never count; a place or shop the query adds does, once each
+ * (a category counts once, its department with it); then 2+ shops, a price
+ * range (one, whatever its ends), and In stock or Checked recently set against
+ * the page's own default. So /departments/electronics/relays shows nothing,
+ * and /search?category=electronics:relays shows 1: the same results, but only
+ * one of them is a page that is Relays.
+ */
+export function filtersInForce(query: ResultsQuery, own: OwnPlace = {}): number {
+  const place = placeOf(query);
   return [
-    query.shop,
-    query.domain,
-    query.category,
+    query.shop && query.shop !== own.shop ? true : undefined,
+    place && place !== own.place ? true : undefined,
     query.minSuppliers,
     query.minPrice !== undefined || query.maxPrice !== undefined ? true : undefined,
     query.inStockOnly ? undefined : true,
@@ -107,6 +94,7 @@ const ORDER = [
  * before navigating.
  *
  * - The first value of each parameter wins; empty values go.
+ * - `place`, the category picker's, becomes `domain` or `category`.
  * - `in_stock` is kept only when it asks for everything.
  * - `stale` is kept only against the default of the page it lands on: a stale
  *   shop's (`freshByDefaultWithShop`, false) when the search keeps that shop,
@@ -125,6 +113,16 @@ export function normalizeSearch(
   for (const [key, raw] of entries) {
     const value = raw.trim();
     if (!first.has(key)) first.set(key, value);
+  }
+  // The picker's choice is the place, even an empty one (every department):
+  // it replaces any department or category the form also carried.
+  if (first.has(PLACE)) {
+    const { domain, category } = fromPlace(first.get(PLACE)!);
+    first.delete(PLACE);
+    first.delete("domain");
+    first.delete("category");
+    if (domain) first.set("domain", domain);
+    if (category) first.set("category", category);
   }
   for (const [key, value] of first) if (!value) first.delete(key);
 
@@ -149,4 +147,50 @@ export function normalizeSearch(
   ];
   for (const key of keys) out.set(key, first.get(key)!);
   return out;
+}
+
+/**
+ * Where a submitted search goes with JavaScript: the page the visitor is on
+ * when that page can show it, else /search ("Stay where possible", the
+ * owner's decision of December 2026). Without JavaScript the form goes to
+ * /search, its `action`.
+ *
+ * - A shop's page, the shop still ticked: the same page, narrowed by the rest
+ *   (`/shops/x?category=…`). A shop's page reads `q` and every filter.
+ * - A department, group or category page, no shop, and a place inside a
+ *   department: that place's own page, with the words and filters as its
+ *   query (`/departments/d/c?q=…&min_price=…`). The department pages read `q`
+ *   and every filter; another department's page is a page of the same kind.
+ * - Anything else, /search: every department, a shop picked from a
+ *   department page, a bare category slug from an old link.
+ *
+ * Every path page keeps its path as its canonical (lib/metadata.ts,
+ * `pagedPath`), so none of these is a new page to index.
+ */
+export function searchTarget(params: URLSearchParams, pathname: string): string {
+  const out = new URLSearchParams(params);
+  const shopPage = /^\/shops\/([^/]+)\/?$/.exec(pathname);
+  const shop = out.get("shop");
+  if (shopPage && shop && shop === decodeURIComponent(shopPage[1])) {
+    out.delete("shop");
+    out.delete("all");
+    return withQuery(routes.shop(shop), out);
+  }
+  if (pathname.startsWith("/departments/") && !shop) {
+    const domain = out.get("domain");
+    const category = out.get("category");
+    const department = category?.includes(":") ? category.split(":")[0] : domain;
+    if (department && (!domain || domain === department)) {
+      out.delete("domain");
+      out.delete("category");
+      out.delete("all");
+      return withQuery(category ? routes.category(category) : routes.department(department), out);
+    }
+  }
+  return withQuery("/search", out);
+}
+
+function withQuery(path: string, params: URLSearchParams): string {
+  const query = params.toString();
+  return query ? `${path}?${query}` : path;
 }

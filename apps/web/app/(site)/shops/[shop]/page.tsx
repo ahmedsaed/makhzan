@@ -4,8 +4,8 @@ import { notFound } from "next/navigation";
 
 import { Dotted, INLINE_LINK } from "@/components/dotted";
 import { Link } from "@/components/link";
-import { FiltersPanel } from "@/components/filters-panel";
-import { NotAnswering, Results, categoryChoice } from "@/components/results";
+import { FiltersPanel, type PanelContext } from "@/components/filters-panel";
+import { NotAnswering, Results } from "@/components/results";
 import { Container, SectionHeading } from "@/components/section";
 import { ShopLink } from "@/components/shop-link";
 import {
@@ -18,7 +18,6 @@ import {
   type SupplierProfile,
 } from "@/lib/api";
 import { missingLine } from "@/lib/contact";
-import { scopeLevels } from "@/lib/filters";
 import { absoluteTime, parseTime, shopActivityLine } from "@/lib/crawler-activity";
 import { formatCount } from "@/lib/format";
 import { agoText, daysSince, freshnessTier, parseVerified } from "@/lib/freshness";
@@ -33,6 +32,7 @@ import {
   type RawParams,
   type ResultsQuery,
 } from "@/lib/results-query";
+import { searchScope } from "@/lib/search-scope";
 import { formatDay, hostOf, isStale, departmentShares } from "@/lib/shops";
 import { cn } from "@/lib/utils";
 
@@ -51,9 +51,10 @@ import { ShopContactSection } from "../_components/shop-contact";
  * (components/results.tsx, on the lib/results-query.ts contract): the toolbar,
  * list or grid, paging, and the filters panel the header's funnel opens. The
  * shop is fixed by the path, and its name is left off every row, where it
- * would only repeat the heading. The panel's Show results searches /search
- * with the shop ticked under "Searching in", and unticking it searches every
- * shop.
+ * would only repeat the heading. The page reads the words (`q`) and every
+ * filter, so the panel's Show results, with the shop still ticked under
+ * "Searching in", stays here with JavaScript (lib/filters.ts, `searchTarget`)
+ * and goes to /search without it; unticking the shop searches every shop.
  *
  * Stale products are hidden by default everywhere else (C2b), but not here
  * when the shop's own data is stale: the visitor asked for this shop, the note
@@ -110,6 +111,20 @@ export default async function ShopPage({
   const pathname = routes.shop(supplier.slug);
   const missing = missingLine(supplier.contact);
   const names = new Map(categories.map((c) => [c.ref, categoryNameOf(c)]));
+  const panel: PanelContext = {
+    taxonomy: categories.length ? categories : null,
+    own: { shop },
+    shopName: supplier.name,
+    // "Resistors at Shop A", as the header's placeholder says it.
+    pill:
+      searchScope({
+        shop,
+        shopName: supplier.name,
+        domain: query.domain,
+        category: query.category,
+        categoryName: query.category ? names.get(query.category) : null,
+      })?.label ?? supplier.name,
+  };
   const narrow = (key: "category" | "domain", value: string) =>
     withParams(pathname, raw, { [key]: value });
 
@@ -149,14 +164,16 @@ export default async function ShopPage({
         )}
 
         <section data-shop-products>
-          <SectionHeading className="lg:mb-4">Products</SectionHeading>
+          <SectionHeading className="lg:mb-4">
+            {query.q ? <>Products matching “{query.q}”</> : "Products"}
+          </SectionHeading>
           {data.result ? (
             <Results
               pathname={pathname}
               raw={raw}
               query={query}
               data={{ ...data, result: data.result }}
-              names={names}
+              panel={panel}
               locked={["shop"]}
               shopName={supplier.name}
               hideShop
@@ -165,11 +182,7 @@ export default async function ShopPage({
             <>
               <NotAnswering />
               {/* The panel still opens from the header: a new search keeps the shop. */}
-              <FiltersPanel
-                query={query}
-                levels={scopeLevels(query, { shopName: supplier.name, categoryLevel: false })}
-                categories={categoryChoice(query, data, names)}
-              />
+              <FiltersPanel query={query} context={panel} wide={data.wide} />
             </>
           )}
         </section>

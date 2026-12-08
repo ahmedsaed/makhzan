@@ -10,7 +10,8 @@ import { departmentCategories } from "../../../_scope";
 
 /**
  * A group's or a category's page: scoped to it (or to a category inside it a
- * `?category=` narrows it to), and so to its department.
+ * `?category=` narrows it to), and so to its department. The page's own place
+ * is not counted on the badge; the words it lists are in the field.
  */
 export default async function Search({
   params,
@@ -31,7 +32,14 @@ export default async function Search({
     category,
     categoryName: found ? categoryNameOf(found) : null,
   });
-  return <HeaderSearchField scopeLabel={scope?.label} filters={filtersInForce(query)} />;
+  return (
+    <HeaderSearchField
+      key={`${parsed.q}|${category}`}
+      scopeLabel={scope?.label}
+      filters={filtersInForce(query, { place: own })}
+      q={parsed.q}
+    />
+  );
 }
 
 export const dynamic = "force-dynamic";

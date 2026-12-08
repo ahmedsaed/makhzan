@@ -53,7 +53,7 @@ export const FOOTER_GROUPS = [
  */
 export function SiteFooter() {
   return (
-    <footer className="mt-12 border-t border-line bg-surface">
+    <footer data-site-footer className="mt-12 border-t border-line bg-surface">
       <div className="mx-auto flex max-w-7xl flex-wrap items-start gap-x-6 gap-y-3 px-4 py-6 text-sm md:px-6">
         <Link
           href={routes.home()}

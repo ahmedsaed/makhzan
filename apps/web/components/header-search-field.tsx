@@ -1,10 +1,10 @@
 "use client";
 
 import { Funnel, Search } from "lucide-react";
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { useRef } from "react";
 
-import { FILTERS_ID, SEARCH_FORM_ID, normalizeSearch } from "@/lib/filters";
+import { FILTERS_ID, SEARCH_FORM_ID, normalizeSearch, searchTarget } from "@/lib/filters";
 import { cn } from "@/lib/utils";
 
 const ANYWHERE = "Part number or name";
@@ -17,17 +17,21 @@ const ANYWHERE = "Part number or name";
  * filters panel the page draws (components/filters-panel.tsx), a badge on it
  * counting the filters in force. Every control in that panel belongs to this
  * form (`form="site-search"`), so the search words and the filters go
- * together: "Show results" there, or Enter here. The panel's controls in their
- * current state are what a new search keeps — the levels the page is narrowed
- * to, In stock, Checked recently, 2+ shops, the sort — unless the visitor
- * changes them in the panel. All of it works with JavaScript off: the button
- * opens the panel through `popovertarget`, and the form submits natively.
+ * together: "Show results" there (or closing it with something changed), or
+ * Enter here. The panel's controls in their current state are what a new
+ * search keeps — the shop, the place picked in its category tree, In stock,
+ * Checked recently, 2+ shops, the sort — unless the visitor changes them in
+ * the panel. All of it works with JavaScript off: the button opens the panel
+ * through `popovertarget`, and the form submits natively, to /search.
  *
  * With JavaScript, the submit is rewritten to the shortest URL that means the
- * same (lib/filters.ts) and followed inside the app, and one rule is added: a
- * price range belonged to the last results, so when the visitor types new
- * words and presses Enter in the field, a price they did not just set in the
- * panel is left behind. Show results applies it as it stands.
+ * same (lib/filters.ts, `normalizeSearch`) and followed inside the app, to the
+ * page the visitor is on when that page can show it (`searchTarget`: a
+ * department, group or category page, or a shop's page), else /search. And
+ * one rule is added: a price range belonged to the last results, so when the
+ * visitor types new words and presses Enter in the field, a price they did
+ * not just set in the panel is left behind. Show results applies it as it
+ * stands.
  *
  * The placeholder says where the search will look: "Search in Resistors".
  */
@@ -45,6 +49,7 @@ export function HeaderSearchField({
   className?: string;
 }) {
   const router = useRouter();
+  const pathname = usePathname();
   const field = useRef<HTMLInputElement>(null);
 
   const submit = (event: React.FormEvent<HTMLFormElement>) => {
@@ -73,8 +78,7 @@ export function HeaderSearchField({
     });
     event.preventDefault();
     if (panel?.matches(":popover-open")) panel.hidePopover();
-    const query = params.toString();
-    router.push(query ? `/search?${query}` : "/search");
+    router.push(searchTarget(params, pathname));
   };
 
   return (

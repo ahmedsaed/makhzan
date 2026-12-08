@@ -1,16 +1,14 @@
-import { FiltersPanel, type CategoryChoice } from "@/components/filters-panel";
+import { FiltersPanel, type PanelContext } from "@/components/filters-panel";
 import { Link } from "@/components/link";
 import { ResultList, ViewToggle } from "@/components/result-list";
 import { SortSelect } from "@/components/sort-select";
 import type { SearchResponse } from "@/lib/api";
-import { scopeLevels } from "@/lib/filters";
 import { formatCount, plural } from "@/lib/format";
 import {
   PAGE_SIZE,
   SORTS,
   countText,
   flatParams,
-  groupCategoryFacet,
   hiddenCounts,
   resultsLinks,
   type HiddenCounts,
@@ -39,37 +37,35 @@ export type Locked = ("domain" | "category" | "shop")[];
  * shortcuts, the sort and list/grid.
  *
  * `top` is an optional block above the results (search's "Top categories").
+ * `panel` is what the filters panel needs from the page (the taxonomy for its
+ * category tree, what the page is, the pill's words); the tree's counts are
+ * the facets of the same search run in every department (`data.wide`).
  *
- * `variant="browse"` is the department, group and category pages' (layout B):
- * the page's own tree navigates, so its category is a level of "Searching in"
- * rather than a Category list to choose from.
+ * On a phone the results end with room for the floating filters pill
+ * (components/filters-pill.tsx), so it never covers the last card.
  */
 export function Results({
   pathname,
   raw,
   query,
   data,
-  names,
+  panel,
   locked = [],
   shopName,
   hideShop,
   top,
-  variant = "search",
   className,
 }: {
   pathname: string;
   raw: RawParams;
   query: ResultsQuery;
   data: ResultsData & { result: SearchResponse };
-  /** `ref` → display name, from GET /categories. */
-  names: Map<string, string>;
+  panel: PanelContext;
   locked?: Locked;
   shopName?: string;
   /** One shop's own page: results leave its name out (see ResultRow). */
   hideShop?: boolean;
   top?: React.ReactNode;
-  /** `browse`: the department pages', whose category is where the visitor is. */
-  variant?: "search" | "browse";
   className?: string;
 }) {
   const { result } = data;
@@ -101,7 +97,7 @@ export function Results({
     );
 
   return (
-    <div className={cn("flex flex-col gap-3 lg:gap-4", className)}>
+    <div data-results className={cn("flex flex-col gap-3 pb-20 md:pb-0 lg:gap-4", className)}>
       {top}
       <div className="min-w-0">
         <ResultsToolbar
@@ -114,38 +110,9 @@ export function Results({
         />
         {list}
       </div>
-      <FiltersPanel
-        query={query}
-        levels={scopeLevels(query, { shopName, names, categoryLevel: variant === "browse" })}
-        categories={variant === "search" ? categoryChoice(query, data, names) : null}
-      />
+      <FiltersPanel query={query} context={panel} wide={data.wide} />
     </div>
   );
-}
-
-/**
- * The Category list for search and a shop's page: the facet of the same search
- * without the picked category (`wide`), so every category stays pickable once
- * one is picked, with the count it would give.
- */
-export function categoryChoice(
-  query: ResultsQuery,
-  data: ResultsData,
-  names: Map<string, string>,
-): CategoryChoice {
-  const wide = data.wide ?? data.result;
-  const groups = groupCategoryFacet(wide?.facets?.category_ref);
-  const picked = query.category;
-  if (picked && !groups.some((g) => g.categories.some((c) => c.ref === picked))) {
-    // The picked category must stay visible (and checked) even at zero, and a
-    // group (whose products sit on its children) is never in the leaf facet.
-    groups.push({
-      domain: picked.split(":")[0],
-      count: 0,
-      categories: [{ ref: picked, count: 0 }],
-    });
-  }
-  return { groups, picked, anyCount: wide?.total ?? 0, names };
 }
 
 /**

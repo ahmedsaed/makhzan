@@ -11,6 +11,9 @@ import { departmentCategories } from "../../_scope";
  * A department's page: scoped to the department, or to the category a
  * `?category=` narrows it to, by the page's own rule (lib/departments.ts,
  * `narrowedCategory`), so the placeholder and the badge say what the results do.
+ * The department itself is where the visitor is, so the badge does not count
+ * it (lib/filters.ts, `filtersInForce`); the words the page lists are in the
+ * field, to edit.
  */
 export default async function Search({
   params,
@@ -31,7 +34,14 @@ export default async function Search({
     category,
     categoryName: found ? categoryNameOf(found) : null,
   });
-  return <HeaderSearchField scopeLabel={scope?.label} filters={filtersInForce(query)} />;
+  return (
+    <HeaderSearchField
+      key={`${parsed.q}|${category ?? department}`}
+      scopeLabel={scope?.label}
+      filters={filtersInForce(query, { place: department })}
+      q={parsed.q}
+    />
+  );
 }
 
 export const dynamic = "force-dynamic";

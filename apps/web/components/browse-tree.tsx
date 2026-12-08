@@ -1,11 +1,11 @@
 import { CategoryIcon, hasCategoryIcons, tileIcon } from "@/components/category-icons";
-import { Funnel, TreeGroup } from "@/components/browse-tree-group";
+import { TreeGroup } from "@/components/browse-tree-group";
 import { Link } from "@/components/link";
-import { TREE_CURRENT, treeCount, treeRow, type TreeDensity } from "@/components/tree-rows";
+import { TREE_CURRENT, TREE_COUNT, TREE_ROW } from "@/components/tree-rows";
 import { categoryNameOf, type Category } from "@/lib/api";
 import { departmentLabel, departmentTree, totalOf, type DepartmentNode } from "@/lib/departments";
 import { formatCount } from "@/lib/format";
-import { routes } from "@/lib/routes";
+import { routes, withParams } from "@/lib/routes";
 import { cn } from "@/lib/utils";
 
 /**
@@ -14,37 +14,53 @@ import { cn } from "@/lib/utils";
  * {department}", then its groups by size, each with its object icon and count,
  * expandable to its categories with their symbols and counts.
  *
- * The same tree is the desktop sidebar and the phone's bottom sheet
- * (`density`). The place you are is outlined and bold, never filled
+ * The desktop sidebar (from `md`; on a phone the filters panel's category
+ * tree, components/place-tree.tsx, is the same choice). The place you are is
+ * outlined and bold, never filled
  * (`aria-current="page"`); its group starts expanded, the others collapsed but
  * expandable in place. A group holding one category links straight to that
  * category, since its own page would show the same products. A department
  * whose icons are not drawn yet shows its categories plain, and its groups
  * keep the department's line icon.
+ *
+ * The structure is the taxonomy's (a branch with products is listed whatever
+ * the filters, so the tree is the same navigation for every visitor and every
+ * crawler); its counts are `counts`, the facets of the page's own search
+ * (lib/place-tree.ts), so they agree with the filters panel, the heading and
+ * the toolbar: a row can read 0 when the filters in force leave it nothing.
+ * Without counts (the search failed), the taxonomy's totals. Every link keeps
+ * `keep`, the words and filters in force (`?in_stock=all&min_price=10`), so
+ * moving through the tree never drops them; such a link is `nofollow`, as the
+ * canonical of every one of those pages is the bare path (lib/metadata.ts).
  */
 export function BrowseTree({
   department,
   categories,
   selected,
-  density,
+  counts,
+  keep = {},
 }: {
   department: string;
   categories: Category[];
   /** The ref the page is narrowed to; null on the department's own page. */
   selected: string | null;
-  /** `sidebar`: 36px rows for a pointer; `sheet`: 44px rows for a finger (S4). */
-  density: TreeDensity;
+  /** Each row's count under the filters in force; the taxonomy's when absent. */
+  counts?: { ref: (ref: string) => number | null; department: (domain: string) => number | null };
+  /** The query every link carries: the words and filters in force. */
+  keep?: Record<string, string>;
 }) {
   const { groups, group: currentGroup } = departmentTree(categories, selected);
   const drawn = hasCategoryIcons(department);
-  const total = categories.reduce((sum, category) => sum + category.count, 0);
+  const total =
+    counts?.department(department) ?? categories.reduce((sum, category) => sum + category.count, 0);
+  const countOf = (node: { ref: string; total: number }) => counts?.ref(node.ref) ?? node.total;
+  const href = (path: string) => withParams(path, keep, {});
+  const rel = Object.keys(keep).length > 0 ? "nofollow" : undefined;
   const label = departmentLabel(department);
-  const sheet = density === "sheet";
-  // Rows, the current-place outline and counts are shared with the search
-  // filters' category list (components/tree-rows.ts).
-  const row = treeRow(density);
+  // Rows, the current-place outline and counts (components/tree-rows.ts).
+  const row = TREE_ROW;
   const current = TREE_CURRENT;
-  const count = treeCount(density);
+  const count = TREE_COUNT;
 
   const childrenOf = (node: DepartmentNode) =>
     categories
@@ -54,11 +70,12 @@ export function BrowseTree({
       .sort((a, b) => b.total - a.total);
 
   return (
-    <nav aria-label={`Browse ${label}`} data-browse-tree={density}>
+    <nav aria-label={`Browse ${label}`} data-browse-tree="sidebar">
       <ul role="list" className="flex flex-col gap-0.5">
         <li>
           <Link
-            href={routes.department(department)}
+            href={href(routes.department(department))}
+            rel={rel}
             aria-current={selected === null ? "page" : undefined}
             className={cn(row, selected === null && current)}
           >
@@ -79,36 +96,18 @@ export function BrowseTree({
             const here = selected === node.ref || (only !== null && selected === only.ref);
             const link = (
               <Link
-                href={routes.category(target.ref)}
+                href={href(routes.category(target.ref))}
+                rel={rel}
                 aria-current={here ? "page" : undefined}
                 data-tree-group={node.ref}
                 className={cn(row, here && current)}
               >
                 {icon}
                 <span className="min-w-0 flex-1">{categoryNameOf(node)}</span>
-                <span className={count}>{formatCount(node.total)}</span>
+                <span className={count}>{formatCount(countOf(node))}</span>
               </Link>
             );
-            if (!sheet) return <li key={node.ref}>{link}</li>;
-            // In the sheet the row keeps every group's two-button shape, so the
-            // names line up (the owner, 18 November 2026): the funnel is there
-            // but disabled, dimmed, out of the tab order, and says why.
-            return (
-              <li key={node.ref}>
-                <div className="flex items-center gap-1.5">
-                  <div className="min-w-0 flex-1">{link}</div>
-                  <button
-                    type="button"
-                    disabled
-                    data-funnel="none"
-                    aria-label={`No subcategories in ${categoryNameOf(node)}`}
-                    className="grid size-11 shrink-0 cursor-default place-items-center rounded-md bg-tint/50 text-ink-3"
-                  >
-                    <Funnel />
-                  </button>
-                </div>
-              </li>
-            );
+            return <li key={node.ref}>{link}</li>;
           }
           const isCurrent = selected === node.ref;
           return (
@@ -117,17 +116,18 @@ export function BrowseTree({
               groupRef={node.ref}
               name={categoryNameOf(node)}
               defaultOpen={currentGroup?.ref === node.ref}
-              density={density}
+              density="sidebar"
               head={
                 <Link
-                  href={routes.category(node.ref)}
+                  href={href(routes.category(node.ref))}
+                  rel={rel}
                   aria-current={isCurrent ? "page" : undefined}
                   data-tree-group={node.ref}
-                  className={cn(row, !sheet && "pe-1", isCurrent && current)}
+                  className={cn(row, "pe-1", isCurrent && current)}
                 >
                   {icon}
                   <span className="min-w-0 flex-1">{categoryNameOf(node)}</span>
-                  <span className={count}>{formatCount(node.total)}</span>
+                  <span className={count}>{formatCount(countOf(node))}</span>
                 </Link>
               }
             >
@@ -136,7 +136,8 @@ export function BrowseTree({
                 return (
                   <li key={kid.ref}>
                     <Link
-                      href={routes.category(kid.ref)}
+                      href={href(routes.category(kid.ref))}
+                      rel={rel}
                       aria-current={here ? "page" : undefined}
                       data-tree-category={kid.ref}
                       className={cn(row, here && current)}
@@ -145,7 +146,7 @@ export function BrowseTree({
                         <CategoryIcon iconRef={kid.ref} className="size-4 shrink-0 text-ink-2" />
                       )}
                       <span className="min-w-0 flex-1 leading-snug">{categoryNameOf(kid)}</span>
-                      <span className={count}>{formatCount(kid.total)}</span>
+                      <span className={count}>{formatCount(countOf(kid))}</span>
                     </Link>
                   </li>
                 );

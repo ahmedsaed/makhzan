@@ -4,10 +4,12 @@
  * plain GET, and the header writes the shortest URL that means the same.
  */
 import { render, within } from "@testing-library/react";
+import { renderToString } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 
 import { FiltersPanel } from "@/components/filters-panel";
-import { SEARCH_FORM_ID, filtersInForce, normalizeSearch, scopeLevels } from "@/lib/filters";
+import type { Category, SearchResponse } from "@/lib/api";
+import { SEARCH_FORM_ID, filtersInForce, normalizeSearch, searchTarget } from "@/lib/filters";
 import { parseResultsQuery } from "@/lib/results-query";
 
 /** What a plain GET of the panel's controls sends, in the browser's order. */
@@ -30,35 +32,12 @@ function asRaw(pairs: [string, string][]): Record<string, string | string[]> {
   return raw;
 }
 
-describe("scopeLevels", () => {
-  it("lists shop, department and category, broadest first", () => {
-    const query = { shop: "shop-a", domain: "electronics", category: "electronics:ics" };
-    expect(
-      scopeLevels(query, {
-        shopName: "Shop A",
-        names: new Map([["electronics:ics", "Integrated Circuits"]]),
-        categoryLevel: true,
-      }).map((l) => [l.name, l.value, l.label]),
-    ).toEqual([
-      ["shop", "shop-a", "Shop A"],
-      ["domain", "electronics", "Electronics"],
-      ["category", "electronics:ics", "Integrated Circuits"],
-    ]);
-  });
-
-  it("leaves the category to the Category list where there is one", () => {
-    expect(
-      scopeLevels({ domain: "electronics", category: "electronics:ics" }, { categoryLevel: false }),
-    ).toHaveLength(1);
-  });
-});
-
 describe("filtersInForce", () => {
   it("is zero on a plain search", () => {
     expect(filtersInForce(parseResultsQuery({ q: "relay" }))).toBe(0);
   });
 
-  it("counts each level, 2+ shops, a price range once, and defaults turned off", () => {
+  it("counts a place once, 2+ shops, a price range once, and defaults turned off", () => {
     expect(
       filtersInForce({
         ...parseResultsQuery({
@@ -72,13 +51,29 @@ describe("filtersInForce", () => {
           stale: "all",
         }),
       }),
-    ).toBe(6);
+    ).toBe(5);
+  });
+
+  it("never counts what the page itself is, on every page type", () => {
+    const relays = parseResultsQuery({ category: "electronics:relays" });
+    // The same results: /search?category=… is filtered, the category's page is not.
+    expect(filtersInForce(relays)).toBe(1);
+    expect(filtersInForce(relays, { place: "electronics:relays" })).toBe(0);
+    // A department page narrowed further by the query counts the narrowing.
+    expect(filtersInForce(relays, { place: "electronics" })).toBe(1);
+    const shop = { ...parseResultsQuery({}), shop: "shop-a" };
+    expect(filtersInForce(shop)).toBe(1);
+    expect(filtersInForce(shop, { shop: "shop-a" })).toBe(0);
+    expect(filtersInForce({ ...shop, category: "electronics:ics" }, { shop: "shop-a" })).toBe(1);
   });
 
   it("counts Checked recently against the page's own default", () => {
     const shown = { freshByDefault: false };
     expect(filtersInForce({ ...parseResultsQuery({}, shown), shop: "stale-shop" })).toBe(1);
     expect(filtersInForce({ ...parseResultsQuery({ stale: "hide" }, shown), shop: "s" })).toBe(2);
+    expect(
+      filtersInForce({ ...parseResultsQuery({ stale: "hide" }, shown), shop: "s" }, { shop: "s" }),
+    ).toBe(1);
   });
 });
 
@@ -140,6 +135,28 @@ describe("normalizeSearch", () => {
     ).toBe("q=x&stale=all");
   });
 
+  it("turns the category picker's place into a department or a category", () => {
+    expect(url([["place", "electronics"]])).toBe("domain=electronics");
+    expect(url([["place", "electronics:components"]])).toBe("category=electronics%3Acomponents");
+    // The picker's choice replaces whatever the form also carried.
+    expect(
+      url([
+        ["q", "relay"],
+        ["domain", "tools"],
+        ["place", "electronics:ics"],
+      ]),
+    ).toBe("q=relay&category=electronics%3Aics");
+    // Every department: no place at all.
+    expect(
+      url([
+        ["q", "relay"],
+        ["domain", "tools"],
+        ["place", ""],
+      ]),
+    ).toBe("q=relay");
+    expect(url([["place", ""]], { listAll: true })).toBe("all=1");
+  });
+
   it("lists everything for Show results with nothing to search, not the landing page", () => {
     expect(url([["min_suppliers", "2"]], { listAll: true })).toBe("min_suppliers=2&all=1");
     expect(
@@ -155,19 +172,102 @@ describe("normalizeSearch", () => {
   });
 });
 
+describe("searchTarget: a search stays on the page that can show it", () => {
+  const to = (query: string, pathname: string) =>
+    searchTarget(new URLSearchParams(query), pathname);
+
+  it("on a department page, a place inside a department goes to its page", () => {
+    expect(to("domain=electronics", "/departments/electronics")).toBe("/departments/electronics");
+    expect(to("category=electronics:ics&min_price=10", "/departments/electronics")).toBe(
+      "/departments/electronics/ics?min_price=10",
+    );
+    expect(to("q=relay&category=electronics:components", "/departments/electronics/ics")).toBe(
+      "/departments/electronics/components?q=relay",
+    );
+    // Another department's page is a page of the same kind.
+    expect(to("domain=tools&in_stock=all", "/departments/electronics")).toBe(
+      "/departments/tools?in_stock=all",
+    );
+  });
+
+  it("goes to /search for what no department page shows", () => {
+    expect(to("q=relay", "/departments/electronics")).toBe("/search?q=relay");
+    expect(to("all=1&min_suppliers=2", "/departments/electronics")).toBe(
+      "/search?all=1&min_suppliers=2",
+    );
+    expect(to("shop=shop-a&domain=electronics", "/departments/electronics")).toBe(
+      "/search?shop=shop-a&domain=electronics",
+    );
+    // A bare slug from an old link names no department.
+    expect(to("category=resistors", "/departments/electronics")).toBe("/search?category=resistors");
+  });
+
+  it("on a shop's page, stays while the shop is ticked", () => {
+    expect(to("shop=shop-a&category=electronics:ics&q=relay", "/shops/shop-a")).toBe(
+      "/shops/shop-a?category=electronics%3Aics&q=relay",
+    );
+    expect(to("shop=shop-a", "/shops/shop-a")).toBe("/shops/shop-a");
+    expect(to("q=relay", "/shops/shop-a")).toBe("/search?q=relay");
+  });
+
+  it("from /search, stays on /search", () => {
+    expect(to("domain=electronics", "/search")).toBe("/search?domain=electronics");
+    expect(to("shop=shop-a", "/search")).toBe("/search?shop=shop-a");
+    expect(to("", "/search")).toBe("/search");
+  });
+});
+
+const cat = (domain: string, slug: string, name_en: string, parent: string | null, count: number) =>
+  ({
+    ref: `${domain}:${slug}`,
+    domain,
+    slug,
+    name_en,
+    name_ar: null,
+    parent: parent ? `${domain}:${parent}` : null,
+    count,
+  }) satisfies Category;
+
+const TAXONOMY: Category[] = [
+  cat("electronics", "components", "Components", null, 0),
+  cat("electronics", "ics", "Integrated Circuits", "components", 120),
+  cat("electronics", "resistors", "Resistors", "components", 80),
+  cat("tools", "measurement", "Measuring Tools", null, 30),
+];
+
+const WIDE = {
+  query: "relay",
+  identifier_query: false,
+  total: 9,
+  limit: 1,
+  offset: 0,
+  hits: [],
+  facets: {
+    domain: { electronics: 7, tools: 2 },
+    category_ref: { "electronics:ics": 4, "electronics:resistors": 3, "tools:measurement": 2 },
+    category_refs: {
+      "electronics:components": 7,
+      "electronics:ics": 4,
+      "electronics:resistors": 3,
+      "tools:measurement": 2,
+    },
+    in_stock: { true: 9 },
+  },
+} satisfies SearchResponse;
+
 describe("the filters panel", () => {
-  const panel = (raw: Record<string, string> = {}, options = {}) => {
+  const panel = (
+    raw: Record<string, string> = {},
+    options = {},
+    own = {},
+    taxonomy: Category[] | null = TAXONOMY,
+  ) => {
     const query = { ...parseResultsQuery(raw, options) };
     return render(
       <FiltersPanel
         query={query}
-        levels={scopeLevels(query, { shopName: "Shop A", categoryLevel: false })}
-        categories={{
-          groups: [{ domain: "electronics", categories: [{ ref: "electronics:ics", count: 4 }] }],
-          picked: query.category,
-          anyCount: 9,
-          names: new Map([["electronics:ics", "Integrated Circuits"]]),
-        }}
+        context={{ taxonomy, own, shopName: "Shop A", pill: "Relays" }}
+        wide={WIDE}
       />,
     );
   };
@@ -196,11 +296,24 @@ describe("the filters panel", () => {
     expect(back).toMatchObject({
       shop: "shop-a",
       category: "electronics:ics",
+      domain: undefined,
       inStockOnly: true,
       freshOnly: true,
       minSuppliers: undefined,
       sort: "price:asc",
     });
+  });
+
+  it("round-trips a department, and every department", () => {
+    let back = parseResultsQuery(asRaw(submitted(panel({ domain: "electronics" }).container)));
+    expect(back).toMatchObject({ domain: "electronics", category: undefined });
+    document.body.innerHTML = "";
+    back = parseResultsQuery({
+      // A domain the URL had, which the picker's "All departments" overrides.
+      ...asRaw(submitted(panel({ q: "relay" }).container)),
+      domain: "tools",
+    });
+    expect(back).toMatchObject({ domain: undefined, category: undefined });
   });
 
   it("round-trips the defaults turned off, and the rest", () => {
@@ -236,10 +349,103 @@ describe("the filters panel", () => {
     expect(parseResultsQuery(sent).freshOnly).toBe(false);
   });
 
-  it("offers the categories with their counts, the pick checked", () => {
+  it("only the shop is a level of Searching in; the place is the tree's", () => {
+    const { container } = panel({ shop: "shop-a", category: "electronics:ics" });
+    const levels = container.querySelectorAll("[data-scope-level]");
+    expect([...levels].map((l) => l.getAttribute("data-scope-level"))).toEqual(["shop"]);
+    document.body.innerHTML = "";
+    expect(
+      panel({ category: "electronics:ics" }).container.querySelector("[data-scope-level]"),
+    ).toBeNull();
+  });
+
+  it("is one radio group of departments, groups and categories, with facet counts", () => {
     const { container } = panel({ q: "relay", category: "electronics:ics" });
-    const picked = container.querySelector<HTMLInputElement>("input[name=category]:checked")!;
-    expect(picked.value).toBe("electronics:ics");
-    expect(container.querySelector("[data-filter-category='']")).toHaveTextContent("Any category9");
+    const group = container.querySelector("[role=radiogroup]")!;
+    expect(document.getElementById(group.getAttribute("aria-labelledby")!)).toHaveTextContent(
+      "Category",
+    );
+    const radios = [...group.querySelectorAll<HTMLInputElement>("input[type=radio]")];
+    expect(new Set(radios.map((r) => r.name))).toEqual(new Set(["place"]));
+    expect(radios.filter((r) => r.checked).map((r) => r.value)).toEqual(["electronics:ics"]);
+    const count = (value: string) =>
+      container.querySelector(`[data-place='${value}']`)?.textContent;
+    expect(count("")).toBe("All departments9");
+    expect(count("electronics")).toBe("Electronics7");
+    // The group's count is the engine's (category_refs), not a sum in the page.
+    expect(count("electronics:components")).toBe("Components7");
+    expect(count("electronics:ics")).toBe("Integrated Circuits4");
+    expect(count("tools")).toBe("Tools2");
+    // Largest first.
+    expect(radios.map((r) => r.value).slice(0, 3)).toEqual([
+      "",
+      "electronics",
+      "electronics:components",
+    ]);
+  });
+
+  it("leaves out what the results do not have, but never the place picked", () => {
+    const wide = { ...WIDE, facets: { ...WIDE.facets, domain: { electronics: 7 } } };
+    const { container } = render(
+      <FiltersPanel
+        query={parseResultsQuery({ domain: "tools" })}
+        context={{ taxonomy: TAXONOMY, pill: "Tools" }}
+        wide={{
+          ...wide,
+          facets: {
+            ...wide.facets,
+            category_refs: { "electronics:components": 7, "electronics:ics": 7 },
+          },
+        }}
+      />,
+    );
+    expect(container.querySelector("[data-place='electronics:resistors']")).toBeNull();
+    expect(container.querySelector("[data-place='tools']")).toHaveTextContent("Tools0");
+    expect(container.querySelector<HTMLInputElement>("[data-place='tools'] input")!.checked).toBe(
+      true,
+    );
+  });
+
+  it("without JavaScript every branch is open, so every row can be picked", () => {
+    // The server's HTML, which is all a browser without JavaScript gets.
+    const html = renderToString(
+      <FiltersPanel
+        query={parseResultsQuery({ q: "relay" })}
+        context={{ taxonomy: TAXONOMY, pill: "Relays" }}
+        wide={WIDE}
+      />,
+    );
+    const server = document.createElement("div");
+    server.innerHTML = html;
+    expect(server.querySelectorAll("[data-fold]").length).toBeGreaterThan(0);
+    for (const fold of server.querySelectorAll("[data-fold]")) {
+      expect(fold.firstElementChild).not.toHaveAttribute("inert");
+    }
+    // Once hydrated, only the picked place's branch stays open.
+    const { container } = panel({ q: "relay" });
+    for (const fold of container.querySelectorAll("[data-fold]")) {
+      expect(fold.firstElementChild).toHaveAttribute("inert");
+    }
+  });
+
+  it("without a taxonomy, keeps the place in force as it is", () => {
+    const { container } = panel({ category: "electronics:ics" }, {}, {}, null);
+    expect(container.querySelector("[role=radiogroup]")).toBeNull();
+    expect(container.querySelector("input[type=hidden][name=place]")).toHaveAttribute(
+      "value",
+      "electronics:ics",
+    );
+  });
+
+  it("gives the phone a pill naming the place, with the badge's count", () => {
+    const { container } = panel(
+      { category: "electronics:ics", min_suppliers: "2" },
+      {},
+      { place: "electronics:ics" },
+    );
+    const pill = container.querySelector("[data-filters-pill]")!;
+    expect(pill).toHaveAttribute("popovertarget", "filters");
+    expect(pill).toHaveTextContent("Relays· Filters1");
+    expect(pill).toHaveAccessibleName("Relays: filters, 1 in use");
   });
 });

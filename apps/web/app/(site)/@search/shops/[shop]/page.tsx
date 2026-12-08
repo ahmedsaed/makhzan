@@ -5,7 +5,9 @@ import { searchScope } from "@/lib/search-scope";
 
 import { categoryName, shopFacts } from "../../_scope";
 
-/** A shop's page: scoped to the shop, and to the category it is narrowed to. */
+/** A shop's page: scoped to the shop, and to the category it is narrowed to.
+ *  The shop is the page, so the badge does not count it; the words it lists
+ *  are in the field. */
 export default async function Search({
   params,
   searchParams,
@@ -29,7 +31,14 @@ export default async function Search({
     category: query.category,
     categoryName: categoryLabel,
   });
-  return <HeaderSearchField scopeLabel={scope?.label} filters={filtersInForce(query)} />;
+  return (
+    <HeaderSearchField
+      key={`${query.q}|${JSON.stringify(scope?.params ?? {})}`}
+      scopeLabel={scope?.label}
+      filters={filtersInForce(query, { shop })}
+      q={query.q}
+    />
+  );
 }
 
 export const dynamic = "force-dynamic";
