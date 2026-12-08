@@ -104,8 +104,7 @@ make db-load DUMP=seed/older.dump  # or a specific one
 `db-pull` runs `pg_dump` inside the production db container and streams the
 result back over SSH. It writes nothing on the server and does not block
 writers, so it is safe against a live stack. Connection details come from
-`DEPLOY_HOST` / `DEPLOY_USER` / `DEPLOY_PATH` — the same variables `deploy.yml`
-uses — read from `.env.local`, which is git-ignored along with the dumps.
+`DEPLOY_HOST` / `DEPLOY_USER` / `DEPLOY_PATH`, read from `.env.local`, which is git-ignored along with the dumps.
 
 `db-load` **drops your local database** and rebuilds it from the dump, then
 applies migrations (a dump is only current to the day it was taken), resets the

@@ -1,0 +1,136 @@
+name: Release
+
+# **A release is published, not deployed.** This tags the commit, writes the GitHub release from
+# CHANGELOG.md, and gives that commit's images the version as a tag. Production changes only when
+# someone deploys (docs/DEPLOYMENT.md, "Releases").
+#
+# **The changelog is the trigger.** The newest dated section of CHANGELOG.md is the version on
+# `main`; a version there with no release is released. So releasing is one edit to one file, and a
+# release cannot be forgotten once its section is merged. `scripts/release.py check`, run by CI,
+# refuses a changelog this could not release.
+#
+# **After CI, not on push.** A release names a commit as good. Run on the push it would race the
+# tests and could tag a commit that fails them; run after CI it only ever tags one that passed.
+#
+# **Idempotent.** Every run on `main` asks "does this version have a release?" and does nothing when
+# it does, so the commits after a release re-run it harmlessly, and a failed run is fixed by
+# re-running it.
+#
+# **It sets nothing else off.** The tag and release are made with GITHUB_TOKEN, and GitHub starts no
+# workflow from events that token causes, so `Build & push images` does not run on the `v*` tag: the
+# images are re-tagged below instead, the same bytes CI tested. Nothing deploys; that is manual.
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      version:
+        description: >-
+          Tag the images of an existing release, e.g. 1.0.0: one made before this workflow, or
+          whose image step failed. Leave empty to release main's version.
+        required: false
+
+concurrency:
+  # Two runs releasing the same version at once would both see no tag and both try to create it.
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    name: Release the version on main
+    # A push to `main` whose CI passed, or a person asking. A pull request's CI run also reports
+    # through `workflow_run`, and must never publish anything.
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.conclusion == 'success' &&
+       github.event.workflow_run.event == 'push')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      packages: write
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      # The commit CI tested, not whatever `main` has moved on to since.
+      SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.SHA }}
+          fetch-depth: 0
+          fetch-tags: true
+
+      - name: Which version
+        id: version
+        env:
+          ASKED: ${{ inputs.version }}
+        run: |
+          if [ -n "$ASKED" ]; then
+            echo "version=${ASKED#v}" >> "$GITHUB_OUTPUT"
+            echo "release=false" >> "$GITHUB_OUTPUT"
+          else
+            version=$(python3 scripts/release.py version)
+            echo "version=$version" >> "$GITHUB_OUTPUT"
+            if git rev-parse -q --verify "refs/tags/v$version" >/dev/null; then
+              echo "v$version is already released at $(git rev-list -n 1 "v$version")."
+              echo "release=false" >> "$GITHUB_OUTPUT"
+            else
+              echo "release=true" >> "$GITHUB_OUTPUT"
+            fi
+          fi
+
+      - name: Publish the release
+        if: steps.version.outputs.release == 'true'
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          python3 scripts/release.py notes "$VERSION" > "$RUNNER_TEMP/notes.md"
+          gh release create "v$VERSION" --target "$SHA" --title "v$VERSION" \
+            --notes-file "$RUNNER_TEMP/notes.md"
+          git fetch --tags --force origin
+
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      # The images are not rebuilt. `Build & push images` already built this commit and tagged it
+      # `sha-<short>`; the version tag (`v1.2.0`, the name a person-pushed `v*` tag gives them in
+      # that workflow) is a second name for those same bytes.
+      - name: Give the release's images its version
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          # The commit the *tag* names, which is not always this run's: a later commit with the
+          # same version must not lend its images to a release it is not part of.
+          commit=$(git rev-list -n 1 "v$VERSION" 2>/dev/null) || {
+            echo "::error::v$VERSION has no tag, so there is no commit to take images from."
+            exit 1
+          }
+          owner="${GITHUB_REPOSITORY_OWNER,,}"
+          digest() { docker buildx imagetools inspect "$1" --format '{{.Manifest.Digest}}' 2>/dev/null; }
+          for image in api ingestion web; do
+            base="ghcr.io/$owner/makhzan/$image"
+            # `Build & push images` runs on the same push and may still be building. Thirty
+            # minutes is several times its longest run; past that something is wrong.
+            for attempt in $(seq 1 60); do
+              want=$(digest "$base:sha-${commit:0:7}") && break
+              [ "$attempt" = 60 ] && {
+                echo "::error::$base:sha-${commit:0:7} never appeared. Re-run this workflow once Build & push images has finished for $commit."
+                exit 1
+              }
+              sleep 30
+            done
+            # Compared, not merely checked for: the version tag must name the images of the
+            # commit the release tag names.
+            have=$(digest "$base:v$VERSION" || true)
+            if [ "$have" = "$want" ]; then
+              echo "$base:v$VERSION already names $commit."
+              continue
+            fi
+            [ -n "$have" ] && echo "::warning::$base:v$VERSION named $have; moving it to $commit ($want)."
+            docker buildx imagetools create --tag "$base:v$VERSION" "$base:sha-${commit:0:7}"
+            echo "$base:v$VERSION → $commit"
+          done

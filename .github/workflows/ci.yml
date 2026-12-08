@@ -21,6 +21,9 @@ jobs:
         run: ruff check packages apps/api apps/ingestion apps/fetcher scripts ml
       - name: Ruff format check
         run: ruff format --check packages apps/api apps/ingestion apps/fetcher scripts ml
+      # The Release workflow cuts releases from CHANGELOG.md; refuse one it could not release.
+      - name: Changelog
+        run: python3 scripts/release.py check
 
   tests:
     name: Ingestion tests
@@ -59,6 +62,10 @@ jobs:
         working-directory: apps/ingestion
         # apps/fetcher/tests: no database; its pins are a subset of the ingestion env's.
         run: poetry run pytest -c pyproject.toml ../fetcher/tests
+      - name: Pytest (release script)
+        working-directory: apps/ingestion
+        # scripts/tests: standard library only, so any env with pytest runs them.
+        run: poetry run pytest -c pyproject.toml ../../scripts/tests
 
   api-tests:
     name: API tests
