@@ -59,6 +59,12 @@ const nextConfig: NextConfig = {
         source: "/.well-known/mcp-registry-auth",
         destination: `${mcp}/.well-known/mcp-registry-auth`,
       },
+      // ChatGPT's domain verification for the plugin submission, served by the
+      // mcp service from OPENAI_APPS_CHALLENGE. A rewrite, like the one above.
+      {
+        source: "/.well-known/openai-apps-challenge",
+        destination: `${mcp}/.well-known/openai-apps-challenge`,
+      },
     ];
   },
 };

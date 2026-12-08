@@ -13,7 +13,8 @@ workers, and serves both the 2026-07-28 protocol and the older
 In front of the SDK's app, outermost first:
 
 - the kill switch: unless `MCP_ENABLED` is true, everything but `/health` and
-  the registry proof (`/.well-known/mcp-registry-auth`) answers 503;
+  the two ownership proofs (`/.well-known/mcp-registry-auth`,
+  `/.well-known/openai-apps-challenge`) answers 503;
 - a body cap on every POST (`MCP_MAX_BODY`, 32 KiB): a tool call is a few
   hundred bytes;
 - the per-visitor request limit, 429 with `Retry-After` (app/mcp/ratelimit.py).
@@ -22,7 +23,8 @@ Configuration, from the environment: `MCP_ENABLED`, `SITE_URL` (links and the
 allowed Host/Origin), `MCP_ALLOWED_HOSTS` / `MCP_ALLOWED_ORIGINS` (added to
 the defaults), `REDIS_URL`, the `MCP_RATE_*` limits, `DATABASE_URL`,
 `MEILI_URL`, `MEILI_MASTER_KEY`, `MCP_REGISTRY_PUBLIC_KEY` /
-`MCP_REGISTRY_KEY_TYPE` (the registry proof; 404 while unset).
+`MCP_REGISTRY_KEY_TYPE` (the registry proof; 404 while unset),
+`OPENAI_APPS_CHALLENGE` (ChatGPT's domain-verification token; 404 while unset).
 """
 
 from __future__ import annotations
@@ -31,6 +33,7 @@ import base64
 import binascii
 import json
 import os
+import re
 from contextlib import AbstractAsyncContextManager
 from urllib.parse import urlsplit
 
@@ -48,9 +51,15 @@ from app.mcp.server import create_server
 DEFAULT_SITE_URL = "https://makhzan.merope.dev"
 #: The MCP Registry's HTTP ownership proof (docs/mcp.md, "Publishing").
 REGISTRY_AUTH_PATH = "/.well-known/mcp-registry-auth"
-#: Answered even while switched off: the proof lets the owner log in to the
-#: registry before the endpoint is opened.
-ALWAYS_SERVED = {"/health", REGISTRY_AUTH_PATH}
+#: ChatGPT's domain verification for a plugin submission (docs/mcp.md,
+#: "Claude's and ChatGPT's directories"): the token the portal shows, as plain text.
+OPENAI_CHALLENGE_PATH = "/.well-known/openai-apps-challenge"
+#: Answered even while switched off: the proofs let the owner verify the domain
+#: before the endpoint is opened.
+ALWAYS_SERVED = {"/health", REGISTRY_AUTH_PATH, OPENAI_CHALLENGE_PATH}
+#: What a verification token may hold: the portal's token is an opaque string;
+#: anything else (a pasted line of JSON, a space) is refused rather than served.
+_TOKEN = re.compile(r"[A-Za-z0-9._~+/=-]{8,512}")
 #: Raw public key length per algorithm, as `mcp-publisher` and the registry use them.
 _KEY_BYTES = {"ed25519": 32, "ecdsap384": 49}
 MAX_BODY = int(os.getenv("MCP_MAX_BODY", str(32 * 1024)))
@@ -83,6 +92,12 @@ def registry_proof() -> str | None:
     if len(raw) != _KEY_BYTES[kind]:
         return None
     return f"v=MCPv1; k={kind}; p={key}"
+
+
+def openai_challenge() -> str | None:
+    """The token from OPENAI_APPS_CHALLENGE, or None when unset or not a token."""
+    token = os.getenv("OPENAI_APPS_CHALLENGE", "").strip()
+    return token if _TOKEN.fullmatch(token) else None
 
 
 def security_settings(site_url: str) -> TransportSecuritySettings:
@@ -169,6 +184,14 @@ class MCPApp:
             if proof is None:
                 return PlainTextResponse("no registry key is configured\n", status_code=404)
             return PlainTextResponse(proof + "\n", headers={"Cache-Control": "public, max-age=300"})
+
+        @self.server.custom_route(OPENAI_CHALLENGE_PATH, methods=["GET"])
+        async def openai_challenge_token(_: Request) -> Response:
+            # Only the token, as plain text, not JSON (developers.openai.com/plugins/deploy/submission).
+            token = openai_challenge()
+            if token is None:
+                return PlainTextResponse("no challenge token is configured\n", status_code=404)
+            return PlainTextResponse(token, headers={"Cache-Control": "no-store"})
 
         inner = self.server.streamable_http_app(
             streamable_http_path=PATH,

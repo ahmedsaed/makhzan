@@ -203,6 +203,8 @@ public key ever reaches the server.
 
 ## Claude's and ChatGPT's directories (owner)
 
+The listing copy and each submission's status: `docs/mcp-listings.md`.
+
 Neither reads the MCP Registry; each is its own submission, reviewed by hand or
 by scan. Both accept a server with no authentication for public data. As of
 8 December 2026:
@@ -217,9 +219,17 @@ by scan. Both accept a server with no authentication for public data. As of
   `https://claude.com/docs/directory/publish`.
 - **ChatGPT** (plugins): `https://platform.openai.com/plugins`, by an
   organization owner after individual or business verification. Needs:
-  domain verification at `/.well-known/openai-apps-challenge` (not served yet;
-  add it like the registry proof when submitting), `readOnlyHint`,
+  domain verification at `/.well-known/openai-apps-challenge`, served by the mcp
+  service from `OPENAI_APPS_CHALLENGE` in `.env.prod` (plain text, the bare
+  token; 404 while unset, and answered even while `MCP_ENABLED` is off),
+  `readOnlyHint`,
   `destructiveHint` and `openWorldHint` set explicitly (we do), website,
   support, privacy and terms URLs, a square logo, 5 positive and 3 negative test
   prompts, a video walkthrough, and the countries it is offered in. No widget
   is required. Docs: `https://developers.openai.com/plugins/deploy/submission`.
+
+  The submission is a ZIP: `apps/api/app/mcp/chatgpt-plugin/` (`plugin.json`
+  with the listing, test cases and review fields; `mcp.json`, the server with
+  `auth.type: "none"`; `assets/logo.png`). Build it with the demo video's URL:
+  `./scripts/chatgpt-plugin.sh <https URL>` writes
+  `dist/makhzan-chatgpt-plugin.zip`. Keep `version` with `server.VERSION`.
