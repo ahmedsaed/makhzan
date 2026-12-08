@@ -17,8 +17,8 @@ name: Release
 # re-running it.
 #
 # **It sets nothing else off.** The tag and release are made with GITHUB_TOKEN, and GitHub starts no
-# workflow from events that token causes: not `Build & push images` on the `v*` tag (the images
-# are re-tagged below instead, the same bytes CI tested), and not `Deploy` on the release.
+# workflow from events that token causes, so `Build & push images` does not run on the `v*` tag: the
+# images are re-tagged below instead, the same bytes CI tested. Nothing deploys; that is manual.
 on:
   workflow_run:
     workflows: [CI]

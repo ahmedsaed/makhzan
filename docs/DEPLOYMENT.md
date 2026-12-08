@@ -78,12 +78,10 @@ Workflows live in `.github/workflows/`:
   General → Workflow permissions → Read and write**.
 - `release.yml` — after CI passes on `main`, releases the version `CHANGELOG.md`
   names if it has no release yet (see "Releases" below).
-- `deploy.yml` — SSHes to the server and runs `scripts/deploy.sh` on manual
-  dispatch or when a person publishes a Release (not one `release.yml` makes).
-  It needs repo **Secrets** `DEPLOY_HOST`, `DEPLOY_USER`, `DEPLOY_SSH_KEY` and
-  `DEPLOY_PATH` (e.g. `~/Documents/Projects/makhzan`), which are **not set**:
-  deploys run on the server (`make deploy`), and without the secrets this
-  workflow fails before it connects.
+- No workflow deploys. Deploys are manual, `make deploy` on the server
+  (`scripts/deploy.sh`), so GitHub holds no key to production. The old
+  `deploy.yml`, which deployed on a published Release, was removed: its secrets
+  were never set, and its first run failed before connecting.
 - `ai-worker-images.yml` (with `ai-worker-image-build.yml`) — builds and
   smoke-tests the CPU AI worker images on changes under `ml/`, and on `main`
   pushes them to GHCR; `latest` moves only to a digest that passed the checks
