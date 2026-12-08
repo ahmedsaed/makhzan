@@ -12,7 +12,8 @@ dashboard, are published only on the server's Tailscale address.
 ```
                         ┌──────────────── your server ────────────────┐
 your proxy / TLS ─────▶ │  web (Next.js, host :WEB_PORT → 3000)        │
-(nginx / traefik / …)   │    └─ /api/* ─rewrite─▶ api (FastAPI, internal :8000) │
+(nginx / traefik / …)   │    ├─ /api/* ─rewrite─▶ api (FastAPI, internal :8000) │
+                        │    └─ /mcp ───rewrite─▶ mcp (MCP server, internal :8000) │
                         │  ingestion (Arq worker) ─┐                   │
                         │                          ├─▶ db     (Postgres, internal) │
                         │                          ├─▶ search (Meili,    internal) │
@@ -41,6 +42,12 @@ Tailscale only ───────▶ │  broker (AI broker, BROKER_BIND → 
   `docs/ai/broker-deploy.md`. AI matching has been live in production since
   2026-11-19 (`worker_state['ai_matching']`, `docs/ai/decision-review.md`,
   "Go-live"); its workers run on the home server (`ml/deploy/home-server/`).
+- **mcp** is the public, read-only MCP server for agents (`app.mcp.main:app`,
+  from the api image), reached only through the web's `/mcp` rewrite
+  (`MCP_INTERNAL_URL`, default `http://mcp:8000`). Off until `MCP_ENABLED=true`
+  in `.env.prod`; its limits and the rest of its configuration are in
+  `docs/mcp.md`. The REST API under `/api` is the web app's backend, not a
+  public interface: it serves no OpenAPI schema or docs.
 - **admin** is the internal dashboard (`admin.app:app`, from the ingestion
   image), published on `ADMIN_BIND`, the Tailscale address and port (default
   loopback): `docs/admin.md`.
@@ -248,6 +255,7 @@ crawler report from `scripts/status.py`, read from the live database.
 | The admin dashboard | `ADMIN_BIND=<tailscale ip>:8200` in `.env.prod`, `./makhzan admin password`, then deploy: `docs/admin.md` |
 | Back up the DB | `./makhzan backup` → `backups/makhzan-<ts>.dump`, read back before it is kept |
 | Restore the DB | `./makhzan restore <file>`: see [Backup and restore](#backup-and-restore) |
+| MCP server on / off | `MCP_ENABLED=true` (or `false`) in `.env.prod`, then `SKIP_PULL=1 ./scripts/deploy.sh`; at once: `docker compose -f docker-compose.prod.yml --env-file .env.prod stop mcp` (`/mcp` then answers the web's proxy error). `docs/mcp.md` |
 | Logs | `docker compose -f docker-compose.prod.yml --env-file .env.prod logs -f api` |
 | Status | `docker compose -f docker-compose.prod.yml --env-file .env.prod ps` |
 

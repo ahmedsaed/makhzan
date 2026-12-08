@@ -17,10 +17,12 @@ Standalone (Poetry):
 
 ```bash
 poetry install
-poetry run uvicorn app.main:app --reload
+API_DOCS=1 poetry run uvicorn app.main:app --reload
 ```
 
-Health check: http://localhost:8000/health · Docs: http://localhost:8000/docs
+Health check: http://localhost:8000/health · Docs: http://localhost:8000/docs (only with
+`API_DOCS=1`; production serves none). The MCP server for agents is `app.mcp.main:app`:
+`docs/mcp.md`.
 
 ## Tests
 

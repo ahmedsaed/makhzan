@@ -32,7 +32,7 @@ export PYTHONPATH := $(PRIVATE_CONFIG)$(if $(PYTHONPATH),:$(PYTHONPATH))
 PRIVATE_TESTS := $(wildcard $(PRIVATE_CONFIG)/tests)
 endif
 
-.PHONY: help setup infra migrate deps test test-ingestion test-api test-worker test-fetcher lint fmt api web worker ingest sources status freshness probe reindex regroup-dry-run retire-redirects reports overrides categories-seen ai broker admin pause db-pull db-load db-refresh deploy clean
+.PHONY: help setup infra migrate deps test test-ingestion test-api test-worker test-fetcher lint fmt api mcp web worker ingest sources status freshness probe reindex regroup-dry-run retire-redirects reports overrides categories-seen ai broker admin pause db-pull db-load db-refresh deploy clean
 
 help:  ## Show this help
 	@grep -hE '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN{FS=":.*?## "}{printf "  \033[36m%-10s\033[0m %s\n", $$1, $$2}'
@@ -97,10 +97,15 @@ fmt:  ## Auto-format Python
 REPORT_IP_SALT ?= dev-report-salt-change-me
 
 api:  ## Run the API on :8000
-	cd apps/api && $(RUN_ENV) REPORT_IP_SALT="$(REPORT_IP_SALT)" poetry run uvicorn app.main:app --reload
+	cd apps/api && $(RUN_ENV) REPORT_IP_SALT="$(REPORT_IP_SALT)" API_DOCS=1 poetry run uvicorn app.main:app --reload
+
+# The public MCP server (docs/mcp.md), switched on, counting in this process's
+# memory (no REDIS_URL). `make web` rewrites /mcp to it.
+mcp:  ## Run the MCP server on :8001 (endpoint http://localhost:8001/mcp)
+	cd apps/api && $(RUN_ENV) MCP_ENABLED=true SITE_URL=http://localhost:3000 poetry run uvicorn app.mcp.main:app --reload --port 8001
 
 web:  ## Run the Next.js app on :3000
-	cd apps/web && NEXT_PUBLIC_API_URL=http://localhost:8000 pnpm dev
+	cd apps/web && NEXT_PUBLIC_API_URL=http://localhost:8000 MCP_INTERNAL_URL=http://localhost:8001 pnpm dev
 
 worker:  ## Run the Arq ingestion worker
 	cd apps/ingestion && $(RUN_ENV) poetry run arq worker.main.WorkerSettings
