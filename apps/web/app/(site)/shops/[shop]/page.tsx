@@ -35,7 +35,7 @@ import {
 import { formatDay, hostOf, isStale, departmentShares } from "@/lib/shops";
 import { cn } from "@/lib/utils";
 
-import { DepartmentBar } from "../_components/department-bar";
+import { DepartmentBar, Swatch } from "../_components/department-bar";
 import { ShopContactSection } from "../_components/shop-contact";
 
 /**
@@ -398,7 +398,8 @@ function Carries({
       {/* Each department kept whole, so a wrap never strands a dot. */}
       <Dotted className="mt-2 text-[13px] text-ink-2">
         {shares.map((share) => (
-          <span key={share.domain ?? "other"} className="whitespace-nowrap">
+          <span key={share.domain ?? "other"} className="inline-flex items-center gap-1.5 whitespace-nowrap">
+            <Swatch domain={share.domain} />
             {share.domain ? (
               <Link
                 href={narrow("domain", share.domain)}

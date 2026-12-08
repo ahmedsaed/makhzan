@@ -67,6 +67,8 @@ export function departmentsInWords(domains: ShopSummary["domains"], limit = 3): 
 
 export type DepartmentShare = {
   domain: string | null;
+  /** The department's name, or "N more departments" for the fold. */
+  name: string;
   label: string;
   count: number;
   percent: number;
@@ -84,6 +86,7 @@ export function departmentShares(domains: ShopSummary["domains"], segments = 3):
   const head = domains.length > segments + 1 ? domains.slice(0, segments) : domains;
   const out: DepartmentShare[] = head.map((d) => ({
     domain: d.domain,
+    name: departmentLabel(d.domain),
     label: `${departmentLabel(d.domain)} ${formatCount(d.count)}`,
     count: d.count,
     percent: share(d.count),
@@ -93,6 +96,7 @@ export function departmentShares(domains: ShopSummary["domains"], segments = 3):
     const count = tail.reduce((sum, d) => sum + d.count, 0);
     out.push({
       domain: null,
+      name: `${tail.length} more departments`,
       label: `${tail.length} other departments ${formatCount(count)}`,
       count,
       percent: share(count),
