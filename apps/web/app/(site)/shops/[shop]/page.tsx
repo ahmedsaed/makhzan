@@ -5,7 +5,6 @@ import { notFound } from "next/navigation";
 import { Dotted, INLINE_LINK } from "@/components/dotted";
 import { Link } from "@/components/link";
 import { NotAnswering, Results } from "@/components/results";
-import { SearchField } from "@/components/search-field";
 import { Container, SectionHeading } from "@/components/section";
 import { ShopLink } from "@/components/shop-link";
 import {
@@ -176,12 +175,15 @@ export default async function ShopPage({
 
 /**
  * The band at the top. Phones: one column — name, figures, the stale note,
- * "Visit", how to reach the shop, search, what they carry. From `lg` it uses
- * the width: the name and search on the left, the figures and "Visit" on the
- * right, the note across the whole band, then what they carry and the crawl
+ * "Visit", how to reach the shop, what they carry. From `lg` it uses the
+ * width: the name on the left, the figures and "Visit" on the right, the note across the whole band, then what they carry and the crawl
  * line on the left beside how to reach the shop on the right, under "Visit".
  * The contact details no longer take a band of their own, which pushed the
  * products below the fold.
+ *
+ * Search is the header's, with "This shop only" ticked
+ * (components/header-search.tsx). The band had a "Search {shop}" field of its
+ * own too: two search boxes on one screen ask the visitor to choose.
  */
 function ShopHeader({
   supplier,
@@ -204,8 +206,8 @@ function ShopHeader({
         className={cn(
           "flex flex-col gap-3 py-5 lg:grid lg:grid-cols-[minmax(0,1fr)_34rem] lg:gap-x-12 lg:gap-y-4 lg:py-7",
           contact
-            ? "lg:[grid-template-areas:'name_stats'_'search_visit'_'note_note'_'more_contact']"
-            : "lg:[grid-template-areas:'name_stats'_'search_visit'_'note_note'_'more_more']",
+            ? "lg:[grid-template-areas:'name_stats'_'name_visit'_'note_note'_'more_contact']"
+            : "lg:[grid-template-areas:'name_stats'_'name_visit'_'note_note'_'more_more']",
         )}
       >
         <div className="lg:self-center lg:[grid-area:name]">
@@ -248,7 +250,7 @@ function ShopHeader({
           </ShopLink>
         )}
 
-        {/* Phones: straight under "Visit", before the search. From `lg`: the
+        {/* Phones: straight under "Visit". From `lg`: the
             right-hand column, under "Visit", beside what the shop carries. */}
         {contact && (
           <ShopContactSection
@@ -262,14 +264,6 @@ function ShopHeader({
             className="mt-1 sm:max-w-xl lg:mt-0 lg:max-w-none lg:[grid-area:contact]"
           />
         )}
-
-        <SearchField
-          compact
-          scope={{ shop: supplier.slug }}
-          label={`Search ${supplier.name}`}
-          placeholder={`Search ${supplier.name}`}
-          className="mt-2 sm:max-w-xl lg:mt-0 lg:max-w-none lg:[grid-area:search]"
-        />
 
         {/* One flow on phones; from `lg` one column on the left, so the crawl
             line sits under the bar rather than under the taller contact block. */}
@@ -398,7 +392,10 @@ function Carries({
       {/* Each department kept whole, so a wrap never strands a dot. */}
       <Dotted className="mt-2 text-[13px] text-ink-2">
         {shares.map((share) => (
-          <span key={share.domain ?? "other"} className="inline-flex items-center gap-1.5 whitespace-nowrap">
+          <span
+            key={share.domain ?? "other"}
+            className="inline-flex items-center gap-1.5 whitespace-nowrap"
+          >
             <Swatch domain={share.domain} />
             {share.domain ? (
               <Link

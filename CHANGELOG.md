@@ -18,6 +18,13 @@ This file starts at `1.0.0`. Everything before it is in the git history and
 
 ## [Unreleased]
 
+### Fixed
+
+- Department and shop pages have one search box, not two. The header's field
+  searches inside the department or shop, with an "Only in Tools" or "This shop
+  only" box to search everywhere instead, and keeps that scope with JavaScript
+  off. On a phone the box sits under the field rather than squeezing it.
+
 ## [1.0.0] — 2026-12-08
 
 **makhzan's first release: one place to search what Egypt's hardware and electronics shops sell.**

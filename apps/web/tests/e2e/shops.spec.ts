@@ -211,9 +211,11 @@ test("on a phone, how to reach the shop comes straight after Visit, its buttons 
   await page.goto("/shops/shop-a");
   const visit = await page.getByRole("link", { name: "Visit shop-a.test" }).boundingBox();
   const contact = await page.locator("[data-shop-contact]").boundingBox();
-  const search = await page.getByRole("searchbox", { name: "Search Shop A" }).boundingBox();
+  const carries = await page.getByRole("main").getByText("What they carry").boundingBox();
   expect(contact?.y ?? 0).toBeGreaterThan(visit?.y ?? 0);
-  expect(contact?.y ?? 0).toBeLessThan(search?.y ?? 0);
+  expect(contact?.y ?? 0).toBeLessThan(carries?.y ?? 0);
+  // One search box, the header's, ticked to this shop.
+  await expect(page.getByRole("searchbox")).toHaveCount(1);
   // Two to a row, never a button stranded: Shop A's two numbers side by side,
   // WhatsApp and Email side by side under them.
   const boxes = await page.locator("[data-contact-actions] > a").evaluateAll((all) =>
@@ -302,10 +304,11 @@ test("searching a shop submits to /search scoped to it, without JavaScript", asy
   const context = await browser.newContext({ javaScriptEnabled: false });
   const page = await context.newPage();
   await page.goto("/shops/shop-a");
-  const field = page.getByRole("searchbox", { name: "Search Shop A" });
+  // The header's field, its "This shop only" box ticked in the HTML itself.
+  const field = page.getByRole("banner").getByRole("searchbox");
   await field.fill("lm358");
   await field.press("Enter");
-  await expect(page).toHaveURL(/\/search\?shop=shop-a&q=lm358$/);
+  await expect(page).toHaveURL(/\/search\?(shop=shop-a&q=lm358|q=lm358&shop=shop-a)$/);
   await context.close();
 });
 

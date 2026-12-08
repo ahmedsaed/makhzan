@@ -5,7 +5,6 @@ import { BrowseSheet } from "@/components/browse-sheet";
 import { BrowseTree } from "@/components/browse-tree";
 import { Link } from "@/components/link";
 import { NotAnswering, Results } from "@/components/results";
-import { SearchField } from "@/components/search-field";
 import { TREE_LABEL, TREE_PANEL } from "@/components/tree-rows";
 import { Container } from "@/components/section";
 import { categoryNameOf, type Category } from "@/lib/api";
@@ -29,9 +28,10 @@ export type { RawParams };
  *
  * From `md` the department's tree is a sticky sidebar on the left
  * (components/browse-tree.tsx) and the main column holds the way back (or the
- * breadcrumb), the name with its count, "Search in {department}", and the
- * products straight away, so no page here is a dead-end list of links. On a
- * phone there is no category row at all: a floating "{place} · Browse" pill
+ * breadcrumb), the name with its count, and the products straight away, so no
+ * page here is a dead-end list of links. Search is the header's, scoped to the
+ * department (components/header-search.tsx). On a phone there is no category
+ * row at all: a floating "{place} · Browse" pill
  * opens the same tree as a bottom sheet (components/browse-sheet.tsx).
  *
  * The results are the search page's (components/results.tsx, its `browse`
@@ -62,7 +62,7 @@ export async function DepartmentBrowse({
   if (!categories) {
     return (
       <Container className="py-3.5">
-        <PageHeading department={department} heading={label} />
+        <PageHeading heading={label} />
         <NotAnswering title="The catalogue is not answering" className="mt-3" />
       </Container>
     );
@@ -111,12 +111,7 @@ export async function DepartmentBrowse({
 
         {/* Bottom padding on a phone, so the floating pill never covers the last card. */}
         <div data-browse-main className="min-w-0 pb-24 md:pb-0">
-          <PageHeading
-            department={department}
-            heading={heading}
-            count={count}
-            crumbs={selected ? crumbs : undefined}
-          />
+          <PageHeading heading={heading} count={count} crumbs={selected ? crumbs : undefined} />
           {data.result ? (
             <Results
               variant="browse"
@@ -170,19 +165,16 @@ function scopedQuery(
   return { ...query, domain: department, shop: undefined, category };
 }
 
-/** Back link or breadcrumb, the name, its count, and "Search in {department}". */
+/** Back link or breadcrumb, the name and its count. */
 function PageHeading({
-  department,
   heading,
   count,
   crumbs,
 }: {
-  department: string;
   heading: string;
   count?: number;
   crumbs?: Crumb[];
 }) {
-  const label = departmentLabel(department);
   return (
     <header className="flex flex-col gap-2.5">
       {crumbs ? (
@@ -196,23 +188,13 @@ function PageHeading({
           All departments
         </Link>
       )}
-      {/* From `lg` the search sits beside the name rather than under it. */}
-      <div className="flex flex-col gap-2.5 lg:flex-row lg:items-center lg:justify-between lg:gap-6">
-        <div className="flex min-w-0 items-baseline justify-between gap-3 lg:justify-start">
-          <h1 className="text-[26px] leading-tight">{heading}</h1>
-          {count !== undefined && (
-            <span data-catalogue-count className="shrink-0 text-[13px] text-ink-3 tabular">
-              {formatCount(count)} products
-            </span>
-          )}
-        </div>
-        <SearchField
-          compact
-          label={`Search in ${label}`}
-          placeholder={`Search in ${label}`}
-          scope={{ domain: department }}
-          className="md:max-w-xl lg:w-[22rem] lg:shrink-0"
-        />
+      <div className="flex min-w-0 items-baseline justify-between gap-3 lg:justify-start">
+        <h1 className="text-[26px] leading-tight">{heading}</h1>
+        {count !== undefined && (
+          <span data-catalogue-count className="shrink-0 text-[13px] text-ink-3 tabular">
+            {formatCount(count)} products
+          </span>
+        )}
       </div>
     </header>
   );

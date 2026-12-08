@@ -1,9 +1,6 @@
-import { Suspense } from "react";
-
 import { HeaderSearch } from "@/components/header-search";
 import { Link } from "@/components/link";
 import { Logo } from "@/components/logo";
-import { SearchField } from "@/components/search-field";
 import { routes } from "@/lib/routes";
 import { cn } from "@/lib/utils";
 
@@ -33,18 +30,9 @@ export function SiteHeader({ search = true }: { search?: boolean }) {
         </Link>
 
         {search && (
-          // The fallback is the same field without the current query: the
-          // header must never render without its search, even for a moment.
-          <Suspense
-            fallback={
-              <SearchField
-                compact
-                className="order-last w-full md:order-none md:max-w-xl md:flex-1"
-              />
-            }
-          >
-            <HeaderSearch className="order-last w-full md:order-none md:max-w-xl md:flex-1" />
-          </Suspense>
+          // HeaderSearch keeps its own Suspense to /search, so a shop's or a
+          // department's scope is in the server's HTML.
+          <HeaderSearch className="order-last w-full md:order-none md:max-w-xl md:flex-1" />
         )}
 
         <nav aria-label="Site" className="ms-auto flex items-center gap-1 text-sm">
