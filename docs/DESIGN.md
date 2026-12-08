@@ -74,6 +74,19 @@ Legal — Privacy, Terms; then the theme toggle and Made by Merope), 404 and err
 pages.
 ```
 
+**One search box per screen.** The header's field is the only one, except on the home
+page, which leads with its own large field and leaves the header without one. On a
+shop's pages and a department's (and `/search` scoped to either) the header's field is
+scoped to it: a toggle chip inside the field's border, at its end, "✓ This shop" or
+"✓ This department" ("Shop", "Department" below 360px), drawn as the chip bar's
+`chip-on` chip, and outlined once dropped. The placeholder says where the search will
+look: "Search in {department}" or "Search this shop" while the chip is on, "Part number
+or name" once it is off, ending in an ellipsis where a long name runs out of room.
+The chip is a real checkbox under it (named "Only in {department}" or "This shop
+only"), its tap area the field's full 44px, so the scope holds without JavaScript.
+Shop and department pages once had a second field of their own under the header's;
+two boxes ask the visitor to choose between them.
+
 - **No language in URLs.** `/en/…` and `/ar/…` redirect permanently to the same path
   without the prefix.
 - **Categories are addressed through their department**, because category slugs are
@@ -434,9 +447,8 @@ outlined in `chip-on` and bold, never filled (`aria-current="page"`); its group 
 expanded, the others collapsed. A group holding one category links straight to it (only
 when their counts agree: no product is filed on a group today, but one that was would make
 the category only part of it). Empty branches are left out. The main column has the way
-back ("All departments") or the breadcrumb, the name and its count with "Search in
-{department}" beside it from `lg`, then the products straight away under the results'
-toolbar, so no page here is a dead-end list of links. In a department whose icons are not
+back ("All departments") or the breadcrumb, the name and its count, then the products
+straight away under the results' toolbar, so no page here is a dead-end list of links. In a department whose icons are not
 drawn yet the categories are plain and the groups keep the department's line icon.
 
 On a phone (below `md`) there is no category row at all. A floating pill at the bottom
@@ -496,8 +508,8 @@ department's links folded under a chevron.
 one card on phones; from `md` a grid of cards (2 across, 4 from `xl`), each adding a bar
 of what the shop carries and its two counts as figures. A shop page: a header band with
 name, stat tiles (products, in stock, last checked), a plain-language note when its data
-is stale, "Visit {site}", search within the shop and what it carries (a bar by department).
-On desktop the band uses the full width: name and search on the left, tiles and "Visit"
+is stale, "Visit {site}" and what it carries (a bar by department).
+On desktop the band uses the full width: the name on the left, tiles and "Visit"
 on the right, the note across, then the bar and the crawl line on the left beside
 Contact on the right. Below it the page is search scoped to the
 shop, on the same URL (`/shops/{shop}?category=…`): chips, rail, toolbar, list/grid,

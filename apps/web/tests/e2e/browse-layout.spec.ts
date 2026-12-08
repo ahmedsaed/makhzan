@@ -434,6 +434,10 @@ test.describe("on a phone", () => {
   });
 
   test("the results leave room for the pill under the last product", async ({ page }) => {
+    // A shorter phone, so the fixture's few results run past the bottom of the
+    // screen: at 844 they end above it, and the scroll below reaches no case.
+    const height = 700;
+    await page.setViewportSize({ width: 390, height });
     await page.goto("/departments/seals-bearings?in_stock=all");
     // Scroll so the end of the results column meets the bottom of the screen:
     // where the last card would sit under the pill if the column left no room.
@@ -446,7 +450,7 @@ test.describe("on a phone", () => {
     await pill.focus(); // brings it back if the scroll hid it
     await expect(pill).toHaveAttribute("data-shown", "true");
     const main = (await page.locator("[data-browse-main]").boundingBox())!;
-    expect(Math.abs(main.y + main.height - 844)).toBeLessThan(2);
+    expect(Math.abs(main.y + main.height - height)).toBeLessThan(2);
     const last = (await page.locator("[data-result=row]").last().boundingBox())!;
     const box = (await pill.boundingBox())!;
     expect(last.y + last.height).toBeLessThanOrEqual(box.y);

@@ -256,6 +256,12 @@ test("a department page has one search box, the header's, scoped to it", async (
   const only = header.getByRole("checkbox", { name: "Only in Seals & Bearings" });
   await expect(only).toBeChecked();
   const field = header.getByRole("searchbox");
+  // The field says where it will look, and says so again when the chip is dropped.
+  await expect(field).toHaveAttribute("placeholder", "Search in Seals & Bearings");
+  await only.uncheck();
+  await expect(field).toHaveAttribute("placeholder", "Part number or name");
+  await only.check();
+  await expect(field).toHaveAttribute("placeholder", "Search in Seals & Bearings");
   await field.fill("bearing");
   await field.press("Enter");
   await expect(page).toHaveURL(

@@ -3,6 +3,7 @@
 import { usePathname, useSearchParams } from "next/navigation";
 import { Suspense } from "react";
 
+import { type SearchScope, ScopedSearchField } from "@/components/scoped-search-field";
 import { SearchField } from "@/components/search-field";
 import { departmentLabel } from "@/lib/departments";
 
@@ -54,28 +55,45 @@ function SearchPageField({ className }: { className?: string }) {
   );
 }
 
-type Scope = { name: string; value: string; label: string };
-
-function ScopedField({ scope, q, className }: { scope?: Scope; q: string; className?: string }) {
-  return (
-    <SearchField
-      key={`${scope?.name ?? ""}:${scope?.value ?? ""}:${q}`}
-      compact
-      defaultValue={q}
-      scopeToggle={scope}
-      className={className}
-    />
+/** Keyed on the scope and the query: a new search remounts the uncontrolled
+ *  input with its value, and the chip ticked again. */
+function ScopedField({
+  scope,
+  q,
+  className,
+}: {
+  scope?: SearchScope;
+  q: string;
+  className?: string;
+}) {
+  const key = `${scope?.name ?? ""}:${scope?.value ?? ""}:${q}`;
+  return scope ? (
+    <ScopedSearchField key={key} scope={scope} defaultValue={q} className={className} />
+  ) : (
+    <SearchField key={key} compact defaultValue={q} className={className} />
   );
 }
 
-const shopScope = (shop: string): Scope => ({ name: "shop", value: shop, label: "This shop only" });
-const domainScope = (domain: string): Scope => ({
-  name: "domain",
-  value: domain,
-  label: `Only in ${departmentLabel(domain)}`,
+/** The shop's name is not in the path, only its slug, so the field says "this shop". */
+const shopScope = (shop: string): SearchScope => ({
+  name: "shop",
+  value: shop,
+  chip: "This shop",
+  chipShort: "Shop",
+  label: "This shop only",
+  placeholder: "Search this shop",
 });
 
-function scopeOfPath(pathname: string): Scope | undefined {
+const domainScope = (domain: string): SearchScope => ({
+  name: "domain",
+  value: domain,
+  chip: "This department",
+  chipShort: "Department",
+  label: `Only in ${departmentLabel(domain)}`,
+  placeholder: `Search in ${departmentLabel(domain)}`,
+});
+
+function scopeOfPath(pathname: string): SearchScope | undefined {
   const shop = shopOfPath(pathname);
   if (shop) return shopScope(shop);
   const domain = departmentOfPath(pathname);
