@@ -203,6 +203,8 @@ public key ever reaches the server.
 
 ## Claude's and ChatGPT's directories (owner)
 
+The listing copy and each submission's status: `docs/mcp-listings.md`.
+
 Neither reads the MCP Registry; each is its own submission, reviewed by hand or
 by scan. Both accept a server with no authentication for public data. As of
 8 December 2026:
