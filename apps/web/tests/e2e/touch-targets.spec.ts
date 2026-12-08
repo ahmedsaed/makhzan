@@ -3,9 +3,9 @@ import { expect, test, type Locator, type Page } from "@playwright/test";
 /**
  * Rule S4 on a phone: every main control is at least 44px tall to a finger.
  *
- * Measured as the browser hit-tests it, not as the box is drawn: a chip is
- * drawn 36px tall with an invisible extension above and below, and what
- * counts is where a tap lands. So the height is the run of points along the
+ * Measured as the browser hit-tests it, not as the box is drawn: a control
+ * can be drawn smaller with an invisible extension around it (the funnel in
+ * the search field), and what counts is where a tap lands. So the height is the run of points along the
  * control's vertical centre line that `elementFromPoint` resolves to it.
  */
 
@@ -41,9 +41,7 @@ async function expectTappable(page: Page, controls: Record<string, Locator>) {
 test("the search page's controls", async ({ page }) => {
   await page.goto("/search?q=relay");
   await expectTappable(page, {
-    "In stock chip": page.getByRole("link", { name: "In stock" }),
-    "2+ shops chip": page.getByRole("link", { name: "2+ shops" }),
-    "Category, price chip": page.locator("summary", { hasText: "Category, price" }),
+    "filters button": page.locator("[data-filters-button]"),
     "out of stock link": page.getByRole("link", { name: "6 more out of stock" }),
     sort: page.getByRole("combobox"),
     "list view": page.getByRole("button", { name: "List view" }),
@@ -53,6 +51,25 @@ test("the search page's controls", async ({ page }) => {
       .getByRole("link")
       .first(),
   });
+
+  // The filters sheet's rows, each a whole label, its close and its button.
+  await page.locator("[data-filters-button]").click();
+  const panel = page.locator("[data-filters-panel]");
+  await panel.evaluate((el) =>
+    Promise.all(el.getAnimations().map((a) => a.finished.catch(() => undefined))),
+  );
+  await expectTappable(page, {
+    "sheet close": panel.getByRole("button", { name: "Close filters" }),
+    "In stock": panel.locator("label", { hasText: "In stock" }),
+    "Checked recently": panel.locator("label", { hasText: "Checked recently" }),
+    "2+ shops": panel.locator("label", { hasText: "Sold by 2+ shops" }),
+    "price min": panel.getByRole("spinbutton", { name: "Min" }),
+    "price max": panel.getByRole("spinbutton", { name: "Max" }),
+    "any category": panel.locator("[data-filter-category='']"),
+    "a category": panel.locator("[data-filter-category='tools:measurement']"),
+    "show results": panel.getByRole("button", { name: "Show results" }),
+  });
+  await page.keyboard.press("Escape");
 
   // 36 with out of stock shown: more than the 30 a page holds.
   await page.goto("/search?q=relay&in_stock=all");
@@ -68,14 +85,22 @@ test("a department page's controls", async ({ page }) => {
   await page.goto("/departments/seals-bearings");
   await expectTappable(page, {
     "back to all departments": page.getByRole("link", { name: "All departments", exact: true }),
-    "In stock chip": page.getByRole("link", { name: "In stock" }),
-    "2+ shops chip": page.getByRole("link", { name: "2+ shops" }),
+    "filters button": page.locator("[data-filters-button]"),
     "out of stock link": page.getByRole("link", { name: "2 more out of stock" }),
     sort: page.getByRole("combobox"),
     "list view": page.getByRole("button", { name: "List view" }),
-    "Price chip": page.locator("[data-price-chip] summary"),
     "Browse pill": page.locator("[data-browse-pill]"),
   });
+
+  // The levels of "Searching in", once the sheet has risen.
+  await page.locator("[data-filters-button]").click();
+  await page.locator("[data-filters-panel]").evaluate((el) =>
+    Promise.all(el.getAnimations().map((a) => a.finished.catch(() => undefined))),
+  );
+  await expectTappable(page, {
+    "a scope level": page.locator("[data-filters-panel] [data-scope-level=domain]"),
+  });
+  await page.keyboard.press("Escape");
 
   // The sheet's rows: a group, its chevron, and a category.
   await page.goto("/departments/electronics/resistors");
@@ -213,5 +238,31 @@ test("nothing scrolls sideways at 320px on the department pages", async ({ page 
       () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
     );
     expect(overflow, path).toBeLessThanOrEqual(0);
+  }
+});
+
+test("the filters sheet fits 320px, on search, a shop and a department", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 640 });
+  for (const path of [
+    "/search?q=relay",
+    "/shops/shop-a?category=electronics:ics",
+    "/departments/seals-bearings/oil-seals",
+  ]) {
+    await page.goto(path);
+    await page.locator("[data-filters-button]").click();
+    const panel = page.locator("[data-filters-panel]");
+    await expect(panel).toBeVisible();
+    const overflow = await panel.evaluate((el) =>
+      [...el.querySelectorAll<HTMLElement>("*")].some(
+        (child) => child.getBoundingClientRect().right > window.innerWidth + 0.5,
+      ),
+    );
+    expect(overflow, path).toBe(false);
+    const sideways = await panel.evaluate((el) =>
+      [...el.querySelectorAll<HTMLElement>("*")].some(
+        (child) => child.scrollWidth > child.clientWidth + 1 && getComputedStyle(child).overflowX !== "visible",
+      ),
+    );
+    expect(sideways, path).toBe(false);
   }
 });

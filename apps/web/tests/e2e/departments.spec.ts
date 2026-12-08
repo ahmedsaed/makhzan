@@ -1,5 +1,13 @@
 import { expect, test } from "@playwright/test";
 
+import {
+  filter,
+  filtersButton,
+  filtersPanel,
+  openFilters,
+  showResults,
+} from "./helpers/filters";
+
 /**
  * All departments, a department and a category; home is in home.spec.ts. Stub data:
  * tests/e2e/fixtures/departments.mjs.
@@ -142,10 +150,9 @@ test("a department page shows its tree and results", async ({ page }) => {
   await expect(page.getByRole("navigation", { name: "Groups" })).toHaveCount(0);
 
   // In stock is on by default, and what it hides is counted and one click away.
-  await expect(page.getByRole("link", { name: "In stock" })).toHaveAttribute(
-    "aria-current",
-    "true",
-  );
+  await openFilters(page);
+  await expect(filter(page, "In stock")).toBeChecked();
+  await page.keyboard.press("Escape");
   await expect(page.locator("[data-result=row]")).toHaveCount(2);
   // The header counts the catalogue; the toolbar says what is showing.
   await expect(page.locator("[data-catalogue-count]")).toHaveText("1,580 products");
@@ -154,7 +161,8 @@ test("a department page shows its tree and results", async ({ page }) => {
   await expect(page).toHaveURL(/in_stock=all/);
   await expect(page.locator("[data-result=row]")).toHaveCount(4);
   await expect(page.locator("[data-count]")).toHaveText("4 results");
-  await expect(page.getByRole("link", { name: "In stock" })).not.toHaveAttribute("aria-current");
+  await openFilters(page);
+  await expect(filter(page, "In stock")).not.toBeChecked();
 });
 
 test("an old in_stock=false link still shows everything", async ({ page }) => {
@@ -173,38 +181,44 @@ test("a group page narrows to the products filed under its categories", async ({
   await expect(page.locator("[data-result=row]").first()).toContainText("Ball Bearing");
 });
 
-test("a browse page has no filter rail: Price is a chip in the toolbar", async ({ page }) => {
+test("a browse page's filters: the page is a level, there is no Category list", async ({
+  page,
+}) => {
   await page.setViewportSize({ width: 1280, height: 900 });
   await page.goto("/departments/seals-bearings?in_stock=all");
-  // The sidebar navigates, so there is no category facet and no rail.
+  // The sidebar navigates, so the panel has no Category list, and the page has
+  // no rail, chip bar or price chip.
   await expect(page.getByRole("complementary", { name: "Filters" })).toHaveCount(0);
-  await expect(page.getByRole("radio")).toHaveCount(0);
-  await expect(page.locator("summary", { hasText: "Category, price" })).toHaveCount(0);
+  await expect(page.getByRole("navigation", { name: "Quick filters" })).toHaveCount(0);
+  await expect(page.locator("[data-price-chip]")).toHaveCount(0);
+  await expect(filtersButton(page)).toHaveAccessibleName("Filters, 2 in use");
+  await openFilters(page);
+  await expect(filtersPanel(page).getByRole("radio")).toHaveCount(0);
+  await expect(filter(page, /^Seals & Bearings/)).toBeChecked();
 
-  const chip = page.locator("[data-price-chip]");
-  await chip.locator("summary").click();
-  const form = page.getByRole("form", { name: "Price, EGP" });
-  await expect(form).toBeVisible();
-  await form.getByLabel("Max, EGP").fill("100");
-  await form.getByRole("button", { name: "Apply" }).click();
+  await filtersPanel(page).getByRole("spinbutton", { name: "Max" }).fill("100");
+  await showResults(page);
+  // The same index, on /search: the department and the page's other filters
+  // ride along.
+  await expect(page).toHaveURL(/domain=seals-bearings/);
   await expect(page).toHaveURL(/max_price=100/);
-  // The page's other parameters ride along.
   await expect(page).toHaveURL(/in_stock=all/);
-  await expect(chip.locator("summary")).toHaveText(/Up to EGP 100/);
   await expect(page.locator("[data-result=row]")).not.toHaveCount(4);
 
-  // Clear brings everything back.
-  await chip.locator("summary").click();
-  await page.getByRole("link", { name: "Clear" }).click();
+  // Emptying it brings everything back.
+  await openFilters(page);
+  await filtersPanel(page).getByRole("spinbutton", { name: "Max" }).fill("");
+  await showResults(page);
   await expect(page).not.toHaveURL(/max_price/);
   await expect(page.locator("[data-result=row]")).toHaveCount(4);
 });
 
-test("the search page keeps its filter rail", async ({ page }) => {
+test("the search page's panel has the Category list instead", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 900 });
   await page.goto("/search?q=relay");
-  await expect(page.getByRole("complementary", { name: "Filters" })).toBeVisible();
-  await expect(page.locator("[data-price-chip]")).toHaveCount(0);
+  await openFilters(page);
+  await expect(filtersPanel(page).locator("[data-filter-section=category]")).toBeVisible();
+  await expect(filtersPanel(page).locator("[data-filter-section=scope]")).toHaveCount(0);
 });
 
 test("a category from another department is ignored, not shown under this one", async ({
@@ -236,6 +250,9 @@ test("an API failure is a message on the page, not an error page", async ({ page
   expect(response?.status()).toBe(200);
   await expect(page.getByRole("heading", { level: 1, name: "Gaskets" })).toBeVisible();
   await expect(page.getByText("Search is not answering")).toBeVisible();
+  // The funnel still opens its panel, so a new search keeps the category.
+  await openFilters(page);
+  await expect(filter(page, /^Gaskets/)).toBeChecked();
 });
 
 test("a taxonomy failure degrades too, rather than claiming a 404", async ({ page }) => {
@@ -303,8 +320,11 @@ test("the department page works with JavaScript off", async ({ browser }) => {
   const page = await context.newPage();
   await page.goto("/departments/seals-bearings/oil-seals");
   await expect(page.locator("[data-view=list] [data-result=row]")).toHaveCount(1);
-  await page.getByRole("link", { name: "2+ shops" }).click();
+  await openFilters(page);
+  await filter(page, "Sold by 2+ shops").check();
+  await showResults(page);
   await expect(page).toHaveURL(/min_suppliers=2/);
+  await expect(page).toHaveURL(/category=seals-bearings%3Aoil-seals/);
   await expect(page.locator("[data-result=row]")).toHaveCount(1);
   await context.close();
 });

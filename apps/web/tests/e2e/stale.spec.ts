@@ -1,5 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 
+import { filter, filtersButton, openFilters, showResults } from "./helpers/filters";
+
 /**
  * Stale products are hidden by default, like out of stock (rule C2b): "stale"
  * is last checked more than 45 days ago, the same line as the "Price may be
@@ -22,10 +24,9 @@ test.describe("results hide stale products by default (C2b)", () => {
     await expect(count(page)).toHaveText("4 in stock · 2 more out of stock · 4 more out of date");
     await expect(rows(page)).toHaveCount(4);
     await expect(rows(page).filter({ hasText: "old" })).toHaveCount(0);
-    await expect(page.getByRole("link", { name: "Checked recently" })).toHaveAttribute(
-      "aria-current",
-      "true",
-    );
+    await openFilters(page);
+    await expect(filter(page, /^Checked recently/)).toBeChecked();
+    await page.keyboard.press("Escape");
 
     await page.getByRole("link", { name: "4 more out of date" }).click();
     await expect(page).toHaveURL(/stale=all/);
@@ -34,9 +35,8 @@ test.describe("results hide stale products by default (C2b)", () => {
     await expect(count(page)).toHaveText("8 in stock · 4 more out of stock");
     await expect(rows(page).filter({ hasText: "old" }).first()).toBeVisible();
     await expect(rows(page).locator('[data-freshness="warn"]').first()).toBeVisible();
-    await expect(page.getByRole("link", { name: "Checked recently" })).not.toHaveAttribute(
-      "aria-current",
-    );
+    await openFilters(page);
+    await expect(filter(page, /^Checked recently/)).not.toBeChecked();
   });
 
   test("showing out of stock first: the stale count then covers them too", async ({ page }) => {
@@ -49,11 +49,15 @@ test.describe("results hide stale products by default (C2b)", () => {
     await expect(count(page)).toHaveText("12 results");
   });
 
-  test("the chip toggles the filter, and the parameter with it", async ({ page }) => {
+  test("the panel toggles the filter, and the parameter with it", async ({ page }) => {
     await page.goto("/search?q=capacitor");
-    await page.getByRole("link", { name: "Checked recently" }).click();
+    await openFilters(page);
+    await filter(page, /^Checked recently/).uncheck();
+    await showResults(page);
     await expect(page).toHaveURL(/stale=all/);
-    await page.getByRole("link", { name: "Checked recently" }).click();
+    await openFilters(page);
+    await filter(page, /^Checked recently/).check();
+    await showResults(page);
     await expect(page).not.toHaveURL(/stale=/);
     await expect(count(page)).toHaveText("4 in stock · 2 more out of stock · 4 more out of date");
   });
@@ -143,22 +147,39 @@ test.describe("a shop's own page (C2b)", () => {
     await expect(page.locator("[data-stale-note]")).toBeVisible();
     const products = page.locator("[data-shop-products]");
     await expect(products.locator("[data-result]")).toHaveCount(2);
-    const chip = products.getByRole("link", { name: "Checked recently" });
-    await expect(chip).not.toHaveAttribute("aria-current");
+    // The shop is the only filter in force: showing stale is this page's default.
+    await expect(filtersButton(page)).toHaveAccessibleName("Filters, 1 in use");
+    await openFilters(page);
+    await expect(filter(page, /^Checked recently/)).not.toBeChecked();
 
-    // The chip still hides them, and the page says what it hid.
-    await chip.click();
-    await expect(page).toHaveURL(/\/shops\/stale-shop\?stale=hide$/);
-    await expect(products.locator('[data-state="only-stale"]')).toBeVisible();
-    await products.getByRole("link", { name: "Show 2 out of date" }).click();
-    await expect(page).toHaveURL(/\/shops\/stale-shop$/);
-    await expect(products.locator("[data-result]")).toHaveCount(2);
+    // Ticked, it still hides them, and the page says what it hid. A search
+    // in the shop follows the shop's page, so the URL asks for it.
+    await filter(page, /^Checked recently/).check();
+    await showResults(page);
+    await expect(page).toHaveURL("/search?shop=stale-shop&stale=hide");
+    await expect(page.locator('[data-state="only-stale"]')).toBeVisible();
+    await page.getByRole("link", { name: "Show 2 out of date" }).click();
+    await expect(page).toHaveURL("/search?shop=stale-shop");
+    await expect(page.locator("[data-result]")).toHaveCount(2);
+  });
+
+  test("without JavaScript a new search in a stale shop still shows its products", async ({
+    browser,
+  }) => {
+    const context = await browser.newContext({ javaScriptEnabled: false });
+    const page = await context.newPage();
+    await page.goto("/shops/stale-shop");
+    const field = page.getByRole("banner").getByRole("searchbox");
+    await field.fill("cable");
+    await field.press("Enter");
+    await page.waitForURL(/\/search\?/);
+    await expect(page.locator("[data-result]")).toHaveCount(2);
+    await context.close();
   });
 
   test("a fresh shop keeps the usual default", async ({ page }) => {
     await page.goto("/shops/shop-a");
-    await expect(
-      page.locator("[data-shop-products]").getByRole("link", { name: "Checked recently" }),
-    ).toHaveAttribute("aria-current", "true");
+    await openFilters(page);
+    await expect(filter(page, /^Checked recently/)).toBeChecked();
   });
 });

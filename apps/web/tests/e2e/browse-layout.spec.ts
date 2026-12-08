@@ -1,5 +1,7 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 
+import { filtersButton, filtersPanel, openFilters, showResults } from "./helpers/filters";
+
 /**
  * Layout B on the department, group and category pages (docs/DESIGN.md,
  * "Department and category"; the owner's choice of 18 November 2026): the
@@ -119,147 +121,82 @@ test.describe("the sidebar, from a tablet up", () => {
     expect(await box.evaluate((el) => getComputedStyle(el).overflowY)).toBe("auto");
   });
 
-  test("opens the Price panel under its chip", async ({ page }) => {
+  test("opens the filters panel under the header's field", async ({ page }) => {
     await page.goto("/departments/electronics/resistors");
-    const chip = page.locator("[data-price-chip] summary");
-    await chip.click();
-    const panel = page.getByRole("form", { name: "Price, EGP" });
-    await expect(panel).toBeVisible();
-    const c = (await chip.boundingBox())!;
+    const panel = await openFilters(page);
+    const field = (await page.locator("[data-search-field]").boundingBox())!;
     const f = (await panel.boundingBox())!;
-    expect(Math.abs(f.x - c.x)).toBeLessThan(2);
-    expect(f.y).toBeGreaterThan(c.y + c.height);
+    expect(Math.abs(f.x - field.x)).toBeLessThan(2);
+    expect(f.y).toBeGreaterThan(field.y + field.height);
+    // The levels the page is narrowed to, broadest first.
+    await expect(panel.locator("[data-scope-level]")).toHaveText([
+      /^Electronics\s*Department$/,
+      /^Resistors\s*Category$/,
+    ]);
   });
 
   test("leaves an empty price out of the address", async ({ page }) => {
     await page.goto("/departments/seals-bearings?in_stock=all");
-    await page.locator("[data-price-chip] summary").click();
-    const panel = page.getByRole("form", { name: "Price, EGP" });
-    await panel.getByLabel("Min, EGP").fill("40");
-    await panel.getByRole("button", { name: "Apply" }).click();
+    await openFilters(page);
+    await filtersPanel(page).getByRole("spinbutton", { name: "Min" }).fill("40");
+    await showResults(page);
     await expect(page).toHaveURL(/min_price=40/);
     expect(page.url()).not.toMatch(/max_price/);
-    await page.locator("[data-price-chip] summary").click();
-    await panel.getByLabel("Min, EGP").fill("");
-    await panel.getByRole("button", { name: "Apply" }).click();
+    await openFilters(page);
+    await filtersPanel(page).getByRole("spinbutton", { name: "Min" }).fill("");
+    await showResults(page);
     await expect(page).not.toHaveURL(/min_price/);
     expect(page.url()).not.toMatch(/max_price/);
     expect(page.url()).toMatch(/in_stock=all/);
   });
 
-  test("puts the filters in the toolbar, with no rail and no pill", async ({ page }) => {
+  test("puts the filters in the panel, with no chip bar, no rail and no pill", async ({
+    page,
+  }) => {
     await page.goto("/departments/electronics/resistors");
-    for (const name of ["In stock", "Checked recently", "2+ shops"]) {
-      await expect(page.getByRole("link", { name })).toBeVisible();
-    }
-    await expect(page.locator("[data-price-chip] summary")).toHaveText(/Price/);
+    await expect(page.getByRole("navigation", { name: "Quick filters" })).toHaveCount(0);
     await expect(page.getByRole("complementary", { name: "Filters" })).toHaveCount(0);
+    await expect(filtersButton(page)).toBeVisible();
     await expect(page.locator("[data-browse-pill]")).toBeHidden();
+    // The toolbar keeps the count, the sort and list/grid.
+    await expect(page.locator("[data-count]")).toBeVisible();
+    await expect(page.getByRole("combobox", { name: "Sort" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Grid view" })).toBeVisible();
   });
 });
 
 test.describe("on a phone", () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true });
 
-  test("the filter chips fade at the edge they hide, Price among the first", async ({ page }) => {
-    await page.goto("/departments/electronics/resistors");
-    const bar = page.getByRole("navigation", { name: "Quick filters" });
-    await expect(bar).toHaveAttribute("data-more-end", "true");
-    expect(await bar.evaluate((el) => getComputedStyle(el).maskImage)).toMatch(/^linear-gradient/);
-    // Price comes before "2+ shops" and starts on screen.
-    const order = await bar.evaluate((el) =>
-      [...el.children].map((c) => (c.querySelector("summary") ?? c).textContent?.trim()),
-    );
-    expect(order.slice(0, 4)).toEqual(["In stock", "Checked recently", "Price", "2+ shops"]);
-    const price = (await page.locator("[data-price-chip] summary").boundingBox())!;
-    expect(price.x).toBeLessThan(390 - 32);
-    // At the end the fade goes.
-    await bar.evaluate((el) => (el.scrollLeft = el.scrollWidth));
-    await expect(bar).not.toHaveAttribute("data-more-end");
-  });
-
   for (const width of [320, 390]) {
-    test(`the Price panel is drawn and usable at ${width}px`, async ({ page }) => {
+    test(`the filters sheet is drawn and usable at ${width}px`, async ({ page }) => {
       await page.setViewportSize({ width, height: 700 });
       await page.goto("/departments/seals-bearings?in_stock=all");
-      await page.locator("[data-price-chip] summary").click();
-      const panel = page.getByRole("form", { name: "Price, EGP" });
+      await filtersButton(page).tap();
+      const panel = filtersPanel(page);
+      await expect(panel).toBeVisible();
+      await settled(panel);
       const f = (await panel.boundingBox())!;
-      expect(f.x).toBeGreaterThanOrEqual(15);
-      expect(f.x + f.width).toBeLessThanOrEqual(width - 15);
-      // Drawn, not just laid out: the chip bar's fade is a mask, which would
-      // clip the panel (toBeVisible cannot see that). What is at its centre?
+      expect(Math.round(f.x)).toBe(0);
+      expect(Math.round(f.width)).toBe(width);
+      // Drawn on top: what is at its centre is the panel.
       const hit = await page.evaluate(
-        ([x, y]) => Boolean(document.elementFromPoint(x, y)?.closest("form[aria-label]")),
+        ([x, y]) => Boolean(document.elementFromPoint(x, y)?.closest("[data-filters-panel]")),
         [f.x + f.width / 2, f.y + f.height / 2],
       );
       expect(hit).toBe(true);
-      // And it works by pointer, at the coordinates a finger would use.
-      const min = (await panel.getByLabel("Min, EGP").boundingBox())!;
-      await page.mouse.click(min.x + min.width / 2, min.y + min.height / 2);
+      // And it works by touch, at the coordinates a finger would use.
+      const min = panel.getByRole("spinbutton", { name: "Min" });
+      await min.scrollIntoViewIfNeeded();
+      const m = (await min.boundingBox())!;
+      await page.touchscreen.tap(m.x + m.width / 2, m.y + m.height / 2);
       await page.keyboard.type("40");
-      const apply = (await panel.getByRole("button", { name: "Apply" }).boundingBox())!;
-      await page.mouse.click(apply.x + apply.width / 2, apply.y + apply.height / 2);
+      const apply = (await panel.getByRole("button", { name: "Show results" }).boundingBox())!;
+      await page.touchscreen.tap(apply.x + apply.width / 2, apply.y + apply.height / 2);
       await expect(page).toHaveURL(/min_price=40/);
       await noPageOverflow(page);
     });
   }
-
-  test("the Price panel follows its chip when the bar scrolls", async ({ page }) => {
-    await page.goto("/departments/electronics/resistors");
-    // A panel narrow enough not to be clamped, so where it sits is the chip's.
-    await page.addStyleTag({ content: "form[aria-label='Price, EGP'] { width: 4rem; }" });
-    await page.locator("[data-price-chip] summary").click();
-    const offset = () =>
-      page.evaluate(() => {
-        const panel = document.querySelector<HTMLElement>("form[aria-label='Price, EGP']")!;
-        const chip = document.querySelector("[data-price-chip] summary")!;
-        return Math.round(panel.getBoundingClientRect().left - chip.getBoundingClientRect().left);
-      });
-    await expect.poll(offset).toBe(0);
-    const bar = page.getByRole("navigation", { name: "Quick filters" });
-    await bar.evaluate((el) => {
-      el.style.scrollBehavior = "auto";
-      el.scrollLeft = el.scrollWidth;
-    });
-    // The chip moved left with the bar; the panel moved with it.
-    await expect.poll(offset).toBe(0);
-  });
-
-  test("the fade follows chips that change width, with no scroll", async ({ page }) => {
-    await page.goto("/departments/electronics/resistors");
-    const bar = page.getByRole("navigation", { name: "Quick filters" });
-    expect(await bar.evaluate((el) => el.scrollLeft)).toBe(0);
-    await expect(bar).toHaveAttribute("data-more-end", "true");
-    // Every chip shrinks (as a long price label would give way to "Price")
-    // while the bar keeps its size and is never scrolled: only watching the
-    // chips themselves can notice that nothing overflows any more.
-    await bar.evaluate((el) => {
-      for (const chip of el.children) {
-        const box = chip as HTMLElement;
-        box.style.width = "40px";
-        box.style.overflow = "hidden";
-      }
-    });
-    await expect(bar).not.toHaveAttribute("data-more-end");
-    expect(await bar.evaluate((el) => el.scrollLeft)).toBe(0);
-  });
-
-  test("tapping Price brings it into view at 320px", async ({ page }) => {
-    await page.setViewportSize({ width: 320, height: 700 });
-    await page.goto("/departments/electronics/resistors");
-    const bar = page.getByRole("navigation", { name: "Quick filters" });
-    const chip = page.locator("[data-price-chip] summary");
-    await chip.dispatchEvent("click");
-    await expect(page.getByRole("form", { name: "Price, EGP" })).toBeVisible();
-    const fits = await chip.evaluate((el) => {
-      const box = el.getBoundingClientRect();
-      const row = el.closest("[data-scroll-fade]")!.getBoundingClientRect();
-      return box.left >= row.left - 1 && box.right <= row.right + 1;
-    });
-    expect(fits).toBe(true);
-    expect(await bar.evaluate((el) => el.scrollLeft)).toBeGreaterThan(0);
-  });
 
   test("there is no category row, only the Browse pill", async ({ page }) => {
     await page.goto("/departments/electronics/resistors");
