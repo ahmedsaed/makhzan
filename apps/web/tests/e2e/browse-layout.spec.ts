@@ -654,3 +654,13 @@ async function linkColour(page: Page) {
     return colour;
   });
 }
+
+test("the pill fits a long place name at 390px rather than cutting it short", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/departments/seals-bearings");
+  const name = filtersPill(page).locator("span.truncate");
+  await expect(name).toHaveText("Seals & Bearings");
+  expect(await name.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+  const box = (await filtersPill(page).boundingBox())!;
+  expect(Math.abs(box.x + box.width / 2 - 195)).toBeLessThan(1);
+});

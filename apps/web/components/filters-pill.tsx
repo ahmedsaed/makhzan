@@ -56,7 +56,7 @@ export function FiltersPill({ place, count }: { place: string; count: number }) 
       data-filters-pill
       data-shown={shown || undefined}
       className={cn(
-        "fixed bottom-[calc(1rem+env(safe-area-inset-bottom))] left-1/2 z-30 flex h-11 max-w-[calc(100vw-2rem)] -translate-x-1/2 items-center gap-2 rounded-full border border-line-strong bg-surface px-4 text-sm text-ink transition-[translate,opacity] duration-200 after:absolute after:-inset-1 after:content-[''] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-link md:hidden",
+        "fixed inset-x-0 bottom-[calc(1rem+env(safe-area-inset-bottom))] z-30 mx-auto flex h-11 w-fit max-w-[calc(100vw-2rem)] items-center gap-2 rounded-full border border-line-strong bg-surface px-4 text-sm text-ink transition-[translate,opacity] duration-200 after:absolute after:-inset-1 after:content-[''] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-link md:hidden",
         !shown && "pointer-events-none translate-y-[calc(100%+2rem)] opacity-0",
       )}
     >
