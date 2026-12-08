@@ -1,7 +1,8 @@
 import { expect, test } from "@playwright/test";
 
 import {
-  categoryChoice,
+  pick,
+  place,
   filter,
   filtersButton,
   filtersPanel,
@@ -60,7 +61,7 @@ test("a filter narrows by navigation and can be undone", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 900 });
   await page.goto("/search?q=ESP32");
   await openFilters(page);
-  await categoryChoice(page, /Integrated Circuits/).check();
+  await pick(page, "electronics:ics");
   await showResults(page);
   await expect(page).toHaveURL(/category=electronics%3Aics/);
 
@@ -104,7 +105,7 @@ test("on a phone the filters open as a sheet", async ({ page }) => {
   await expect(filtersPanel(page)).toBeHidden();
   const sheet = await openFilters(page);
   await expect(page.getByRole("dialog", { name: "Filters" })).toBeVisible();
-  await expect(categoryChoice(page, /Integrated Circuits/)).toBeVisible();
+  await expect(place(page, "electronics")).toBeVisible();
   await page.getByRole("button", { name: "Close filters" }).click();
   await expect(sheet).toBeHidden();
 });

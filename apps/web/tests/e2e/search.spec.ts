@@ -1,7 +1,8 @@
 import { expect, test, type Page } from "@playwright/test";
 
 import {
-  categoryChoice,
+  pick,
+  place,
   filter,
   filtersButton,
   filtersPanel,
@@ -91,7 +92,7 @@ test("top categories for the query narrow the search", async ({ page }) => {
   // The category in force is counted on the funnel, and picked in the panel.
   await expect(filtersButton(page)).toHaveAccessibleName("Filters, 1 in use");
   await openFilters(page);
-  await expect(categoryChoice(page, /Resistors/)).toBeChecked();
+  await expect(place(page, "electronics:resistors")).toBeChecked();
 });
 
 test("on a phone, the filters work without JavaScript", async ({ browser }) => {
@@ -107,7 +108,7 @@ test("on a phone, the filters work without JavaScript", async ({ browser }) => {
   // goes with the header's form.
   await openFilters(page);
   await expect(filtersPanel(page).getByText("Electronics", { exact: true })).toBeVisible();
-  await categoryChoice(page, /Integrated Circuits/).check();
+  await pick(page, "electronics:ics");
   await filtersPanel(page).getByRole("spinbutton", { name: "Max" }).fill("300");
   await showResults(page);
 
@@ -120,7 +121,7 @@ test("on a phone, the filters work without JavaScript", async ({ browser }) => {
 
   // Unticking a default-on filter sticks without JavaScript too.
   await openFilters(page);
-  await expect(categoryChoice(page, /Integrated Circuits/)).toBeChecked();
+  await expect(place(page, "electronics:ics")).toBeChecked();
   await filter(page, "In stock").uncheck();
   await showResults(page);
   await expect(count(page)).toHaveText(/results?$/);
@@ -139,7 +140,7 @@ test("on a phone, the panel is a bottom sheet; Show results closes it and narrow
   expect(Math.round(box.y + box.height)).toBe(844);
   // The page behind stays put while it is open.
   await expect(page.locator("html")).toHaveCSS("overflow", "hidden");
-  await categoryChoice(page, /Measuring Tools/).check();
+  await pick(page, "tools:measurement");
   await showResults(page);
   await expect(page).toHaveURL(/category=tools%3Ameasurement/);
   await expect(sheet).toBeHidden();
@@ -147,13 +148,12 @@ test("on a phone, the panel is a bottom sheet; Show results closes it and narrow
   await expect(count(page)).toHaveText(/^6 in stock/);
 });
 
-test("the sheet closes with Escape, Close, or a tap outside it, applying nothing", async ({
+test("the sheet closes with Escape, Close, or a tap outside it, applying nothing unchanged", async ({
   page,
 }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/search?q=relay");
   await openFilters(page);
-  await filter(page, "Sold by 2+ shops").check();
   await page.keyboard.press("Escape");
   await expect(filtersPanel(page)).toBeHidden();
   await expect(filtersButton(page)).toBeFocused();
@@ -161,8 +161,62 @@ test("the sheet closes with Escape, Close, or a tap outside it, applying nothing
   await filtersPanel(page).getByRole("button", { name: "Close filters" }).click();
   await expect(filtersPanel(page)).toBeHidden();
   await openFilters(page);
+  // A change undone is no change.
+  await filter(page, "Sold by 2+ shops").check();
+  await filter(page, "Sold by 2+ shops").uncheck();
   await page.mouse.click(195, 20);
   await expect(filtersPanel(page)).toBeHidden();
+  await page.waitForTimeout(300);
+  await expect(page).toHaveURL("/search?q=relay");
+});
+
+for (const [how, close] of [
+  ["Escape", (page: Page) => page.keyboard.press("Escape")],
+  [
+    "Close",
+    (page: Page) => filtersPanel(page).getByRole("button", { name: "Close filters" }).click(),
+  ],
+  ["a tap outside", (page: Page) => page.mouse.click(195, 20)],
+] as const) {
+  test(`closing the sheet by ${how} applies what changed, as Show results would`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto("/search?q=relay");
+    await openFilters(page);
+    await filter(page, "Sold by 2+ shops").check();
+    await pick(page, "electronics:ics");
+    await close(page);
+    await page.waitForURL("/search?q=relay&category=electronics%3Aics&min_suppliers=2");
+    await expect(filtersPanel(page)).toBeHidden();
+    await expect(filtersButton(page)).toHaveAccessibleName("Filters, 2 in use");
+  });
+}
+
+test("closing applies once: Show results does not submit twice", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.goto("/search?q=relay");
+  const navigations: string[] = [];
+  page.on("framenavigated", (frame) => {
+    if (frame === page.mainFrame()) navigations.push(frame.url());
+  });
+  await openFilters(page);
+  await filter(page, "Sold by 2+ shops").check();
+  await showResults(page);
+  await page.waitForTimeout(500);
+  expect(navigations.filter((url) => url.includes("min_suppliers=2"))).toHaveLength(1);
+  await expect(page).toHaveURL("/search?q=relay&min_suppliers=2");
+});
+
+test("a price the browser refuses reopens the panel on it instead of losing it", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.goto("/search?q=relay");
+  await openFilters(page);
+  await filtersPanel(page).getByRole("spinbutton", { name: "Min" }).fill("-5");
+  await page.keyboard.press("Escape");
+  await expect(filtersPanel(page)).toBeVisible();
   await expect(page).toHaveURL("/search?q=relay");
 });
 
@@ -170,21 +224,24 @@ test("on desktop, the panel's Category list picks a category", async ({ page }) 
   await page.setViewportSize({ width: 1280, height: 900 });
   await page.goto("/search?q=relay&offset=30&in_stock=all");
   await openFilters(page);
-  await expect(categoryChoice(page, /Any category/)).toBeChecked();
-  await categoryChoice(page, /Measuring Tools/).check();
+  await expect(place(page, "")).toBeChecked();
+  await pick(page, "tools:measurement");
   await showResults(page);
   await expect(page).toHaveURL(/category=tools%3Ameasurement/);
   // A new pick starts at the first page and keeps the other filters.
   await expect(page).not.toHaveURL(/offset=/);
   await expect(page).toHaveURL(/in_stock=all/);
-  // Every category stays pickable once one is picked; only the pick is checked.
+  // Every place stays pickable once one is picked; only the pick is checked.
   await openFilters(page);
-  await expect(categoryChoice(page, /Resistors/)).toBeVisible();
-  await expect(categoryChoice(page, /Measuring Tools/)).toBeChecked();
-  await expect(filtersPanel(page).locator("input[name=category]:checked")).toHaveCount(1);
+  await expect(place(page, "electronics")).toBeVisible();
+  await expect(place(page, "tools:measurement")).toBeChecked();
+  await expect(place(page, "tools:measurement")).toBeVisible();
+  await expect(filtersPanel(page).locator("input[name=place]:checked")).toHaveCount(1);
+  await pick(page, "electronics:resistors");
+  await expect(place(page, "tools:measurement")).not.toBeChecked();
 
-  // "Any category" clears it, from the keyboard too.
-  await categoryChoice(page, /Any category/).focus();
+  // "All departments" clears it, from the keyboard too.
+  await place(page, "").focus();
   await page.keyboard.press("Space");
   await filtersPanel(page).getByRole("button", { name: "Show results" }).focus();
   await page.keyboard.press("Enter");
@@ -217,9 +274,10 @@ test("on desktop the panel hangs under the field, as wide as it, with the catego
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto("/search?q=relay");
   const panel = await openFilters(page);
+  await pick(page, "electronics:resistors");
   await expect(panel.locator("[data-icon='electronics:resistors']")).toBeVisible();
   await expect(panel.locator("[data-department-icon=electronics]")).toBeVisible();
-  const row = panel.locator("[data-filter-category='tools:measurement']");
+  const row = panel.locator("[data-place='electronics:resistors']");
   expect((await row.boundingBox())!.height).toBeGreaterThanOrEqual(36);
   const field = (await page.locator("[data-search-field]").boundingBox())!;
   const box = (await panel.boundingBox())!;
@@ -230,9 +288,11 @@ test("on desktop the panel hangs under the field, as wide as it, with the catego
   // No rail and no chip bar: the panel is the one place filters live.
   await expect(page.getByRole("complementary", { name: "Filters" })).toHaveCount(0);
   await expect(page.getByRole("navigation", { name: "Quick filters" })).toHaveCount(0);
-  // Not modal: the page behind still takes a click, which closes it.
+  // Not modal: the page behind still takes a click, which closes it (and,
+  // something being picked, applies it).
   await page.getByRole("heading", { level: 1 }).click();
   await expect(panel).toBeHidden();
+  await page.waitForURL(/category=electronics%3Aresistors/);
 });
 
 test("sort works without JavaScript", async ({ browser }) => {
@@ -404,4 +464,41 @@ test("the panel is reached from the keyboard, its focus visible", async ({ page 
   await page.keyboard.press("Escape");
   await expect(filtersPanel(page)).toBeHidden();
   await expect(filtersButton(page)).toBeFocused();
+});
+
+test("search picks a whole department or a group, and the heading says which", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.goto("/search?q=relay");
+  await openFilters(page);
+  await pick(page, "electronics");
+  await showResults(page);
+  await expect(page).toHaveURL("/search?q=relay&domain=electronics");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(
+    "Results for “relay” in Electronics",
+  );
+  await expect(filtersButton(page)).toHaveAccessibleName("Filters, 1 in use");
+
+  await openFilters(page);
+  await expect(place(page, "electronics")).toBeChecked();
+  await pick(page, "electronics:components");
+  await showResults(page);
+  await expect(page).toHaveURL("/search?q=relay&category=electronics%3Acomponents");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(
+    "Results for “relay” in Components",
+  );
+});
+
+test("a category on /search is in the heading, not only in the results", async ({ page }) => {
+  await page.goto("/search?q=relay&category=electronics%3Aresistors");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText(
+    "Results for “relay” in Resistors",
+  );
+});
+
+test("the panel's counts are the results', and agree with the toolbar", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.goto("/search?q=relay&in_stock=all");
+  await openFilters(page);
+  const total = await place(page, "").locator("xpath=..").innerText();
+  await expect(count(page)).toContainText(total.replace(/\D/g, ""));
 });

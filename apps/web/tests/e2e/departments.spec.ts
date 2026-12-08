@@ -5,6 +5,8 @@ import {
   filtersButton,
   filtersPanel,
   openFilters,
+  pick,
+  place,
   showResults,
 } from "./helpers/filters";
 
@@ -141,9 +143,11 @@ test("a department page shows its tree and results", async ({ page }) => {
     "aria-current",
     "page",
   );
+  // Counted as the results are: in stock by default, so the bearings (out of
+  // stock) leave their group at 0.
   await expect(tree.locator("[data-tree-group]")).toHaveText([
-    /^Seals & Gaskets\s*1,240$/,
-    /^Bearings & Transmission\s*340$/,
+    /^Seals & Gaskets\s*2$/,
+    /^Bearings & Transmission\s*0$/,
   ]);
   // No category tiles, chips or shortcuts any more: the tree navigates.
   await expect(page.getByRole("navigation", { name: "Categories" })).toHaveCount(0);
@@ -154,8 +158,8 @@ test("a department page shows its tree and results", async ({ page }) => {
   await expect(filter(page, "In stock")).toBeChecked();
   await page.keyboard.press("Escape");
   await expect(page.locator("[data-result=row]")).toHaveCount(2);
-  // The header counts the catalogue; the toolbar says what is showing.
-  await expect(page.locator("[data-catalogue-count]")).toHaveText("1,580 products");
+  // The heading counts what the page lists, as the tree and the toolbar do.
+  await expect(page.locator("[data-catalogue-count]")).toHaveText("2 products");
   await expect(page.locator("[data-count]")).toHaveText("2 in stock · 2 more out of stock");
   await page.getByRole("link", { name: "2 more out of stock" }).click();
   await expect(page).toHaveURL(/in_stock=all/);
@@ -181,29 +185,29 @@ test("a group page narrows to the products filed under its categories", async ({
   await expect(page.locator("[data-result=row]").first()).toContainText("Ball Bearing");
 });
 
-test("a browse page's filters: the page is a level, there is no Category list", async ({
+test("a browse page's filters: the same panel and tree, applied on the same page", async ({
   page,
 }) => {
   await page.setViewportSize({ width: 1280, height: 900 });
   await page.goto("/departments/seals-bearings?in_stock=all");
-  // The sidebar navigates, so the panel has no Category list, and the page has
-  // no rail, chip bar or price chip.
+  // No rail, chip bar or price chip: every filter is in the panel.
   await expect(page.getByRole("complementary", { name: "Filters" })).toHaveCount(0);
   await expect(page.getByRole("navigation", { name: "Quick filters" })).toHaveCount(0);
   await expect(page.locator("[data-price-chip]")).toHaveCount(0);
-  await expect(filtersButton(page)).toHaveAccessibleName("Filters, 2 in use");
+  // The department is the page, not a filter: only In stock turned off counts.
+  await expect(filtersButton(page)).toHaveAccessibleName("Filters, 1 in use");
   await openFilters(page);
-  await expect(filtersPanel(page).getByRole("radio")).toHaveCount(0);
-  await expect(filter(page, /^Seals & Bearings/)).toBeChecked();
+  await expect(filtersPanel(page).locator("[data-scope-level]")).toHaveCount(0);
+  await expect(place(page, "seals-bearings")).toBeChecked();
 
   await filtersPanel(page).getByRole("spinbutton", { name: "Max" }).fill("100");
   await showResults(page);
-  // The same index, on /search: the department and the page's other filters
-  // ride along.
-  await expect(page).toHaveURL(/domain=seals-bearings/);
+  // The department's own page, the filters with it.
+  await expect(page).toHaveURL(/^[^?]*\/departments\/seals-bearings\?/);
   await expect(page).toHaveURL(/max_price=100/);
   await expect(page).toHaveURL(/in_stock=all/);
   await expect(page.locator("[data-result=row]")).not.toHaveCount(4);
+  await expect(filtersButton(page)).toHaveAccessibleName("Filters, 2 in use");
 
   // Emptying it brings everything back.
   await openFilters(page);
@@ -213,12 +217,40 @@ test("a browse page's filters: the page is a level, there is no Category list", 
   await expect(page.locator("[data-result=row]")).toHaveCount(4);
 });
 
-test("the search page's panel has the Category list instead", async ({ page }) => {
+test("a category picked in the panel waits, then goes to its page with the filters", async ({
+  page,
+}) => {
   await page.setViewportSize({ width: 1280, height: 900 });
-  await page.goto("/search?q=relay");
+  await page.goto("/departments/seals-bearings?in_stock=all");
   await openFilters(page);
-  await expect(filtersPanel(page).locator("[data-filter-section=category]")).toBeVisible();
-  await expect(filtersPanel(page).locator("[data-filter-section=scope]")).toHaveCount(0);
+  await pick(page, "seals-bearings:bearings");
+  // Picking applies nothing by itself.
+  await expect(filtersPanel(page)).toBeVisible();
+  await expect(page).toHaveURL("/departments/seals-bearings?in_stock=all");
+  await showResults(page);
+  await expect(page).toHaveURL("/departments/seals-bearings/bearings?in_stock=all");
+  await expect(page.getByRole("heading", { level: 1, name: "Bearings" })).toBeVisible();
+  await expect(page.locator("[data-result=row]")).toHaveCount(2);
+});
+
+test("every listing page's panel has the same category tree", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  for (const [path, picked] of [
+    ["/search?q=relay", ""],
+    ["/search?q=relay&category=electronics:ics", "electronics:ics"],
+    ["/departments/seals-bearings", "seals-bearings"],
+    ["/departments/seals-bearings/seals", "seals-bearings:seals"],
+    ["/departments/seals-bearings/o-rings", "seals-bearings:o-rings"],
+    ["/shops/shop-a", ""],
+  ]) {
+    await page.goto(path);
+    await openFilters(page);
+    const tree = filtersPanel(page).getByRole("radiogroup", { name: "Category" });
+    await expect(tree, path).toBeVisible();
+    await expect(tree.locator("input:checked"), path).toHaveValue(picked);
+    await expect(place(page, ""), path).toBeVisible();
+    await page.keyboard.press("Escape");
+  }
 });
 
 test("a category from another department is ignored, not shown under this one", async ({
@@ -252,7 +284,7 @@ test("an API failure is a message on the page, not an error page", async ({ page
   await expect(page.getByText("Search is not answering")).toBeVisible();
   // The funnel still opens its panel, so a new search keeps the category.
   await openFilters(page);
-  await expect(filter(page, /^Gaskets/)).toBeChecked();
+  await expect(place(page, "seals-bearings:gaskets")).toBeChecked();
 });
 
 test("a taxonomy failure degrades too, rather than claiming a 404", async ({ page }) => {
@@ -294,14 +326,14 @@ test("the tree narrows the department page", async ({ page }) => {
     "page",
   );
   await expect(tree.locator("[data-tree-category]:visible")).toHaveText([
-    /^Bearings\s*300$/,
-    /^Couplings\s*40$/,
+    /^Bearings\s*0$/,
+    /^Couplings\s*0$/,
   ]);
 
-  await tree.getByRole("link", { name: /^Bearings\s*300/ }).click();
+  await tree.getByRole("link", { name: /^Bearings\s*0/ }).click();
   await expect(page).toHaveURL("/departments/seals-bearings/bearings");
   await expect(page.getByRole("heading", { level: 1, name: "Bearings" })).toBeVisible();
-  await expect(tree.getByRole("link", { name: /^Bearings\s*300/ })).toHaveAttribute(
+  await expect(tree.getByRole("link", { name: /^Bearings\s*0/ })).toHaveAttribute(
     "aria-current",
     "page",
   );

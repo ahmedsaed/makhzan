@@ -65,8 +65,9 @@ test("the search page's controls", async ({ page }) => {
     "2+ shops": panel.locator("label", { hasText: "Sold by 2+ shops" }),
     "price min": panel.getByRole("spinbutton", { name: "Min" }),
     "price max": panel.getByRole("spinbutton", { name: "Max" }),
-    "any category": panel.locator("[data-filter-category='']"),
-    "a category": panel.locator("[data-filter-category='tools:measurement']"),
+    "all departments": panel.locator("[data-place='']"),
+    "a department": panel.locator("[data-place='electronics']"),
+    "a department's fold": panel.getByRole("button", { name: "Subcategories of Electronics" }),
     "show results": panel.getByRole("button", { name: "Show results" }),
   });
   await page.keyboard.press("Escape");
@@ -89,32 +90,24 @@ test("a department page's controls", async ({ page }) => {
     "out of stock link": page.getByRole("link", { name: "2 more out of stock" }),
     sort: page.getByRole("combobox"),
     "list view": page.getByRole("button", { name: "List view" }),
-    "Browse pill": page.locator("[data-browse-pill]"),
+    "filters pill": page.locator("[data-filters-pill]"),
   });
 
-  // The levels of "Searching in", once the sheet has risen.
-  await page.locator("[data-filters-button]").click();
-  await page.locator("[data-filters-panel]").evaluate((el) =>
-    Promise.all(el.getAnimations().map((a) => a.finished.catch(() => undefined))),
-  );
-  await expectTappable(page, {
-    "a scope level": page.locator("[data-filters-panel] [data-scope-level=domain]"),
-  });
-  await page.keyboard.press("Escape");
-
-  // The sheet's rows: a group, its chevron, and a category.
+  // The panel's category tree, opened by the pill: a department, a group, its
+  // fold, and a category, once the sheet has risen.
   await page.goto("/departments/electronics/resistors");
-  await page.locator("[data-browse-pill]").click();
-  const sheet = page.locator("dialog[data-browse-sheet]");
+  await page.locator("[data-filters-pill]").click();
+  const sheet = page.locator("[data-filters-panel]");
   // Measured once its 250ms rise is over, not while it moves.
   await sheet.evaluate((el) =>
     Promise.all(el.getAnimations().map((a) => a.finished.catch(() => undefined))),
   );
   await expectTappable(page, {
-    "sheet close": sheet.getByRole("button", { name: "Close" }),
-    "sheet group": sheet.locator("[data-tree-group='electronics:components']"),
-    "sheet chevron": sheet.getByRole("button", { name: /Subcategories of Components/ }),
-    "sheet category": sheet.getByRole("link", { name: /^Resistors/ }),
+    "sheet close": sheet.getByRole("button", { name: "Close filters" }),
+    "sheet department": sheet.locator("[data-place='electronics']"),
+    "sheet group": sheet.locator("[data-place='electronics:components']"),
+    "sheet fold": sheet.getByRole("button", { name: /Subcategories of Components/ }),
+    "sheet category": sheet.locator("[data-place='electronics:resistors']"),
   });
   await page.keyboard.press("Escape");
 
@@ -260,7 +253,9 @@ test("the filters sheet fits 320px, on search, a shop and a department", async (
     expect(overflow, path).toBe(false);
     const sideways = await panel.evaluate((el) =>
       [...el.querySelectorAll<HTMLElement>("*")].some(
-        (child) => child.scrollWidth > child.clientWidth + 1 && getComputedStyle(child).overflowX !== "visible",
+        (child) =>
+          child.scrollWidth > child.clientWidth + 1 &&
+          getComputedStyle(child).overflowX !== "visible",
       ),
     );
     expect(sideways, path).toBe(false);

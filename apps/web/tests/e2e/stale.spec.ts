@@ -82,9 +82,7 @@ test.describe("results hide stale products by default (C2b)", () => {
     await expect(count(page)).toHaveText("3 in stock");
   });
 
-  test("matches both out of stock and out of date get one way to everything", async ({
-    page,
-  }) => {
+  test("matches both out of stock and out of date get one way to everything", async ({ page }) => {
     await page.goto("/search?q=ancient");
     const state = page.locator('[data-state="only-hidden"]');
     await expect(state).toContainText("Nothing in stock and recently checked");
@@ -97,9 +95,7 @@ test.describe("results hide stale products by default (C2b)", () => {
 });
 
 test.describe("a product page folds stale offers (C2b)", () => {
-  test("the stale offers fold under their own count, and the fresh one leads", async ({
-    page,
-  }) => {
+  test("the stale offers fold under their own count, and the fresh one leads", async ({ page }) => {
     await page.goto("/products/p-stale-mix");
     const listed = page.locator("section[aria-labelledby=offers-heading] > div > ul [data-offer]");
     await expect(listed).toHaveCount(1);
@@ -128,9 +124,7 @@ test.describe("a product page folds stale offers (C2b)", () => {
     await expect(bar.getByRole("link", { name: "View at Nile Parts" })).toBeVisible();
   });
 
-  test("a product whose every offer is stale still renders, and says so once", async ({
-    page,
-  }) => {
+  test("a product whose every offer is stale still renders, and says so once", async ({ page }) => {
     const response = await page.goto("/products/p-all-stale");
     expect(response?.status()).toBe(200);
     await expect(page.locator("[data-offer]")).toHaveCount(2);
@@ -147,19 +141,20 @@ test.describe("a shop's own page (C2b)", () => {
     await expect(page.locator("[data-stale-note]")).toBeVisible();
     const products = page.locator("[data-shop-products]");
     await expect(products.locator("[data-result]")).toHaveCount(2);
-    // The shop is the only filter in force: showing stale is this page's default.
-    await expect(filtersButton(page)).toHaveAccessibleName("Filters, 1 in use");
+    // Nothing in force: the shop is the page, and showing stale is its default.
+    await expect(filtersButton(page)).toHaveAccessibleName("Filters");
     await openFilters(page);
     await expect(filter(page, /^Checked recently/)).not.toBeChecked();
 
-    // Ticked, it still hides them, and the page says what it hid. A search
-    // in the shop follows the shop's page, so the URL asks for it.
+    // Ticked, it still hides them, and the page says what it hid; against
+    // this page's default, so the URL asks for it.
     await filter(page, /^Checked recently/).check();
     await showResults(page);
-    await expect(page).toHaveURL("/search?shop=stale-shop&stale=hide");
+    await expect(page).toHaveURL("/shops/stale-shop?stale=hide");
     await expect(page.locator('[data-state="only-stale"]')).toBeVisible();
+    await expect(filtersButton(page)).toHaveAccessibleName("Filters, 1 in use");
     await page.getByRole("link", { name: "Show 2 out of date" }).click();
-    await expect(page).toHaveURL("/search?shop=stale-shop");
+    await expect(page).toHaveURL("/shops/stale-shop");
     await expect(page.locator("[data-result]")).toHaveCount(2);
   });
 

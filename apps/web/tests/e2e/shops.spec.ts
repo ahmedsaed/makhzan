@@ -1,12 +1,6 @@
 import { expect, test } from "@playwright/test";
 
-import {
-  categoryChoice,
-  filter,
-  filtersButton,
-  openFilters,
-  showResults,
-} from "./helpers/filters";
+import { filter, filtersButton, openFilters, pick, showResults } from "./helpers/filters";
 
 /**
  * The shop pages and the supplier page. Fixtures: tests/e2e/fixtures/shops.mjs
@@ -64,7 +58,8 @@ test("a fresh shop page: stats, the way out, search and what it carries", async 
   // filters behind the header's funnel, and every result opens its product
   // page (P1).
   const products = page.locator("[data-shop-products]");
-  await expect(filtersButton(page)).toHaveAccessibleName("Filters, 1 in use");
+  // The shop is the page, not a filter: nothing is in force.
+  await expect(filtersButton(page)).toHaveAccessibleName("Filters");
   await expect(products.locator("[data-count]")).toHaveText("2 in stock");
   const results = products.locator("[data-result]");
   await expect(results).toHaveCount(2);
@@ -348,10 +343,12 @@ test("a shop's panel picks a category from the shop's results", async ({ page })
   await page.goto("/shops/shop-a");
   await openFilters(page);
   await expect(filter(page, /^Shop A/)).toBeChecked();
-  await categoryChoice(page, /Integrated Circuits/).check();
+  await pick(page, "electronics:ics");
   await showResults(page);
-  await expect(page).toHaveURL("/search?shop=shop-a&category=electronics%3Aics");
-  await expect(filtersButton(page)).toHaveAccessibleName("Filters, 2 in use");
+  // The shop's own page, narrowed: the shop is the page, the category a filter.
+  await expect(page).toHaveURL("/shops/shop-a?category=electronics%3Aics");
+  await expect(filtersButton(page)).toHaveAccessibleName("Filters, 1 in use");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Shop A");
 });
 
 test("a stale shop says so in plain language (F3)", async ({ page }) => {
