@@ -58,6 +58,7 @@ const ABOUT_TEXT = JSON.stringify(aboutSections);
 const OUR_PAGES = new Set([
   routes.home(),
   routes.howWeCrawl(),
+  routes.howWeUseAi(),
   routes.forSuppliers(),
   routes.privacy(),
   routes.about(),

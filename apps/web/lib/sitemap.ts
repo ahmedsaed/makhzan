@@ -50,6 +50,7 @@ export function sitemapEntries(
       page(routes.shop(shop.slug), "weekly", 0.6, shop.last_verified_at ?? undefined),
     ),
     page(routes.howWeCrawl(), "monthly", 0.3),
+    page(routes.howWeUseAi(), "monthly", 0.3),
     page(routes.forSuppliers(), "monthly", 0.3),
     page(routes.about(), "monthly", 0.3),
     page(routes.faq(), "monthly", 0.3),

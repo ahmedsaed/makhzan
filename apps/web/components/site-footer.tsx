@@ -13,6 +13,7 @@ export const FOOTER_GROUPS = [
     title: "makhzan",
     links: [
       { label: "About", href: routes.about() },
+      { label: "How we use AI", href: routes.howWeUseAi() },
       { label: "FAQ", href: routes.faq() },
       { label: "Contact", href: routes.contact() },
     ],

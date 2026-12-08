@@ -12,6 +12,12 @@ first with H2O-Lightning-4B, then, where it passes, with pplx-decider; the broke
 decision under the active policy (p2); the regroup reads standing "same" decisions; `./makhzan ai
 status` shows all of it.
 
+**The public explanation is `/how-we-use-ai`** (`apps/web/lib/content/ai.ts`): the models, the
+department served, what a judge is shown, the rules in summary, how AI acts last, and the dated
+go-live figures. It must change with the policy: a new model, a second department, a change to
+what a judge sees or to the rules is also a change to that page. It never names hosts, addresses,
+the network the workers sit on or their hardware.
+
 ## Reference: the system as it runs
 
 | Document | What it is for |

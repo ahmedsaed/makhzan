@@ -94,6 +94,7 @@ const CANONICAL = [
   "/shops/some-shop?offset=24",
   "/products/1b9d6bcd-bbfd-4b2d-9b5d-ab8dfbbd4bed-sg90-micro-servo-180",
   "/how-we-crawl",
+  "/how-we-use-ai",
 ];
 
 /** Filter combinations, wherever the parameter sits in the query. */

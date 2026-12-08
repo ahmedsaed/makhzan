@@ -60,6 +60,7 @@ Measured on 60.9k active listings (November 2026).
 ├── /shops                      Every shop: products, in stock, last checked (cards on desktop)
 │   └── /shops/{shop}           Freshness, what they carry, its products as scoped results
 ├── /how-we-crawl               The crawling policy, written for suppliers, and what the crawler did (#activity)
+├── /how-we-use-ai              The one job AI does (product matching): what the models see, what overrules them, limits
 ├── /for-suppliers              Remove, add or correct a shop (requests, by email)
 ├── /about                      What makhzan is, how it works, who pays, who runs it; live product and shop counts
 ├── /faq                        Questions in groups, as <details> with linkable ids (/faq#price-differs); FAQPage JSON-LD
@@ -68,7 +69,7 @@ Measured on 60.9k active listings (November 2026).
 └── /terms                      Terms of use, with "Last updated"
 
 Everywhere: header (logo, search, Departments, Shops), footer (three labelled
-groups: makhzan — About, FAQ, Contact; For shops — For suppliers, How we crawl;
+groups: makhzan — About, How we use AI, FAQ, Contact; For shops — For suppliers, How we crawl;
 Legal — Privacy, Terms; then the theme toggle and Made by Merope), 404 and error
 pages.
 ```

@@ -153,6 +153,7 @@ test("the footer groups its links: makhzan, for shops, legal", async ({ page }) 
       "makhzan",
       [
         ["About", "/about"],
+        ["How we use AI", "/how-we-use-ai"],
         ["FAQ", "/faq"],
         ["Contact", "/contact"],
       ],
