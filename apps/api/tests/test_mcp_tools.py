@@ -1,0 +1,458 @@
+"""The MCP server's five tools, called in-process through the SDK's client.
+
+Real database, as the rest of the suite; only Meilisearch is faked
+(`FakeSearch`), as in test_search_endpoint.py. Over HTTP: test_mcp_http.py.
+"""
+
+from __future__ import annotations
+
+import json
+from datetime import UTC, datetime, timedelta
+
+import pytest
+from factories import make_category, make_listing, make_product, make_source, make_supplier
+from makhzan_schemas.enums import StockSignal
+from makhzan_schemas.models import Product
+from mcp import Client
+from mcp_support import FakeSearch, call, error_text, hit, make_server
+from sqlalchemy import select
+
+NOW = datetime.now(UTC)
+RECENT = NOW - timedelta(days=2)
+OLD = NOW - timedelta(days=60)
+
+
+@pytest.fixture
+def backend(monkeypatch):
+    fake = FakeSearch()
+    monkeypatch.setattr("app.search.search_products", fake)
+    return fake
+
+
+@pytest.fixture
+def server():
+    return make_server()
+
+
+# --- the tool list ------------------------------------------------------------------------------
+
+
+async def test_the_tools_are_annotated_read_only_and_listed_in_a_stable_order(server):
+    async with Client(server) as client:
+        tools = (await client.list_tools()).tools
+    assert [t.name for t in tools] == [
+        "search_products",
+        "get_product",
+        "list_categories",
+        "list_shops",
+        "get_shop",
+    ]
+    for tool in tools:
+        assert len(tool.name) <= 64
+        assert tool.title and tool.annotations.title
+        assert tool.annotations.read_only_hint is True
+        assert tool.annotations.destructive_hint is False
+        assert tool.output_schema, tool.name
+        assert tool.description
+        assert "ctx" not in tool.input_schema.get("properties", {})
+
+
+async def test_the_server_describes_itself(server):
+    async with Client(server) as client:
+        assert "does not sell" in client.instructions
+        assert client.server_info.name == "makhzan"
+
+
+# --- search_products ----------------------------------------------------------------------------
+
+
+async def test_search_applies_the_websites_defaults_and_says_so(server, backend):
+    backend.results = [{"estimatedTotalHits": 37, "hits": [hit()]}]
+    async with Client(server) as client:
+        result = await call(client, "search_products", {"query": "LM358"})
+
+    assert backend.calls[0] == {
+        "query": "LM358",
+        "category": None,
+        "domain": None,
+        "min_price": None,
+        "max_price": None,
+        "min_suppliers": None,
+        "shop": None,
+        "in_stock": True,
+        "fresh": True,
+        "sort": None,
+        "limit": 10,
+        "offset": 0,
+    }
+    body = result.structured_content
+    assert body["filters"] == {"in_stock": True, "fresh": True}
+    assert body["identifier_query"] is True
+    assert body["total"] == 37 and body["next_offset"] == 1
+    [row] = body["results"]
+    assert row["url"] == "https://makhzan.test/products/8f6a1f4e-1111-4a3b-9c1d-000000000001"
+    assert row["category"] == {"ref": "electronics:ics", "name": "ICs"}
+    assert row["cheapest_shop"] == "Shop A" and row["shops"] == 3
+    assert row["last_verified_at"].startswith("2026-")
+    # Compact: no photos, no index internals.
+    assert "image" not in row and "supplier_slugs" not in row
+    # The text is the same data, as compact JSON.
+    assert json.loads(result.content[0].text)["results"][0]["id"] == row["id"]
+
+
+async def test_search_filters_can_be_turned_off_and_arguments_map_to_the_api(server, backend):
+    async with Client(server) as client:
+        await call(
+            client,
+            "search_products",
+            {
+                "query": "multimeter",
+                "department": "tools",
+                "in_stock": False,
+                "fresh": False,
+                "min_price": 500,
+                "max_price": 50,
+                "min_shops": 2,
+                "sort": "price_asc",
+                "limit": 25,
+                "offset": 25,
+            },
+        )
+    call_ = backend.calls[0]
+    assert call_["in_stock"] is False and call_["fresh"] is False
+    assert call_["domain"] == "tools"
+    assert (call_["min_price"], call_["max_price"]) == (50, 500)  # a reversed range is swapped
+    assert call_["min_suppliers"] == 2
+    assert call_["sort"] == "price:asc"
+    assert (call_["limit"], call_["offset"]) == (25, 25)
+
+
+async def test_within_a_shop_whose_data_is_old_stale_products_are_shown_by_default(
+    server, backend, db
+):
+    stale = await make_supplier(db, slug="old-shop", name="Old")
+    await make_listing(db, supplier=stale, last_verified_at=OLD)
+    current = await make_supplier(db, slug="new-shop", name="New")
+    await make_listing(db, supplier=current, last_verified_at=RECENT)
+    backend.results = [{"estimatedTotalHits": 1, "hits": [hit()]}]
+
+    async with Client(server) as client:
+        old = await call(client, "search_products", {"shop": "old-shop"})
+        new = await call(client, "search_products", {"shop": "new-shop"})
+        pinned = await call(client, "search_products", {"shop": "old-shop", "fresh": True})
+
+    assert old.structured_content["filters"] == {"in_stock": True, "fresh": False}
+    assert new.structured_content["filters"] == {"in_stock": True, "fresh": True}
+    assert pinned.structured_content["filters"]["fresh"] is True
+    assert [c["shop"] for c in backend.calls] == ["old-shop", "new-shop", "old-shop"]
+
+
+async def test_an_empty_search_says_how_many_the_defaults_hide(server, backend):
+    backend.results = [
+        {"estimatedTotalHits": 0, "hits": []},
+        {"estimatedTotalHits": 4, "hits": [hit()]},
+    ]
+    async with Client(server) as client:
+        result = await call(client, "search_products", {"query": "rare part"})
+    assert "4 products match without the default filters" in result.structured_content["note"]
+    assert backend.calls[1]["in_stock"] is False and backend.calls[1]["fresh"] is False
+
+
+@pytest.mark.parametrize(
+    "arguments",
+    [
+        {"query": "x" * 201},
+        {"query": "lm358", "limit": 26},
+        {"query": "lm358", "offset": 201},
+        {"query": "lm358", "category": "ics"},  # a bare slug is ambiguous
+        {"query": "lm358", "shop": 'a" OR 1'},
+        {"query": "lm358", "department": "groceries"},
+        {"query": "lm358", "sort": "random"},
+        {},  # nothing to search for
+    ],
+)
+async def test_search_refuses_bad_input(server, backend, arguments):
+    async with Client(server) as client:
+        result = await client.call_tool("search_products", arguments)
+    assert result.is_error
+    assert backend.calls == []
+
+
+async def test_an_unknown_category_suggests_the_right_one(server, backend, db):
+    await make_category(db, slug="measurement", domain="tools")
+    async with Client(server) as client:
+        result = await client.call_tool(
+            "search_products", {"query": "caliper", "category": "tools:measurment"}
+        )
+    text = error_text(result)
+    assert "tools:measurement" in text and "list_categories" in text
+
+
+async def test_an_unknown_or_hidden_shop_is_an_error(server, backend, db):
+    hidden = await make_supplier(db, slug="hidden-shop")
+    await make_source(db, supplier=hidden, listed=False)
+    async with Client(server) as client:
+        for slug in ("no-such-shop", "hidden-shop"):
+            result = await client.call_tool("search_products", {"query": "x", "shop": slug})
+            assert "list_shops" in error_text(result)
+    assert backend.calls == []
+
+
+async def test_paging_stops_at_the_offset_cap(server, backend):
+    backend.results = [{"estimatedTotalHits": 5000, "hits": [hit()] * 25}]
+    async with Client(server) as client:
+        result = await call(
+            client, "search_products", {"query": "resistor", "limit": 25, "offset": 200}
+        )
+    assert result.structured_content["next_offset"] is None
+    assert "narrow" in result.structured_content["note"]
+
+
+async def test_a_search_at_its_largest_stays_within_the_size_budget(server, backend):
+    long = "W" * 120
+    backend.results = [
+        {
+            "estimatedTotalHits": 999,
+            "hits": [
+                hit(id=f"8f6a1f4e-1111-4a3b-9c1d-{i:012d}", title_en=long, title_ar="ع" * 120)
+                for i in range(25)
+            ],
+        }
+    ]
+    async with Client(server) as client:
+        result = await call(client, "search_products", {"query": "w", "limit": 25})
+    assert len(result.content[0].text.encode()) < 24_000
+
+
+# --- get_product --------------------------------------------------------------------------------
+
+
+async def _product_with_offers(db):
+    """Offers as the product page folds them: one listed, one out of stock, one
+    stale, and one from a hidden shop that must never appear."""
+    a = await make_supplier(db, slug="shop-a", name="Shop A", area="Bab El Louk")
+    b = await make_supplier(db, slug="shop-b", name="Shop B")
+    c = await make_supplier(db, slug="shop-c", name="Shop C")
+    hidden = await make_supplier(db, slug="shop-h", name="Hidden")
+    await make_source(db, supplier=hidden, listed=False)
+    category = await make_category(db, slug="ics", name_en="ICs")
+    product = await make_product(db, category=category, supplier_count=3, offer_count=3)
+    listed = await make_listing(
+        db,
+        supplier=a,
+        product=product,
+        price="12.50",
+        last_verified_at=RECENT,
+        source_url="https://shop-a.test/lm358",
+        attributes={"specs": {"Package": "DIP-8"}, "min_quantity": 5},
+    )
+    gone = await make_listing(
+        db,
+        supplier=b,
+        product=product,
+        price="9.00",
+        stock_signal=StockSignal.OUT_OF_STOCK,
+        last_verified_at=RECENT,
+    )
+    stale = await make_listing(db, supplier=c, product=product, price="8.00", last_verified_at=OLD)
+    await make_listing(db, supplier=hidden, product=product, price="1.00", last_verified_at=RECENT)
+    return product, listed, gone, stale
+
+
+async def test_a_product_shows_the_offers_the_page_leads_with(server, db):
+    product, listed, _, _ = await _product_with_offers(db)
+    async with Client(server) as client:
+        result = await call(client, "get_product", {"product_id": str(product.id)})
+
+    body = result.structured_content
+    assert body["url"] == f"https://makhzan.test/products/{product.id}"
+    assert body["category"] == {"ref": "electronics:ics", "name": "ICs"}
+    assert body["filters"] == {"in_stock": True, "fresh": True}
+    assert body["offer_count"] == 3
+    assert body["hidden_offers"] == {"out_of_stock": 1, "stale": 1}
+    [offer] = body["offers"]
+    assert offer["shop"] == {
+        "slug": "shop-a",
+        "name": "Shop A",
+        "area": "Bab El Louk",
+        "governorate": None,
+        "url": "https://makhzan.test/shops/shop-a",
+    }
+    assert offer["shop_url"] == "https://shop-a.test/lm358"
+    assert offer["price"] == 12.5 and offer["price_note"] == "each, minimum order 5"
+    assert offer["stock"] == "in_stock" and offer["stale"] is False
+    assert offer["source"] == "makhzan"
+    assert offer["details"] is None
+    assert "include_out_of_stock" in body["note"]
+
+
+async def test_folded_offers_can_be_asked_for_but_a_hidden_shop_never_appears(server, db):
+    product, listed, gone, stale = await _product_with_offers(db)
+    async with Client(server) as client:
+        result = await call(
+            client,
+            "get_product",
+            {
+                "product_id": f"https://makhzan.test/products/{product.id}-lm358-op-amp",
+                "include_out_of_stock": True,
+                "include_stale": True,
+                "include_details": True,
+            },
+        )
+    body = result.structured_content
+    shops = [o["shop"]["slug"] for o in body["offers"]]
+    # Cheapest first, the API's order.
+    assert shops == ["shop-c", "shop-b", "shop-a"]
+    assert "shop-h" not in json.dumps(body)
+    assert body["hidden_offers"] == {"out_of_stock": 0, "stale": 0}
+    assert body["offers"][0]["stale"] is True
+    assert body["offers"][2]["details"]["specs"] == {"Package": "DIP-8"}
+
+
+async def test_a_merged_product_id_is_followed_without_recording_a_use(server, db):
+    product, *_ = await _product_with_offers(db)
+    old = await make_product(db)
+    old.merged_into = product.id
+    await db.commit()
+
+    async with Client(server) as client:
+        result = await call(client, "get_product", {"product_id": str(old.id)})
+    assert result.structured_content["id"] == str(product.id)
+    assert result.structured_content["moved_from"] == str(old.id)
+    used = await db.scalar(select(Product.redirect_used_at).where(Product.id == old.id))
+    assert used is None
+
+
+@pytest.mark.parametrize("product_id", ["not-an-id", "8f6a1f4e-1111-4a3b-9c1d-999999999999"])
+async def test_an_unknown_product_is_an_actionable_error(server, product_id):
+    async with Client(server) as client:
+        result = await client.call_tool("get_product", {"product_id": product_id})
+    text = error_text(result)
+    assert "search_products" in text
+
+
+async def test_a_product_at_its_largest_stays_within_the_size_budget(server, db):
+    product = await make_product(db)
+    many = {f"Spec {i}": "v" * 60 for i in range(40)}
+    for i in range(35):
+        shop = await make_supplier(db, slug=f"shop-{i}", name=f"Shop {i}" * 5)
+        await make_listing(
+            db,
+            supplier=shop,
+            product=product,
+            title_en="T" * 200,
+            last_verified_at=RECENT,
+            source_url=f"https://shop-{i}.test/" + "p" * 100,
+            attributes={
+                "specs": many,
+                "variants": [{"title": f"Option {j}", "price": j} for j in range(20)],
+                "compatible_with": [f"Model {j}" for j in range(30)],
+            },
+        )
+    async with Client(server) as client:
+        detailed = await call(
+            client,
+            "get_product",
+            {"product_id": str(product.id), "max_offers": 30, "include_details": True},
+        )
+        plain = await call(client, "get_product", {"product_id": str(product.id), "max_offers": 30})
+    assert len(detailed.structured_content["offers"]) == 10
+    assert detailed.structured_content["offers"][0]["details"]["truncated"] is True
+    assert len(plain.structured_content["offers"]) == 30
+    # Under about 6k tokens; Claude Code warns from 10k.
+    for result in (detailed, plain):
+        assert len(result.content[0].text.encode()) < 24_000
+
+
+# --- list_categories ----------------------------------------------------------------------------
+
+
+async def test_categories_roll_counts_up_the_tree(server, db):
+    components = await make_category(db, slug="components", name_en="Components")
+    ics = await make_category(db, slug="ics", name_en="ICs", parent=components)
+    empty = await make_category(db, slug="relays", name_en="Relays", parent=components)
+    tools = await make_category(db, slug="measurement", domain="tools", name_en="Measurement")
+    for category in (ics, ics, components, tools):
+        await make_product(db, category=category, domain=category.domain)
+    del empty
+
+    async with Client(server) as client:
+        top = (await call(client, "list_categories")).structured_content
+        one = (
+            await call(client, "list_categories", {"department": "electronics"})
+        ).structured_content
+
+    assert [(d["slug"], d["count"]) for d in top["departments"]] == [
+        ("electronics", 3),
+        ("tools", 1),
+    ]
+    assert top["departments"][0]["url"] == "https://makhzan.test/departments/electronics"
+    assert {c["ref"]: c["count"] for c in top["categories"]} == {
+        "electronics:components": 3,
+        "tools:measurement": 1,
+    }
+    # The department's tree, empty categories left out.
+    assert [(c["ref"], c["parent"], c["count"]) for c in one["categories"]] == [
+        ("electronics:components", None, 3),
+        ("electronics:ics", "electronics:components", 2),
+    ]
+
+
+# --- list_shops / get_shop ----------------------------------------------------------------------
+
+
+async def test_shops_leave_out_hidden_and_empty_ones(server, db):
+    a = await make_supplier(db, slug="shop-a", name="Shop A", website_url="https://shop-a.test")
+    await make_listing(db, supplier=a, last_verified_at=RECENT)
+    await make_supplier(db, slug="shop-empty", name="Empty")
+    hidden = await make_supplier(db, slug="shop-h", name="Hidden")
+    await make_source(db, supplier=hidden, listed=False)
+    await make_listing(db, supplier=hidden, last_verified_at=RECENT)
+
+    async with Client(server) as client:
+        body = (await call(client, "list_shops")).structured_content
+    [shop] = body["shops"]
+    assert shop["slug"] == "shop-a"
+    assert shop["listing_count"] == 1 and shop["in_stock_count"] == 1
+    assert shop["stale"] is False
+    assert shop["departments"] == [{"department": "electronics", "count": 1}]
+    assert shop["url"] == "https://makhzan.test/shops/shop-a"
+
+
+async def test_a_shop_profile_carries_its_contact_and_where_it_came_from(server, db):
+    shop = await make_supplier(
+        db,
+        slug="shop-a",
+        name="Shop A",
+        phones=["+20225750000"],
+        whatsapp="+201001234567",
+        address="12 Example St",
+        contact_sources=[
+            {
+                "url": "https://shop-a.test/contact",
+                "checked_on": "2026-11-01",
+                "fields": ["phones", "whatsapp", "address"],
+            }
+        ],
+    )
+    category = await make_category(db, slug="ics", name_en="ICs")
+    await make_listing(db, supplier=shop, category=category, last_verified_at=OLD)
+
+    async with Client(server) as client:
+        body = (await call(client, "get_shop", {"slug": "shop-a"})).structured_content
+        missing = await client.call_tool("get_shop", {"slug": "nope"})
+
+    assert body["contact"]["phones"] == ["+20225750000"]
+    assert body["contact"]["whatsapp"] == "+201001234567"
+    assert body["contact"]["sources"][0]["url"] == "https://shop-a.test/contact"
+    assert body["top_categories"] == [{"ref": "electronics:ics", "name": "ICs", "count": 1}]
+    assert body["stale"] is True
+    assert "list_shops" in error_text(missing)
+
+
+async def test_a_hidden_shop_has_no_profile(server, db):
+    hidden = await make_supplier(db, slug="shop-h", phones=["+20225750000"])
+    await make_source(db, supplier=hidden, listed=False)
+    async with Client(server) as client:
+        result = await client.call_tool("get_shop", {"slug": "shop-h"})
+    assert result.is_error and "+20225750000" not in error_text(result)
