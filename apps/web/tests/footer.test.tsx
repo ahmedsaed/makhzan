@@ -17,6 +17,7 @@ describe("the site footer", () => {
         [
           ["About", "/about"],
           ["How we use AI", "/how-we-use-ai"],
+          ["makhzan for AI assistants", "/for-ai-assistants"],
           ["FAQ", "/faq"],
           ["Contact", "/contact"],
         ],
@@ -82,7 +83,7 @@ describe("the site footer", () => {
     render(<SiteFooter />);
     const nav = screen.getByRole("navigation", { name: "Footer" });
     const links = within(nav).getAllByRole("link");
-    expect(links).toHaveLength(8);
+    expect(links).toHaveLength(9);
     for (const link of links) expect(link).toHaveClass("h-11");
   });
 });

@@ -297,6 +297,7 @@ describe("sitemapEntries", () => {
       "/shops/shop-a",
       "/how-we-crawl",
       "/how-we-use-ai",
+      "/for-ai-assistants",
       "/for-suppliers",
       "/about",
       "/faq",

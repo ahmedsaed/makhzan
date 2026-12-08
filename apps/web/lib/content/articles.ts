@@ -36,4 +36,12 @@ export const HOW_WE_USE_AI: ArticleMeta = {
   footer: "makhzan",
 };
 
-export const ARTICLES: readonly ArticleMeta[] = [HOW_WE_CRAWL, HOW_WE_USE_AI];
+export const FOR_AI_ASSISTANTS: ArticleMeta = {
+  href: routes.forAiAssistants(),
+  title: "makhzan for AI assistants",
+  description:
+    "Connect Claude, ChatGPT or another AI assistant to makhzan through its free MCP server, and ask it to find parts, compare shops’ prices and stock, and look up a shop’s contact details.",
+  footer: "makhzan",
+};
+
+export const ARTICLES: readonly ArticleMeta[] = [HOW_WE_CRAWL, HOW_WE_USE_AI, FOR_AI_ASSISTANTS];
