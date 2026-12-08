@@ -37,9 +37,10 @@ from makhzan_schemas.freshness import STALE_AFTER_DAYS
 from makhzan_schemas.search import looks_like_identifier
 from mcp.server import CacheHint, MCPServer
 from mcp.server.mcpserver import Context
-from mcp.server.mcpserver.exceptions import ToolError
+from mcp.server.mcpserver.exceptions import ToolError, UnexpectedToolError
 from mcp.types import CallToolResult, TextContent, ToolAnnotations
-from pydantic import BaseModel, Field
+from mcp.types import Tool as MCPTool
+from pydantic import BaseModel, Field, ValidationError
 
 from app import search as search_backend
 from app.client_ip import client_address, rate_limit_key
@@ -140,22 +141,156 @@ def parse_product_id(value: str) -> uuid.UUID:
     match = _UUID.search(value or "")
     if match is None:
         raise ToolError(
-            f"'{value[:80]}' is not a product id. Pass the `id` from search_products "
-            "or a makhzan product URL."
+            f"'{value[:80]}' is not a product id; ids come from search_products results."
         )
     return uuid.UUID(match.group(0))
+
+
+#: A short hint for each argument, used when a value of the wrong kind is sent.
+_ARG_HINTS = {
+    "product_id": "the id from search_products results or a makhzan product URL",
+    "category": "a ref like 'tools:measurement' from list_categories",
+    "shop": "a shop slug from list_shops",
+    "slug": "a shop slug from list_shops",
+    "query": "text: a part number, name or brand",
+}
+
+_TYPE_WORDS = {
+    "string_type": "text",
+    "int_type": "a whole number",
+    "int_parsing": "a whole number",
+    "int_from_float": "a whole number",
+    "float_type": "a number",
+    "float_parsing": "a number",
+    "bool_type": "true or false",
+    "bool_parsing": "true or false",
+}
+
+
+def _bounds(prop: dict) -> tuple[Any, Any]:
+    low = prop.get("minimum", prop.get("exclusiveMinimum"))
+    high = prop.get("maximum", prop.get("exclusiveMaximum"))
+    for option in prop.get("anyOf", []):
+        low = option.get("minimum", low)
+        high = option.get("maximum", high)
+    return low, high
+
+
+def _number(value: Any) -> str:
+    return f"{value:,}".replace(",", "") if isinstance(value, int) else f"{value:g}"
+
+
+def friendly_validation_error(error: ValidationError, schema: dict) -> str:
+    """One plain sentence for a tool's rejected arguments, instead of Pydantic's dump."""
+    props = schema.get("properties", {})
+    parts = []
+    for err in error.errors():
+        field = ".".join(str(p) for p in err["loc"]) or "arguments"
+        name = str(err["loc"][0]) if err["loc"] else field
+        prop = props.get(name, {})
+        kind, ctx = err["type"], err.get("ctx") or {}
+        hint = _ARG_HINTS.get(name)
+        if kind == "missing":
+            parts.append(f"{field} is required" + (f": {hint}" if hint else ""))
+        elif kind in {"less_than_equal", "greater_than_equal", "less_than", "greater_than"}:
+            low, high = _bounds(prop)
+            if low is not None and high is not None:
+                parts.append(f"{field} must be between {_number(low)} and {_number(high)}")
+            else:
+                parts.append(f"{field} {err['msg'].lower().replace('input should', 'must')}")
+        elif kind == "string_too_long":
+            parts.append(f"{field} must be at most {ctx.get('max_length')} characters")
+        elif kind == "string_too_short":
+            parts.append(f"{field} must not be empty")
+        elif kind == "string_pattern_mismatch":
+            parts.append(f"{field} must be {hint}" if hint else f"{field} has a wrong format")
+        elif kind in {"literal_error", "enum"}:
+            options = [str(o) for o in _choices(prop)]
+            parts.append(f"{field} must be one of: {', '.join(options)}")
+        elif kind in _TYPE_WORDS:
+            parts.append(f"{field} must be {hint or _TYPE_WORDS[kind]}")
+        else:
+            parts.append(f"{field} is not valid")
+    return "; ".join(dict.fromkeys(parts)) + "."
+
+
+def _choices(prop: dict) -> list:
+    if "enum" in prop:
+        return prop["enum"]
+    for option in prop.get("anyOf", []):
+        if "enum" in option:
+            return option["enum"]
+    return []
+
+
+def _slim_schema(node: Any) -> Any:
+    """A JSON schema without what an agent does not need: generated titles, and the
+    `anyOf: [X, null]` of an optional argument (omitting it is how to say null)."""
+    if not isinstance(node, dict):
+        return node
+    out = {k: v for k, v in node.items() if k != "title"}
+    options = out.get("anyOf")
+    if isinstance(options, list):
+        kept = [o for o in options if o != {"type": "null"}]
+        if len(kept) == 1:
+            del out["anyOf"]
+            out = {**kept[0], **out}
+            if out.get("default") is None:
+                out.pop("default", None)
+    if "properties" in out:
+        out["properties"] = {k: _slim_schema(v) for k, v in out["properties"].items()}
+    for key in ("items", "additionalProperties"):
+        if isinstance(out.get(key), dict):
+            out[key] = _slim_schema(out[key])
+    return {k: _slim_schema(v) if k == "anyOf" else v for k, v in out.items()}
+
+
+#: What tools/list says about each result: an object. The full shape is in
+#: app/mcp/shapes.py and every result is still validated against it before it
+#: is sent; listing it cost about 17 KB of every agent's context.
+OUTPUT_SCHEMA = {"type": "object"}
+
+
+class MakhzanServer(MCPServer):
+    """MCPServer with a compact tools/list and plain-sentence errors."""
+
+    async def list_tools(self) -> list[MCPTool]:
+        tools = await super().list_tools()
+        return [
+            tool.model_copy(
+                update={
+                    "input_schema": _slim_schema(tool.input_schema),
+                    "output_schema": OUTPUT_SCHEMA if tool.output_schema else None,
+                }
+            )
+            for tool in tools
+        ]
+
+    async def call_tool(self, name: str, arguments: dict[str, Any], context: Any = None) -> Any:
+        try:
+            return await super().call_tool(name, arguments, context)
+        except UnexpectedToolError as exc:
+            raise UnexpectedToolError(
+                "makhzan could not answer this call; try again shortly."
+            ) from exc.__cause__
+        except ToolError as exc:
+            cause = exc.__cause__
+            if isinstance(cause, ValidationError):
+                tool = self._tool_manager.get_tool(name)
+                schema = tool.parameters if tool is not None else {}
+                raise ToolError(friendly_validation_error(cause, schema)) from None
+            if isinstance(cause, ToolError):
+                raise ToolError(str(cause)) from None
+            raise
 
 
 def create_server(*, site_url: str, limiter: Limiter, cache: TTLCache | None = None) -> MCPServer:
     links = shapes.Links(site_url)
     cache = cache or TTLCache()
-    server = MCPServer(
+    server = MakhzanServer(
         "makhzan",
         title="makhzan",
-        description=(
-            "Search hardware sold by Egyptian shops; compare shop prices and stock; "
-            "get links to buy from the shop."
-        ),
+        description="Search hardware sold by Egyptian shops; compare prices and stock; link to buy.",
         instructions=INSTRUCTIONS,
         website_url=links.site,
         version=VERSION,
@@ -211,7 +346,7 @@ def create_server(*, site_url: str, limiter: Limiter, cache: TTLCache | None = N
                 except HTTPException as exc:
                     if exc.status_code == 404:
                         raise ToolError(
-                            f"No shop '{slug}'. Call list_shops for the shops' slugs."
+                            f"No shop '{slug}'; shop slugs come from list_shops."
                         ) from None
                     raise
 
@@ -222,8 +357,8 @@ def create_server(*, site_url: str, limiter: Limiter, cache: TTLCache | None = N
         if ref in refs:
             return
         close = difflib.get_close_matches(ref, refs, n=3, cutoff=0.6)
-        hint = f" Did you mean {', '.join(repr(c) for c in close)}?" if close else ""
-        raise ToolError(f"Unknown category '{ref}'.{hint} Call list_categories for the refs.")
+        hint = f"; did you mean {' or '.join(repr(c) for c in close)}?" if close else ""
+        raise ToolError(f"Unknown category '{ref}'{hint} Category refs come from list_categories.")
 
     async def run_search(query: str, **kwargs: Any) -> dict:
         def call() -> dict:
@@ -241,12 +376,9 @@ def create_server(*, site_url: str, limiter: Limiter, cache: TTLCache | None = N
         name="search_products",
         title="Search products",
         description=(
-            "Search makhzan's catalogue of hardware sold by Egyptian shops, by part number, "
-            "name (English or Arabic) or brand. Returns products with their lowest price "
-            "across shops (EGP), how many shops sell each, stock, when it was last checked, "
-            "and the makhzan page URL. By default only in-stock, recently checked products "
-            "are returned, as on the website; the `filters` field says what was applied. "
-            "Use get_product for each shop's offer and link."
+            "Search hardware sold by Egyptian shops by part number, name or brand: lowest "
+            "price (EGP), shop count, stock, last check, page URL. Defaults to in-stock, "
+            "recently checked products, as the website does. get_product has each shop's offer."
         ),
         annotations=_annotations("Search products"),
     )
@@ -256,21 +388,19 @@ def create_server(*, site_url: str, limiter: Limiter, cache: TTLCache | None = N
             str,
             Field(
                 max_length=MAX_QUERY,
-                description="Part number, product name or brand. May be empty with a "
-                "category, department or shop to browse it.",
+                description="Part number, name or brand; may be empty with a filter",
             ),
         ] = "",
         department: Annotated[
             Department | None,
-            Field(description="Only this department. Omit to search all of them."),
+            Field(description="Limit to one department"),
         ] = None,
         category: Annotated[
             str | None,
             Field(
                 max_length=120,
                 pattern=r"^[a-z0-9_-]+:[a-z0-9_-]+$",
-                description="A category ref, `department:slug`, from list_categories; "
-                "includes the categories beneath it.",
+                description="Ref `department:slug` from list_categories",
             ),
         ] = None,
         shop: Annotated[
@@ -278,36 +408,26 @@ def create_server(*, site_url: str, limiter: Limiter, cache: TTLCache | None = N
             Field(
                 max_length=120,
                 pattern=r"^[A-Za-z0-9_-]+$",
-                description="Only products this shop sells (its slug, from list_shops).",
+                description="Shop slug from list_shops",
             ),
         ] = None,
         in_stock: Annotated[
             bool | None,
-            Field(
-                description="Only products some shop has in stock. Default true, as on the "
-                "website; false includes out-of-stock products."
-            ),
+            Field(description="Default true; false includes out-of-stock products"),
         ] = None,
         fresh: Annotated[
             bool | None,
             Field(
-                description=f"Only products checked within {STALE_AFTER_DAYS} days. Default "
-                "true, as on the website, except within a shop whose own data is older; "
-                "false includes out-of-date products."
+                description=f"Checked within {STALE_AFTER_DAYS} days. Default true "
+                "(false within a stale shop)"
             ),
         ] = None,
-        min_price: Annotated[
-            float | None, Field(ge=0, le=100_000_000, description="EGP, lowest offer")
-        ] = None,
-        max_price: Annotated[
-            float | None, Field(ge=0, le=100_000_000, description="EGP, lowest offer")
-        ] = None,
-        min_shops: Annotated[
-            int | None, Field(ge=1, le=50, description="Sold by at least this many shops")
-        ] = None,
+        min_price: Annotated[float | None, Field(ge=0, le=100_000_000, description="EGP")] = None,
+        max_price: Annotated[float | None, Field(ge=0, le=100_000_000, description="EGP")] = None,
+        min_shops: Annotated[int | None, Field(ge=1, le=50)] = None,
         sort: Annotated[
             Literal["relevance", "price_asc", "price_desc", "most_shops", "recently_checked"],
-            Field(description="Result order"),
+            Field(),
         ] = "relevance",
         limit: Annotated[int, Field(ge=1, le=MAX_LIMIT)] = 10,
         offset: Annotated[int, Field(ge=0, le=MAX_OFFSET)] = 0,
@@ -382,11 +502,9 @@ def create_server(*, site_url: str, limiter: Limiter, cache: TTLCache | None = N
         name="get_product",
         title="Get product offers",
         description=(
-            "One product and the shops that sell it: each offer's price (EGP), stock, when "
-            "it was last checked, and `shop_url`, the product on the shop's own site, where "
-            "it is bought. Offers are cheapest first. As on the website, out-of-stock and "
-            "out-of-date offers are hidden unless asked for; `hidden_offers` counts them. "
-            "Accepts a product id or a makhzan product URL."
+            "A product's offers, cheapest first: each shop's price (EGP), stock, last check "
+            "and shop_url to buy. Out-of-stock and stale offers are hidden by default, as on "
+            "the website; hidden_offers counts them."
         ),
         annotations=_annotations("Get product offers"),
     )
@@ -397,22 +515,20 @@ def create_server(*, site_url: str, limiter: Limiter, cache: TTLCache | None = N
             Field(
                 min_length=1,
                 max_length=300,
-                description="The `id` from search_products, or a makhzan product URL",
+                description="Id from search_products, or a makhzan product URL",
             ),
         ],
         max_offers: Annotated[int, Field(ge=1, le=MAX_OFFERS)] = 10,
-        include_out_of_stock: Annotated[
-            bool, Field(description="Also list offers whose shop says it is out of stock")
-        ] = False,
+        include_out_of_stock: Annotated[bool, Field()] = False,
         include_stale: Annotated[
             bool,
-            Field(description=f"Also list offers not checked for over {STALE_AFTER_DAYS} days"),
+            Field(),
         ] = False,
         include_details: Annotated[
             bool,
             Field(
-                description="Add each offer's specs, datasheets, options, quantity prices "
-                f"and minimum order; at most {MAX_DETAILED_OFFERS} offers are then returned"
+                description=f"Specs, datasheets, options, quantity prices; "
+                f"max {MAX_DETAILED_OFFERS} offers"
             ),
         ] = False,
     ) -> Annotated[CallToolResult, shapes.Product]:
@@ -435,7 +551,7 @@ def create_server(*, site_url: str, limiter: Limiter, cache: TTLCache | None = N
                         except HTTPException:
                             pass
                 raise ToolError(
-                    f"No product with id {pid}. Find one with search_products."
+                    f"No product with id {pid}; ids come from search_products results."
                 ) from None
 
             read, moved_from = await cache.get_or_set(("product", pid), PRODUCT_TTL, produce)
@@ -460,10 +576,8 @@ def create_server(*, site_url: str, limiter: Limiter, cache: TTLCache | None = N
         name="list_categories",
         title="List categories",
         description=(
-            "makhzan's departments and categories with how many listed products each has. "
-            "Without `department`: every department and its top-level categories. With one: "
-            "that department's whole tree. A category's `ref` is what search_products' "
-            "`category` takes."
+            "Departments and categories with product counts: top level by default, one "
+            "department's whole tree when given. A `ref` is search_products' `category`."
         ),
         annotations=_annotations("List categories"),
     )
@@ -471,7 +585,7 @@ def create_server(*, site_url: str, limiter: Limiter, cache: TTLCache | None = N
         ctx: Context,
         department: Annotated[
             Department | None,
-            Field(description="Return this department's whole category tree"),
+            Field(),
         ] = None,
     ) -> Annotated[CallToolResult, shapes.CategoryList]:
         async def work() -> CallToolResult:
@@ -484,9 +598,8 @@ def create_server(*, site_url: str, limiter: Limiter, cache: TTLCache | None = N
         name="list_shops",
         title="List shops",
         description=(
-            "The shops makhzan lists, largest first: how many products each lists and has "
-            "in stock, its departments, when its catalogue was last checked, its website and "
-            "makhzan page. Use a shop's `slug` with search_products or get_shop."
+            "The shops listed, largest first: product and in-stock counts, departments, "
+            "last check, website and page URL."
         ),
         annotations=_annotations("List shops"),
     )
@@ -508,9 +621,8 @@ def create_server(*, site_url: str, limiter: Limiter, cache: TTLCache | None = N
         name="get_shop",
         title="Get shop",
         description=(
-            "One shop's profile: how to reach it (phone, WhatsApp, email, address, map link, "
-            "opening hours, branches, each with where it was published), its biggest "
-            "categories, how many products it lists and when its catalogue was last checked."
+            "One shop: phone, WhatsApp, email, address, map, hours, branches (with where "
+            "each was published), top categories, counts and last check."
         ),
         annotations=_annotations("Get shop"),
     )
@@ -522,7 +634,7 @@ def create_server(*, site_url: str, limiter: Limiter, cache: TTLCache | None = N
                 min_length=1,
                 max_length=120,
                 pattern=r"^[A-Za-z0-9_-]+$",
-                description="The shop's slug, from list_shops or an offer",
+                description="Slug from list_shops or an offer",
             ),
         ],
     ) -> Annotated[CallToolResult, shapes.Shop]:

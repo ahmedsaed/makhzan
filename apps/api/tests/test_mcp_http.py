@@ -279,3 +279,20 @@ async def test_no_address_is_written_to_the_counters():
     await limiter.check_request("203.0.113.7")
     keys = list(limiter.counter._counts)
     assert keys and not any("203.0.113.7" in key for key in keys)
+
+
+@pytest.mark.parametrize("mode", ["auto", "legacy"])
+async def test_over_http_errors_are_plain_and_the_tool_list_is_small(backend, mode):
+    async with serving(make_app()) as http, client_over(http, mode) as client:
+        bad = await client.call_tool("search_products", {"query": "lm358", "limit": 99})
+        wrong = await client.call_tool("get_product", {"product_id": 7})
+    assert bad.is_error and bad.content[0].text == "limit must be between 1 and 25."
+    assert wrong.content[0].text.startswith("product_id must be the id from search_products")
+    async with serving(make_app()) as http:
+        listed = await http.post(
+            "/mcp",
+            json=rpc("tools/list", modern_meta()),
+            headers=modern_headers("tools/list"),
+        )
+    assert listed.status_code == 200
+    assert len(listed.content) < 8_000, len(listed.content)

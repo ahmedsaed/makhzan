@@ -57,6 +57,18 @@ async def test_the_tools_are_annotated_read_only_and_listed_in_a_stable_order(se
         assert "ctx" not in tool.input_schema.get("properties", {})
 
 
+async def test_the_tool_list_stays_small(server):
+    """Every agent loads tools/list before its first call: about 22 KB with full
+    output schemas and generated titles, 4.4 KB without."""
+    async with Client(server) as client:
+        tools = (await client.list_tools()).tools
+    listed = [t.model_dump(by_alias=True, exclude_none=True, mode="json") for t in tools]
+    assert len(json.dumps(listed, separators=(",", ":"))) < 6_000
+    for tool in listed:
+        assert tool["outputSchema"] == {"type": "object"}
+        assert "title" not in json.dumps(tool["inputSchema"])
+
+
 async def test_the_server_describes_itself(server):
     async with Client(server) as client:
         assert "does not sell" in client.instructions
@@ -176,6 +188,67 @@ async def test_search_refuses_bad_input(server, backend, arguments):
         result = await client.call_tool("search_products", arguments)
     assert result.is_error
     assert backend.calls == []
+
+
+@pytest.mark.parametrize(
+    "tool, arguments, message",
+    [
+        ("search_products", {"query": "lm358", "limit": 26}, "limit must be between 1 and 25."),
+        ("search_products", {"query": "lm358", "offset": -1}, "offset must be between 0 and 200."),
+        (
+            "search_products",
+            {"query": "x" * 201},
+            "query must be at most 200 characters.",
+        ),
+        (
+            "search_products",
+            {"query": "lm358", "category": "ics"},
+            "category must be a ref like 'tools:measurement' from list_categories.",
+        ),
+        (
+            "search_products",
+            {"query": "lm358", "sort": "random"},
+            "sort must be one of: relevance, price_asc, price_desc, most_shops, recently_checked.",
+        ),
+        (
+            "search_products",
+            {"query": "lm358", "limit": "many"},
+            "limit must be a whole number.",
+        ),
+        (
+            "search_products",
+            {"query": "lm358", "min_price": 2e9},
+            "min_price must be between 0 and 100000000.",
+        ),
+        (
+            "get_product",
+            {"product_id": 123},
+            "product_id must be the id from search_products results or a makhzan product URL.",
+        ),
+        (
+            "get_product",
+            {},
+            "product_id is required: the id from search_products results or a makhzan product URL.",
+        ),
+        (
+            "get_product",
+            {"product_id": "abc"},
+            "'abc' is not a product id; ids come from search_products results.",
+        ),
+        (
+            "get_product",
+            {"product_id": "8f6a1f4e-1111-4a3b-9c1d-999999999999"},
+            "No product with id 8f6a1f4e-1111-4a3b-9c1d-999999999999; ids come from "
+            "search_products results.",
+        ),
+        ("get_shop", {"slug": "nope"}, "No shop 'nope'; shop slugs come from list_shops."),
+        ("get_shop", {"slug": "a b"}, "slug must be a shop slug from list_shops."),
+    ],
+)
+async def test_errors_are_one_plain_sentence(server, backend, tool, arguments, message):
+    async with Client(server) as client:
+        result = await client.call_tool(tool, arguments)
+    assert error_text(result) == message
 
 
 async def test_an_unknown_category_suggests_the_right_one(server, backend, db):

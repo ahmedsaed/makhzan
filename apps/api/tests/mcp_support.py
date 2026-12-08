@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-import jsonschema
+from app.mcp import shapes
 from app.mcp.ratelimit import Limiter, Limits, MemoryCounter
 from app.mcp.server import create_server
 
@@ -67,16 +67,21 @@ def make_server(**limits):
     return create_server(site_url=SITE, limiter=memory_limiter(**limits))
 
 
-async def output_schema_of(client, name: str) -> dict:
-    tools = (await client.list_tools()).tools
-    return next(t for t in tools if t.name == name).output_schema
+#: The full shape of each tool's result (tools/list advertises only "an object").
+MODELS = {
+    "search_products": shapes.SearchResult,
+    "get_product": shapes.Product,
+    "list_categories": shapes.CategoryList,
+    "list_shops": shapes.ShopList,
+    "get_shop": shapes.Shop,
+}
 
 
 async def call(client, name: str, arguments: dict | None = None):
-    """Call a tool; check a successful result against the tool's outputSchema."""
+    """Call a tool; check a successful result against its full output model."""
     result = await client.call_tool(name, arguments or {})
     if not result.is_error:
-        jsonschema.validate(result.structured_content, await output_schema_of(client, name))
+        MODELS[name].model_validate(result.structured_content)
     return result
 
 
