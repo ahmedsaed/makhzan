@@ -22,12 +22,26 @@ This file starts at `1.0.0`. Everything before it is in the git history and
 
 - All the filters are in one place: the filter button at the end of the search
   field, its badge counting the filters in use. It opens one panel (a sheet from
-  the bottom on a phone): what you are searching in, the category, In stock and
-  Checked recently, Sold by 2+ shops, and the price. Untick a shop, department or
-  category to search wider. Nothing changes until you press Show results, which
-  searches the words in the field with the filters together. The filter chips
-  above the results and the "Category, price" side panel are gone; the sort and
-  list/grid stay above the results. This works with JavaScript off.
+  the bottom on a phone): the shop you are searching in, In stock and Checked
+  recently, Sold by 2+ shops, the price, and the category. Pick "All departments"
+  or a wider place, or untick the shop, to search wider. Nothing changes until you
+  press Show results or close the panel, which searches the words in the field
+  with the filters together; closing it without changing anything just closes it.
+  The filter chips above the results and the "Category, price" side panel are
+  gone; the sort and list/grid stay above the results. This works with JavaScript
+  off.
+- Picking a category works the same on every page that lists products: search,
+  departments, categories and shops all have the same category tree in the
+  filters panel, with every department, group and category, so you can narrow to
+  a whole department or a group too. Its counts are how many of your current
+  results each one holds.
+- On a phone, a "Bearings · Filters" button at the bottom of every list opens the
+  filters, on search and shop pages too. It replaces the Browse button and its
+  sheet.
+- Searching or filtering on a department, category or shop page stays on that
+  page instead of moving you to the search page.
+- The category list beside a department page keeps your filters and search when
+  you follow its links, and counts what they leave.
 
 ### Fixed
 
@@ -37,6 +51,10 @@ This file starts at `1.0.0`. Everything before it is in the git history and
   field says so ("Search in Bearings"). In stock, Checked recently, 2+ shops and
   the sort are kept too; a price range you did not just set is not.
 - Department and shop pages have one search box, not two.
+- The category list in the filters no longer stops at 100 categories.
+- The search page's heading names the category you narrowed to.
+- The count under a department or category name now matches the products listed
+  below it.
 
 ## [1.0.0] — 2026-12-08
 

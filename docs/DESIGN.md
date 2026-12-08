@@ -86,12 +86,25 @@ search's scope. The placeholder says where the search will look ("Search in Bear
 The scope and the standing filters — In stock, Checked recently, 2+ shops, the sort — are
 the filters panel's controls in their current state (below), every one of them part of the
 header's form, so a new search typed in the field keeps them unless the visitor changes them
-in the panel: unticking the shop, department or category there is how a search goes wider.
+in the panel: picking a wider place in its category tree ("All departments", or the
+department above a category) or unticking the shop is how a search goes wider.
 The price range and the page belonged to the last results: the page is never carried, and
 with JavaScript a price the visitor did not just set in the panel is left behind when they
 type new words and press Enter (without JavaScript it is kept). A search from the Resistors
 page once searched all of Electronics, and one from a filtered /search kept only the query.
 The scope was a chip beside the field with a ✕ until December 2026; the panel replaced it.
+
+**It stays where you are, too** (the owner's decision, December 2026; `searchTarget` in
+`lib/filters.ts`). With JavaScript, Enter in the field, Show results and closing the panel
+go to the page the visitor is on when that page can show the result: a department, group or
+category page takes `q` and the filters on its own path (`/departments/tools/calipers?q=…`),
+and a place picked in the panel inside a department goes to that place's page; a shop's page
+takes `q` and a category (`/shops/{shop}?q=…&category=…`) while the shop stays ticked.
+Anything else (no place, a shop unticked, a shop with a department picked) goes to /search.
+No new indexed URLs: a department page's canonical is its bare path, whatever the query
+string. Without JavaScript the form submits to its action, /search, which is fine; the
+picker's `place` is turned into `domain` or `category` there by a redirect, so the URL
+contract is unchanged.
 
 The field is the layout's `@search` slot, rendered on the server by the page's own route
 under `app/(site)/@search` from its params and the names the page already fetches, so the
@@ -102,47 +115,77 @@ site drops the shop's scope.
 **Filters live in one place** (the owner's decision, December 2026;
 `components/filters-panel.tsx`). Every page that lists products is the same product index
 with filters on one URL contract (`lib/results-query.ts`): a category page is `domain` and
-`category`, a shop page `shop`. So every filter is in one panel, opened by a **filter
-button at the end of the header's search field**: a funnel in a 44px square inside the
-field's border, behind a hairline, with a `chip-on` badge counting the filters in force —
-each level the page is narrowed to, 2+ shops, a price range (one, whatever its ends), and In
-stock or Checked recently set against the page's own default — named "Filters, 2 in use".
+`category`, a shop page `shop`. So every filter is in one panel, the same on every one of
+those pages, opened by a **filter button at the end of the header's search field** (and on a
+phone by the pill, below): a funnel in a 44px square inside the field's border, behind a
+hairline, with a `chip-on` badge counting the filters in force, named "Filters, 2 in use".
 There is no filter button on the home page, on pages that list nothing, or on the search
 landing page.
 
-The panel, in this order: **Searching in**, a checkbox per level the page is narrowed to,
-broadest first, each with its kind ("Shop", "Department", "Category") in `ink-2`; unticking
-widens the search, and unticking a department unticks the category inside it (with
-JavaScript; without it, what is ticked is what is sent). **Availability**: In stock and
-Checked recently ("last 45 days"), both ticked by default except Checked recently on a stale
-shop's page (C2b). **Shops**: Sold by 2+ shops. **Price, EGP**: Min and Max. On search and a
-shop's page, **Category**: "Any category" and then each department as a small heading with its
-line icon, its categories indented under it on a hairline, each with its icon and the count
-it would give (from the results' facets, the search run without the picked category), as a
-radio group; on department, group and category pages the tree navigates, so the category is a
-level of "Searching in" instead. One **Show results** (`action`, full width) applies all of
-it, with the words in the field, as one GET to /search; nothing applies before it. The sort
-is not in the panel: it stays in the results' toolbar.
+**The badge counts filters, not the page** (`filtersInForce`, one rule for every page type).
+It counts the place (department, group or category: one, however deep) unless it is the
+page's own place, the shop unless it is the page's own shop, 2+ shops, a price range (one,
+whatever its ends), and In stock or Checked recently set against the page's own default. So
+the Bearings page with nothing else set says "Filters"; the Seals & Bearings page with
+Bearings picked, or /search?category=…, says "Filters, 1 in use"; a shop's page says
+"Filters" until something is set on it.
 
-On a phone (below `md`) the panel is a bottom sheet drawn like the Browse sheet: `surface`,
-a hairline on top, rounded top corners, a handle, the heading "Filters" and a 44px Close,
-rows as 44px `tint` buttons with 8px corners, the same 250ms rise and backdrop (`ink` at
-40%), at most 85% of the screen with its middle scrolling and Show results always in view,
-and the page behind it does not scroll. From `md` it hangs 6px under the field, as wide as
-the field (at least 26rem), in a bordered `surface` panel with 36px rows and no backdrop,
-two columns when there is a Category list (the filters on the left, the categories on the
-right); where anchor positioning is missing it is centred on the screen instead.
+The panel, in this order: **Searching in**, on a shop's page and a search scoped to a shop
+only, the shop as a checkbox with its kind in `ink-2` (unticking it searches every shop).
+**Availability**: In stock and Checked recently ("last 45 days"), both ticked by default
+except Checked recently on a stale shop's page (C2b). **Shops**: Sold by 2+ shops. **Price,
+EGP**: Min and Max. **Category**: one tree picker (`components/place-tree.tsx`), drawn like
+the department pages' browse tree: "All departments", then every department with its line
+icon, its groups with their object icons, and their categories with their symbols, each with
+its count, departments and groups folding by their own 44px funnel (a chevron from `md`).
+Every row is a radio of one group named "Category" (`place`), so a whole department or a
+group is as pickable as a category; the pick is a 2px `chip-on` outline and bold, never a
+fill, and the arrow keys move between the rows in view. It opens on the page's own place,
+its branch unfolded, the rest folded. Rows with no results are left out, except the place in
+force. Without JavaScript nothing is folded (the server draws every branch open and the
+folds close on hydration), so every row can be reached. One **Show results** (`action`, full
+width) applies all of it, with the words in the field; a pick waits for it, or for the
+panel to close (below). The sort is not in the panel: it stays in the results' toolbar.
+
+**Counts are the results' facet counts, everywhere.** Each row's number is how many of the
+current results it would hold with every other filter kept and the place removed: the API's
+`category_refs` facet (a product's category and every group above it, so a group is counted
+once per product) from the same search run without `domain` and `category`. The desktop
+sidebar uses the same numbers, and the heading count under the name is the page's own
+place's facet count, the same number its row shows and the toolbar's total, so a page never
+says "1,580 products" above "2 in stock". Meilisearch returns at most 100 values per facet by
+default and the taxonomy has more, which cut categories from the list; the index now allows
+500 (`FACET_MAX_VALUES`).
+
+On a phone (below `md`) the panel is a bottom sheet: `surface`, a hairline on top, rounded
+top corners, a handle, the heading "Filters" and a 44px Close, rows as 44px `tint` buttons
+with 8px corners, a 250ms rise and backdrop (`ink` at 40%), at most 85% of the screen with
+its middle scrolling and Show results always in view, and the page behind it does not
+scroll. A swipe down on its top bar moves it with the finger; let go past 80px or a quarter
+of the sheet (at most half), or with a flick faster than 0.5px/ms, and it glides out in
+180ms (`cubic-bezier(.25,.6,.4,1)`) and closes, otherwise it springs back in 380ms
+(`cubic-bezier(.3,1.35,.5,1)`). A group folds by `grid-template-rows`, `0fr` to `1fr`, in
+250ms, its rows `inert` while folded. From `md` it hangs 6px under the field, as wide as the
+field (at least 26rem), in a bordered `surface` panel with 36px rows and no backdrop, in two
+columns (the filters on the left, the category tree on the right); where anchor positioning
+is missing it is centred on the screen instead.
 
 It is a native popover (`popover="auto"`), not a modal: nothing on the page is made inert,
 Tab moves from the filter button into it, Escape, Close or a click outside close it, and
-focus returns to the button. Two HTML features join the button in the header and the panel
+focus returns to the button. **Closing applies** (the owner's decision, December 2026;
+`components/filters-popover.tsx`): with JavaScript, however it closes (Close, ✕, Escape, a
+tap outside, a swipe), if any control in it differs from when it opened the form is
+submitted as Show results would submit it; if nothing changed (or a change was undone) it
+only closes, so a stray tap outside costs nothing. Show results and Enter submit once, never
+again on their own close. A price the browser refuses (below 0) opens the panel again on the
+field instead of being lost. Without JavaScript closing only closes; Show results applies. Two HTML features join the button in the header and the panel
 the page draws (it has the names, the counts and its own defaults), so all of it works with
 JavaScript off: the button opens the panel by `popovertarget`, and every control in it
 belongs to the header's form by `form="site-search"`. A default-on checkbox submits both
 ways: ticked, its value comes before an always-present hidden "everything" value of the same
 name, and the URL contract reads the first (`in_stock=true&in_stock=all` is in stock only,
 `in_stock=all` everything). With JavaScript the header writes the shortest URL that means
-the same (`normalizeSearch`) and navigates inside the app. Show results with no words and
+the same (`normalizeSearch`) and navigates inside the app, to the page it stays on (above). Show results with no words and
 nothing narrowing lists every product (`?all=1`), not the landing page. The chip bar under
 the heading, the "Category, price" rail and its phone sheet, the Price chip and the
 active-filter ✕ chips are gone.
@@ -488,54 +531,29 @@ place by a chevron to its categories with their symbols and counts (the chevron 
 outlined in `chip-on` and bold, never filled (`aria-current="page"`); its group starts
 expanded, the others collapsed. A group holding one category links straight to it (only
 when their counts agree: no product is filed on a group today, but one that was would make
-the category only part of it). Empty branches are left out. The main column has the way
+the category only part of it). Empty branches are left out. The counts are the results'
+facet counts ("Counts are the results' facet counts", above), so with In stock on a group
+of out-of-stock parts says 0; it stays listed, since the sidebar is the department's
+structure and is crawled. Every link keeps the filters in force and the words searched
+(the place, shop and page are dropped), so moving through the tree never loses them; a
+link carrying any is `rel="nofollow"`, the bare one stays the canonical path. The main column has the way
 back ("All departments") or the breadcrumb, the name and its count, then the products
 straight away under the results' toolbar, so no page here is a dead-end list of links. In a department whose icons are not
 drawn yet the categories are plain and the groups keep the department's line icon.
 
-On a phone (below `md`) there is no category row at all. A floating pill at the bottom
-centre, clear of the home bar, names the place, "Resistors · Browse" (or the group or
-department), and opens the same tree as a bottom sheet (`components/browse-sheet.tsx`),
-the current group expanded. The sheet is a modal `<dialog>` named by its heading, so focus stays in it while it is open; it
-locks the page's scroll, closes on a swipe down, a tap outside it, Escape, Close or the
-choice of a link, and then puts focus on the pill itself, whatever had it before (Safari
-and Firefox on macOS do not focus a link on click, so the dialog's own restore would land on
-the page's body). It also closes when the window widens past `md`,
-where the sidebar takes over. The pill slides away while the page scrolls down
-and comes back on any scroll up or on keyboard focus; under `prefers-reduced-motion` it
-just shows and hides. The results end with room for it, so it never covers the last card.
-It is outlined, with no shadow. With JavaScript off it is a link to the page's own tree,
-which then shows on a phone too.
-
-**The sheet's look and motion** (the owner's sheet-motion mockup, option A with the funnel,
-18 November 2026; the desktop sidebar keeps its plain rows and chevrons). Every row is a
-button on the `tint` token: 44px tall, 8px corners, its icon, name and count (counts in
-`ink-2`, which keeps 4.5:1 on the tint where `ink-3` does not). A group is two such
-buttons in one row, 6px apart with no divider: its name, which leads to the group, and a
-44px control with a funnel icon (the category icons' style: 24 grid, 1.5 stroke, round
-caps, no fill), named "Subcategories of {group}", with `aria-expanded` and
-`aria-controls`. While the group is open the control fills solid in `chip-on` (150ms).
-Its categories are the same buttons, indented under it, and "All of {department}" at the
-top is one too. A group the tree collapses to one link (no stocked categories, or exactly
-one equal to the group) keeps the same two buttons and widths: its name leads where it
-always did, and the funnel is a disabled button (dimmed: `ink-3` on a half-strength tint,
-no pointer, out of the tab order, no `aria-expanded`), named "No subcategories in
-{group}". The place you are is a 2px `chip-on` outline, never a fill, on whichever button
-it is; on a group's own page, its name button. Under keyboard focus the current item, in the
-sheet and the sidebar alike, shows the site's focus ring (`link`, 2px out) instead, since the
-two are the same CSS outline.
-
-The sheet rises over 250ms (`cubic-bezier(.2,.8,.2,1)`) as its backdrop fades in, and sinks
-over 200ms (`cubic-bezier(.4,0,1,1)`) before the dialog closes; Escape, a tap outside, Close
-and a link all close it that way. A swipe on the handle moves it with the finger and thins
-the backdrop; let go past 80px or a quarter of the sheet (at most half), or with a flick
-faster than 0.5px/ms, and it glides out at the finger's speed in 120 to 240ms
-(`cubic-bezier(.25,.6,.4,1)`); otherwise it springs back in 380ms with a slight overshoot
-(`cubic-bezier(.3,1.35,.5,1)`). A group opens by `grid-template-rows` from `0fr` to `1fr` in
-250ms, nothing measured; its categories stay in the page while folded (server rendered,
-crawlable) but `inert`. Under `prefers-reduced-motion` all of it is instant, the backdrop
-included (`*::backdrop` is in the global rule), and closing never waits for an animation;
-the drag still follows the finger. Widening past `md` closes it at once.
+On a phone (below `md`) there is no sidebar and no category row. A floating pill at the
+bottom centre, clear of the home bar, names the place and opens the filters panel by
+`popovertarget` (`components/filters-pill.tsx`), with the same badge as the funnel:
+"Resistors · Filters", "Seals & Bearings · Filters", "Shop A · Filters", "“relay” ·
+Filters", "All products · Filters". The pill is on every page that lists products (search,
+department, group, category, shop), and the panel's category tree is how a phone moves
+through the departments, as the sidebar is from `md`. The pill slides away while the page
+scrolls down and comes back on any scroll up or on keyboard focus; under
+`prefers-reduced-motion` it just shows and hides. The results end with room for it, and the
+footer with more, so it never covers the last card or the footer's links. It is outlined,
+with no shadow, and works with JavaScript off. The Browse pill and its `<dialog>` sheet
+(and their no-JS `#browse-tree` link) were replaced by it in December 2026: two sheets, one
+navigating and one filtering, picked categories two ways.
 
 All departments (`/departments`) is a directory, full width, largest department
 first. A department with 10% or more of all products (three today) is a full-width block listing every
@@ -555,8 +573,9 @@ On desktop the band uses the full width: the name on the left, tiles and "Visit"
 on the right, the note across, then the bar and the crawl line on the left beside
 Contact on the right. Below it the page is search scoped to the
 shop, on the same URL (`/shops/{shop}?category=…`): toolbar, list/grid,
-paging, and the filters panel, the shop ticked under "Searching in" (Show results
-searches /search with it, and unticking it searches every shop). A shop whose own data is stale shows its products anyway (C2b): the visitor
+paging, and the filters panel, the shop ticked under "Searching in" (Show results stays on
+the shop's page, with `q` and a category; unticking the shop searches every shop on
+/search). A query on the shop's page reads "Products matching “q”" over the list. A shop whose own data is stale shows its products anyway (C2b): the visitor
 asked for that shop and the note already says the data is old, while hiding them would
 empty the page, or leave only what a fresher shop also sells. Ticking "Checked recently"
 in the panel still hides them (`?stale=hide`). A search within the shop follows the same rule.
@@ -825,7 +844,7 @@ Each is meant to be checked by a test.
 - **S1** Colours come only from the tokens above; no literal colours in components.
 - **S2** Text meets 4.5:1 against its background in both themes (3:1 at 24px and up).
 - **S3** Prices use tabular figures; part numbers use the monospace face.
-- **S4** Touch targets are at least 44px on phones; no horizontal scroll at 320px (checked at 320, 375 and 390px on department pages). A row that scrolls sideways inside itself (a product's shop tabs) is not page scroll; it keeps its items' 44px inside its own box. The phone's Browse pill and every row of its sheet are 44px, and so are the header's filter button and every row and button of the filters sheet.
+- **S4** Touch targets are at least 44px on phones; no horizontal scroll at 320px (checked at 320, 375 and 390px on department pages). A row that scrolls sideways inside itself (a product's shop tabs) is not page scroll; it keeps its items' 44px inside its own box. The phone's filters pill is 44px, and so are the header's filter button and every row, fold and button of the filters sheet.
 - **S5** Photos are contained in a white frame in both themes; never cropped.
 - **S6** Every shop photo carries, in its bottom-left corner, a badge naming the shop it comes from: an element drawn over the `<img>`, never a change to the image (the photo stays the shop's own file, decision 0003). It is `aria-hidden`, with the shop in the alt text ("<title> — photo from <shop>"). Never on the no-photo placeholder. Frames under 96px (the 72px list-row thumbnail) carry none, and say whose photo it is in alt and title; 96–119px frames carry a compact one.
 - **S7** Every category icon is drawn to the style guide (Category icons): viewBox `0 0 24 24`, stroke width 1.5, round caps and joins, no fill but `none` or `currentColor`, plain shapes with no styling of their own, on the grid. Icons are keyed by `domain:slug`. Every group and category in a department's taxonomy has an icon, and no icon exists for a ref no taxonomy has. Shapes, curves and arcs stay inside the live area (a category's straight leads may reach the edge), and the 17 department tiles are held to the same.
