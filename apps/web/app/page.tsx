@@ -5,6 +5,7 @@ import {
   HomeStats,
   HomeDepartments,
   HowItWorks,
+  ProductRow,
   SeveralShops,
 } from "@/components/home-sections";
 import { Container } from "@/components/section";
@@ -12,12 +13,21 @@ import { SearchField } from "@/components/search-field";
 import { SiteHeader } from "@/components/site-header";
 import type { Metadata } from "next";
 
-import { fetchCategories, fetchStats, fetchSuppliers, searchProducts } from "@/lib/api";
+import {
+  fetchCategories,
+  fetchHomeChanges,
+  fetchHomeShelves,
+  fetchStats,
+  fetchSuppliers,
+  searchProducts,
+  type HomeChangeKind,
+} from "@/lib/api";
 import { TAGLINE } from "@/lib/brand";
 import { formatCount } from "@/lib/format";
-import { departmentCards } from "@/lib/home";
+import { departmentCards, pageRows, ROW_SIZE } from "@/lib/home";
 import { homeDescription, homeJsonLd, pageMetadata } from "@/lib/metadata";
 import { jsonLdText } from "@/lib/product";
+import { routes } from "@/lib/routes";
 import { listedShops } from "@/lib/shops";
 import { absoluteUrl } from "@/lib/site";
 import { departmentSummaries } from "@/lib/departments";
@@ -28,15 +38,25 @@ export async function generateMetadata(): Promise<Metadata> {
   return pageMetadata({ description: homeDescription(stats), path: "/", ownCard: true });
 }
 
-/** Products in the "sold by several shops" strip: one row of six on desktop. */
-const SEVERAL_SHOPS = 6;
+/** Candidates fetched per row: twice a row, so a row can still fill after
+ *  the rows above it have taken their products. */
+const CANDIDATES = ROW_SIZE * 2;
+
+/** The change rows, in page order. None has "See all": no page lists them. */
+const CHANGE_ROWS: { kind: HomeChangeKind; id: string; title: string }[] = [
+  { kind: "price_drop", id: "lower-prices", title: "Lower prices this week" },
+  { kind: "back_in_stock", id: "back-in-stock", title: "Back in stock" },
+  { kind: "new", id: "newly-listed", title: "Newly listed" },
+];
 
 /**
  * Two jobs: take a query from someone who knows what they want, and show a
  * first-time visitor what makhzan is and what is in it without their having to
  * search. A headline, one large search with example queries, the totals; then
- * the departments and their biggest categories, products several shops sell, the
- * shops themselves, how it works, and a word for shop owners.
+ * the departments and their biggest categories; rows of products (lower prices
+ * this week, back in stock, newly listed, sold by several shops, then three
+ * category shelves the API picks by rule each week); the shops themselves, how
+ * it works, and a word for shop owners. No product appears twice (`pageRows`).
  *
  * Desktop uses the full container: the hero sits beside "How makhzan works",
  * and every section below spans the width. Phones read top to bottom, with the
@@ -47,7 +67,7 @@ const SEVERAL_SHOPS = 6;
  * a working search box.
  */
 export default async function HomePage() {
-  const [categories, stats, shops, several] = await Promise.all([
+  const [categories, stats, shops, several, shelves, ...changes] = await Promise.all([
     fetchCategories().catch(() => []),
     fetchStats().catch(() => null),
     fetchSuppliers().catch(() => null),
@@ -56,13 +76,22 @@ export default async function HomePage() {
       minSuppliers: 2,
       inStock: true,
       sort: "supplier_count:desc",
-      limit: SEVERAL_SHOPS,
+      limit: CANDIDATES,
     }).catch(() => null),
+    fetchHomeShelves(CANDIDATES).catch(() => null),
+    ...CHANGE_ROWS.map((row) => fetchHomeChanges(row.kind, CANDIDATES).catch(() => null)),
   ]);
   const rows = departmentSummaries(categories);
   const cards = departmentCards(categories);
   const listed = shops ? listedShops(shops) : [];
   const now = new Date();
+  const shelfList = shelves?.shelves ?? [];
+  const [lower, back, fresh, severalRow, ...shelfRows] = pageRows([
+    ...changes.map((found) => ({ hits: found?.hits ?? [] })),
+    { hits: several?.hits ?? [], always: true },
+    ...shelfList.map((shelf) => ({ hits: shelf.hits })),
+  ]);
+  const changeRows = [lower, back, fresh];
 
   return (
     <>
@@ -104,10 +133,34 @@ export default async function HomePage() {
             </div>
           )}
 
-          {several && several.hits.length > 0 && (
+          {CHANGE_ROWS.map(
+            (row, i) =>
+              changeRows[i].length > 0 && (
+                <div key={row.id} className="lg:col-span-2">
+                  <ProductRow id={row.id} title={row.title} hits={changeRows[i]} now={now} />
+                </div>
+              ),
+          )}
+
+          {several && severalRow.length > 0 && (
             <div className="lg:col-span-2">
-              <SeveralShops hits={several.hits} total={several.total} now={now} />
+              <SeveralShops hits={severalRow} total={several.total} now={now} />
             </div>
+          )}
+
+          {shelfList.map(
+            (shelf, i) =>
+              shelfRows[i].length > 0 && (
+                <div key={shelf.ref} className="lg:col-span-2">
+                  <ProductRow
+                    id={`shelf-${shelf.ref.replace(":", "-")}`}
+                    title={shelf.name}
+                    hits={shelfRows[i]}
+                    more={routes.category(shelf.ref)}
+                    now={now}
+                  />
+                </div>
+              ),
           )}
 
           {listed.length > 0 && (

@@ -148,7 +148,13 @@ const HOME_DEPARTMENTS = 8;
  * from `md` each department is a card whose biggest categories are links, four
  * across on a desktop, so the catalogue's shape fills the page.
  */
-export function HomeDepartments({ cards, rows }: { cards: DepartmentCard[]; rows: DepartmentSummary[] }) {
+export function HomeDepartments({
+  cards,
+  rows,
+}: {
+  cards: DepartmentCard[];
+  rows: DepartmentSummary[];
+}) {
   const shown = cards.slice(0, HOME_DEPARTMENTS);
   const rest = cards.slice(HOME_DEPARTMENTS);
   return (
@@ -270,6 +276,43 @@ export function SeveralShops({
 
 // --------------------------------------------------------------------------- //
 
+/**
+ * A row of products under a heading, with "See all" only where a page shows
+ * the rest (a category shelf's category), and nothing else: no lead, no count.
+ * The cards are the site's ordinary result cards, in the same grid as "Sold by
+ * several shops": six from `lg`, three from `sm`, four (two rows) on phones.
+ */
+export function ProductRow({
+  id,
+  title,
+  hits,
+  more,
+  now,
+}: {
+  id: string;
+  title: string;
+  hits: SearchHit[];
+  more?: string;
+  now: Date;
+}) {
+  return (
+    <section aria-labelledby={`${id}-heading`} data-home-section={id}>
+      <SectionHead
+        id={`${id}-heading`}
+        title={title}
+        more={more ? { href: more, label: "See all" } : undefined}
+      />
+      <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6 max-sm:[&>li:nth-child(n+5)]:hidden">
+        {hits.map((hit) => (
+          <ResultCard key={hit.id} hit={hit} now={now} />
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+// --------------------------------------------------------------------------- //
+
 /** Every listed shop: what it carries, how much, and how fresh it is (F1, F2). */
 export function HomeShops({ shops, now }: { shops: ShopSummary[]; now: Date }) {
   return (
@@ -371,9 +414,7 @@ export function HomeStats({
     stats && { label: "shops", value: stats.suppliers, href: routes.shops() },
     departments > 0 && { label: "departments", value: departments, href: routes.departments() },
     stats && { label: "categories", value: stats.categories, href: routes.departments() },
-  ].filter((figure): figure is { label: string; value: number; href: string } =>
-    Boolean(figure),
-  );
+  ].filter((figure): figure is { label: string; value: number; href: string } => Boolean(figure));
   if (figures.length === 0) return null;
   return (
     <ul

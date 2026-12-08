@@ -131,6 +131,54 @@ const HIT_2 = {
   supplier_name: "Shop B",
 };
 
+/**
+ * The homepage's rows (`/home/changes`, `/home/shelves`): six lower prices,
+ * four back in stock, two newly listed (too few for a row) and one shelf. Ids
+ * of their own, so none collides with the "several shops" product.
+ */
+const homeHits = (prefix, title, n) =>
+  Array.from({ length: n }, (_, i) => ({
+    ...HIT_2,
+    id: `${prefix}-${i + 1}`,
+    part_number: null,
+    title_en: `${title} ${i + 1}`,
+    supplier_name: i % 2 ? "Shop B" : "Shop A",
+    min_price: 40 + i,
+    max_price: 40 + i,
+  }));
+
+const HOME_CHANGES = {
+  price_drop: homeHits("drop", "Cheaper part", 6),
+  back_in_stock: homeHits("back", "Restocked part", 4),
+  new: homeHits("new", "New part", 2),
+};
+
+function homeChanges(url) {
+  const kind = url.searchParams.get("kind");
+  if (!(kind in HOME_CHANGES)) return [422, { detail: "unknown kind" }];
+  return [
+    200,
+    {
+      kind,
+      since: "2026-12-01T03:00:00Z",
+      until: "2026-12-08T03:00:00Z",
+      hits: HOME_CHANGES[kind],
+    },
+  ];
+}
+
+const HOME_SHELVES = {
+  week: "2026-W50",
+  shelves: [
+    {
+      ref: "tools:calipers",
+      name: "Calipers",
+      domain: "tools",
+      hits: homeHits("cal", "Caliper", 6),
+    },
+  ],
+};
+
 const SUPPLIER = {
   id: "sup-1",
   slug: "shop-a",
@@ -346,6 +394,8 @@ const server = createServer((req, res) => {
   }
   const credited = photoShopRoute(url, PORT);
   if (credited) return send(...credited);
+  if (path === "/home/changes") return send(...homeChanges(url));
+  if (path === "/home/shelves") return send(200, HOME_SHELVES);
   if (path === "/stats") return send(200, { products: 57207, suppliers: 8, categories: 249 });
   if (path === "/categories") {
     const domain = url.searchParams.get("domain");

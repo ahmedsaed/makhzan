@@ -62,3 +62,27 @@ export function departmentCards(categories: Category[], perDepartment = 4): Depa
         })),
     }));
 }
+
+/** Cards in a homepage product row: one row of six on desktop. */
+export const ROW_SIZE = 6;
+/** A row with fewer cards than this is left out rather than shown half empty. */
+export const ROW_MIN = 4;
+
+/**
+ * Each row's cards, top to bottom, so that no product appears twice on the
+ * page: a row skips what the rows above it show, then takes the first
+ * `ROW_SIZE`. A row left with fewer than `ROW_MIN` comes back empty (the page
+ * leaves it out) and claims nothing, so the rows below may use its products.
+ * Rows marked `always` are kept however few they hold ("Sold by several
+ * shops", as before these rows existed). The API has already capped each
+ * row at two products per shop; dropping products keeps that true.
+ */
+export function pageRows<T extends { id: string }>(rows: { hits: T[]; always?: boolean }[]): T[][] {
+  const shown = new Set<string>();
+  return rows.map(({ hits, always }) => {
+    const row = hits.filter((hit) => !shown.has(hit.id)).slice(0, ROW_SIZE);
+    if (row.length < (always ? 1 : ROW_MIN)) return [];
+    for (const hit of row) shown.add(hit.id);
+    return row;
+  });
+}
