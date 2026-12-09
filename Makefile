@@ -32,7 +32,7 @@ export PYTHONPATH := $(PRIVATE_CONFIG)$(if $(PYTHONPATH),:$(PYTHONPATH))
 PRIVATE_TESTS := $(wildcard $(PRIVATE_CONFIG)/tests)
 endif
 
-.PHONY: help setup infra migrate deps test test-ingestion test-api test-worker test-fetcher lint fmt api mcp web worker ingest sources status freshness probe reindex regroup-dry-run retire-redirects reports overrides categories-seen ai broker admin pause db-pull db-load db-refresh deploy clean
+.PHONY: help setup infra migrate deps test test-ingestion test-api test-worker test-fetcher lint fmt api mcp web worker ingest sources status freshness probe reindex regroup-dry-run retire-redirects reports overrides categories-seen search-quality ai broker admin pause db-pull db-load db-refresh deploy clean
 
 help:  ## Show this help
 	@grep -hE '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN{FS=":.*?## "}{printf "  \033[36m%-10s\033[0m %s\n", $$1, $$2}'
@@ -130,6 +130,9 @@ freshness:  ## Requests, staleness, changes found, false archivals per source (A
 # Sends real requests to every enabled source (read-only, 15 s apart per host).
 probe:  ## Ask each supplier what it thinks of each crawler identity (ARGS="--source x")
 	cd apps/ingestion && $(RUN_ENV) poetry run python -m worker.probe $(ARGS)
+
+search-quality:  ## Score search against the judged queries: make search-quality [API=https://makhzan.merope.dev/api] [ARGS="--json run.json"]
+	python3 apps/api/search_quality/evaluate.py --api $(or $(API),http://localhost:8000) $(ARGS)
 
 reindex:  ## Rebuild products and the search index from the database
 	cd apps/ingestion && $(RUN_ENV) poetry run python -m worker.regroup
