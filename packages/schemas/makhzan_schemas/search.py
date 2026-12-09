@@ -44,8 +44,12 @@ MEMBER_ATTRIBUTES = [
     "member_part_numbers",
 ]
 
+#: Searched, never shown: the member arrays, and the category's Arabic name
+#: (its English name, `category_name`, is shown on the result card too).
+SEARCH_ONLY_ATTRIBUTES = [*MEMBER_ATTRIBUTES, "category_name_ar"]
+
 #: What a search hit returns (`attributesToRetrieve`): every document field but
-#: the member arrays, which exist to be searched, not shown. Listing every
+#: `SEARCH_ONLY_ATTRIBUTES`, which exist to be searched, not shown. Listing every
 #: listing's title on every hit would multiply the payload for nothing a result
 #: card displays, and leaving them out here costs the query path nothing, where
 #: stripping them from the hits afterwards would be Python over every result.
@@ -92,7 +96,8 @@ IDENTIFIER_ATTRIBUTES = ["part_number", "member_part_numbers"]
 def _searchable_attributes(own: Iterable[str]) -> list[str]:
     """The product's own attributes in its profile's order, each member array
     straight after the last of its own kind: the product's titles, then the
-    members' titles, then brands, and the members' codes last.
+    members' titles, then the category's names (English and Arabic), then the
+    brands, and the members' codes last.
 
     The default domain's profile says the product's `part_number` ranks first
     (electronics search is identifier-driven); that holds only for identifier
@@ -103,7 +108,7 @@ def _searchable_attributes(own: Iterable[str]) -> list[str]:
     for attr in own:
         order.append(attr)
         if attr == "title_ar" or (attr == "title_en" and "title_ar" not in own):
-            order += ["member_titles_en", "member_titles_ar"]
+            order += ["member_titles_en", "member_titles_ar", "category_name", "category_name_ar"]
         elif attr == "brand":
             order.append("member_brands")
     order += [a for a in MEMBER_ATTRIBUTES if a not in order]
@@ -111,10 +116,10 @@ def _searchable_attributes(own: Iterable[str]) -> list[str]:
 
 
 # Order matters: earlier attributes rank higher. The product's own attributes
-# come from the default domain's profile; the member arrays follow their own
-# kind (`_searchable_attributes`). Meilisearch's `attribute` rule comes after
-# `words`, `typo` and `proximity`, so the order breaks ties between equally
-# good matches: a member's title that holds the query's words closer together
+# come from the default domain's profile; the member arrays and the category's
+# names follow their own kind (`_searchable_attributes`). Meilisearch's
+# `attribute` rule comes after `words`, `typo` and `proximity`, so the order
+# breaks ties between equally good matches: a member's title that holds the query's words closer together
 # still outranks a looser match in the product's own title.
 #
 # Meilisearch settings are index-wide, so this cannot yet differ per domain. A
@@ -298,6 +303,7 @@ def build_product_document(
     image_shop: dict | None = None,
     min_price_shop: dict | None = None,
     members: Iterable[MemberText] = (),
+    category_name_ar: str | None = None,
 ) -> dict:
     """Project a Product (with its aggregates) into a flat Meilisearch document.
 
@@ -321,7 +327,9 @@ def build_product_document(
 
     `members` is the text of each of the product's **active** listings, the
     representative included (`member_fields`). Searched, never displayed: the
-    API's searches retrieve only `DISPLAYED_ATTRIBUTES`.
+    API's searches retrieve only `DISPLAYED_ATTRIBUTES`. So is
+    `category_name_ar`, the category's Arabic name, which lets an Arabic query
+    ("شنيور") find products whose titles are all English.
     """
     lv = product.last_verified_at
     leaf = category_ref(category_domain or product.domain, category_slug)
@@ -338,6 +346,7 @@ def build_product_document(
         "category_ref": leaf,
         "category_refs": list(dict.fromkeys(category_refs)),
         "category_name": category_name,
+        "category_name_ar": category_name_ar,
         "supplier_name": product.supplier_name,
         "supplier_count": product.supplier_count,
         "supplier_slugs": sorted(set(supplier_slugs or [])),

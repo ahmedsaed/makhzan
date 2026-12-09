@@ -229,3 +229,62 @@ def test_a_price_on_request_offer_neither_lifts_nor_sinks_its_product(
     ids = _ids(on_request_index, "servo", sort)
     assert ids[:3] == priced
     assert set(ids[3:]) == {"asked", "asked-twice"}
+
+
+# --------------------------------------------------------------------------- #
+# The category's names: searched, ranked below every title
+# --------------------------------------------------------------------------- #
+
+CATEGORY_INDEX = f"test_category_p{os.getpid()}"
+
+
+def _filed(id_: str, title: str, category: str | None, category_ar: str | None) -> dict:
+    return {
+        "id": id_,
+        "title_en": title,
+        "category_name": category,
+        "category_name_ar": category_ar,
+        "min_price": 100,
+        "supplier_count": 1,
+        "last_verified_at": 0,
+    }
+
+
+#: A drill named for the query, a part filed with the drills whose category
+#: name alone holds the word, a drill bit named for it but filed nowhere, and a
+#: drill whose only title is Arabic.
+CATEGORY_DOCS = [
+    _filed("named", "Cordless Drill 18V Brushless", "Drills", "شنيور"),
+    _filed("filed-only", "Keyless Chuck 13mm", "Drills", "شنيور"),
+    _filed("unfiled", "Drill Bit Set 10 pcs", None, None),
+    _filed("arabic-title", "شنيور 13 مم", None, None),
+    _filed("unrelated", "Spirit Level 60cm", "Levels", "ميزان مياه"),
+]
+
+
+@pytest.fixture(scope="module")
+def category_index():
+    client = meilisearch.Client(MEILI_URL, os.environ.get("TEST_MEILI_KEY") or None)
+    ensure_index(client, CATEGORY_INDEX)
+    task = client.index(CATEGORY_INDEX).add_documents(CATEGORY_DOCS)
+    client.wait_for_task(task.task_uid, timeout_in_ms=TASK_TIMEOUT_MS)
+    yield client.index(CATEGORY_INDEX)
+    client.wait_for_task(
+        client.delete_index(CATEGORY_INDEX).task_uid, timeout_in_ms=TASK_TIMEOUT_MS
+    )
+
+
+def test_a_title_match_outranks_a_category_name_match(category_index):
+    """All three match "drill" one way or another; the chuck, which only its
+    category's name brings in, comes after both titles that say it."""
+    ids = _ids(category_index, "drill")
+    assert set(ids) == {"named", "filed-only", "unfiled"}
+    assert ids[-1] == "filed-only"
+
+
+def test_an_arabic_query_finds_english_titles_by_their_category(category_index):
+    """No English title says "شنيور"; its category's Arabic name does. The
+    product whose own title says it ranks first."""
+    ids = _ids(category_index, "شنيور")
+    assert ids[0] == "arabic-title"
+    assert set(ids) == {"arabic-title", "named", "filed-only"}

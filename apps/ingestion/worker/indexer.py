@@ -190,6 +190,7 @@ async def reindex_all(session: AsyncSession, client: meilisearch.Client) -> int:
             photo_shops.get(product.image_supplier_id),
             photo_shops.get(product.min_price_supplier_id),
             members=members.get(product.id, ()),
+            category_name_ar=cat.name_ar if cat else None,
         )
         for product, cat in rows
     ]

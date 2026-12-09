@@ -126,7 +126,8 @@ from the server's if grouping has changed since the dump was taken.
 The Meilisearch index (`products`) is a rebuildable projection of the DB, one
 document per listed product, carrying every active listing's titles, brands
 and part numbers in its `member_*` fields (`makhzan_schemas/search.py`), so a
-listing is findable whatever product it was grouped into. There is no listings
+listing is findable whatever product it was grouped into, and its category's
+English and Arabic names, searched below every title. There is no listings
 index, and nothing indexes incrementally:
 each rebuild (`rebuild_and_reindex`, `worker.regroup`) regroups and then
 rebuilds the whole index in a staging index swapped in. `make migrate` (and so
@@ -149,6 +150,24 @@ async def main():
 asyncio.run(main())
 "
 ```
+
+### Measuring search quality
+`apps/api/search_quality/queries.toml` holds real queries (the students' report,
+and representative ones per department: part numbers, generic nouns, Arabic,
+typos, brand plus type, specs) with the products a good search returns, by
+permanent product id or by category and title rule. `make search-quality`
+scores a running API against them: success@3, success@10, MRR, precision@10
+and `not_top` violations, per query and by kind and department. It is read-only,
+one request at a time, and never runs in CI.
+```bash
+make search-quality ARGS="--json before.json"          # local API on :8000
+# ... change the ranking, reindex ...
+make search-quality ARGS="--compare before.json"       # what got better or worse
+make search-quality API=https://makhzan.merope.dev/api ARGS="--delay 1"   # the live site
+```
+The local catalogue lacks the shops a dump does not carry (computer hardware is
+live-only): pass `ARGS="--skip-department computer-hardware"` there. Judgements
+are drafts (`status = "draft"`) until the owner confirms them.
 
 ## 6. API
 ```bash

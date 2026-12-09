@@ -36,6 +36,12 @@ This file starts at `1.0.0`. Everything before it is in the git history and
 
 ### Changed
 
+- **Search finds products by their category's name, in English and in Arabic.**
+  An Arabic search for a kind of tool, such as "شنيور" (drill), "صاروخ"
+  (angle grinder) or "طفاية حريق" (fire extinguisher), used to find nothing
+  where the shops list those products in English; it now finds them. A product
+  named for the words you typed still comes first.
+
 - All the filters are in one place: the filter button at the end of the search
   field, its badge counting the filters in use. It opens one panel (a sheet from
   the bottom on a phone): the shop you are searching in, In stock and Checked

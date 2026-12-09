@@ -450,14 +450,19 @@ the document also carries `member_titles_en`, `member_titles_ar`,
 `member_brands` and `member_part_numbers` (each listing's `part_number`,
 `attributes.mfr_part_number` and `attributes.adapter_part_number`), deduplicated
 and sorted (`makhzan_schemas.search.member_fields`). `searchableAttributes` is
-product part number, product titles, members' titles, brand, members' brands,
-members' part numbers; both part-number fields are `IDENTIFIER_ATTRIBUTES`,
+product part number, product titles, members' titles, the category's names
+(`category_name`, and `category_name_ar`, searched but not displayed, so an
+Arabic query finds English-titled products by what they are), brand, members'
+brands, members' part numbers; both part-number fields are `IDENTIFIER_ATTRIBUTES`,
 searched only for identifier-shaped queries. Still one document per product,
 not one per listing with `distinctAttribute`: facet counts would count
 listings, and price, stock and supplier count are product-level. All of it is
 index-time work in `reindex_all` (one batched query); a search stays one
 Meilisearch request, and `attributesToRetrieve` (`DISPLAYED_ATTRIBUTES`) keeps
-the member arrays out of the hits.
+the member arrays out of the hits. Specs and descriptions are not searched:
+measured with `make search-quality` (the judged queries in
+`apps/api/search_quality/queries.toml`), they cost more top-3 results than they
+won and doubled the index. Measure a ranking change the same way.
 
 Adding a vertical means authoring a profile (taxonomy, rules, identifier
 strategy). That domain knowledge is the real cost; the code seam is already there.
