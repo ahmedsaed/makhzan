@@ -40,9 +40,12 @@ _client: meilisearch.Client | None = None
 #: "Coreless Motor 720 with Propeller" in the top three; from 0.65 to 0.7 the
 #: scores were the same.
 INTENT_SHARE = 2 / 3
-#: Fewer strong matches than this and no category "dominates": two products
-#: in one category is a coincidence, not a pattern.
-INTENT_MIN_MATCHES = 3
+#: Fewer strong matches than this and no category "dominates": a handful of
+#: products in one category is a coincidence, not a pattern. On the 2026-12-09
+#: catalogue, 5 of the 7 matching both words of "flight controller" were flight
+#: simulator joysticks (Gamepads), and at 3 they passed the Pixhawk; from 8 no
+#: other query changed, on that catalogue or on 2026-11-26's.
+INTENT_MIN_MATCHES = 8
 #: How many of the intended category's strong matches move up. On the live
 #: site (2026-12-09) "lipo battery"'s charging cable led the in-stock results
 #: with batteries straight after it, so fewer than three would leave it in the

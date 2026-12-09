@@ -468,7 +468,7 @@ won and doubled the index. Measure a ranking change the same way.
 word query under "Best match" sends a second query in the same multi-search
 request: the strong matches (every word matched, `matchingStrategy: "all"`),
 for their category facets only. When one category or group holds more than
-two thirds of at least 3 strong matches (`infer_intent`; the most specific one
+two thirds of at least 8 strong matches (`infer_intent`; the most specific one
 that does), up to 10 of its strong matches among the first 40 results move
 ahead of the products Meilisearch ranks equal to them on `words` and `typo`:
 intent acts as a rule between `typo` and `proximity`, so "lipo battery"'s
@@ -484,7 +484,8 @@ search), and the API reports `category_intent`. It holds back for part numbers (
 empty query, a category or department filter, and any explicit sort: a sort is
 an order the visitor chose. The tunables are measured, not guessed (docs/DEV.md
 §5): at a half, "propeller" (its in-stock matches 64% Motors, motors with
-propellers among them) put a motor in its top three. The intent is only as good
+propellers among them) put a motor in its top three; under 8 matches, 5 flight
+simulator joysticks out of 7 read "flight controller" as Gamepads. The intent is only as good
 as the categories: a thin category (Drones & RC while shops are re-crawled)
 cannot dominate, and "bosch drill" reads as Drill Bits, which most products
 matching both words are. Meilisearch 1.9 rejects the client's `multi_search`

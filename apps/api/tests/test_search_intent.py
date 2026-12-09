@@ -92,6 +92,10 @@ class FakeMeili:
 
 @pytest.fixture
 def catalogue(monkeypatch):
+    # Small catalogues: three strong matches are enough to read an intent from
+    # here; the real minimum is tested on its own.
+    monkeypatch.setattr("app.search.INTENT_MIN_MATCHES", 3)
+
     def install(docs: list[Doc]) -> FakeMeili:
         fake = FakeMeili(docs)
         monkeypatch.setattr("app.search.get_client", lambda: fake)
@@ -303,6 +307,16 @@ def test_no_intent_when_no_category_dominates(catalogue):
 
     assert result["category_intent"] is None
     assert ids(result) == ["cable-0", "battery-0", "battery-1", "battery-2", "cable-1", "cable-2"]
+
+
+def test_below_the_minimum_even_a_whole_category_is_no_intent():
+    """The module's own minimum (the `catalogue` fixture lowers it)."""
+    real = search.INTENT_MIN_MATCHES
+    assert real >= 3
+    facets = {"category_ref": {"a:x": real - 1}, "category_refs": {"a:x": real - 1}}
+    assert infer_intent(facets, real - 1) is None
+    facets = {"category_ref": {"a:x": real}, "category_refs": {"a:x": real}}
+    assert infer_intent(facets, real) == "a:x"
 
 
 def test_no_intent_from_too_few_strong_matches(catalogue):

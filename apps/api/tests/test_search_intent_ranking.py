@@ -121,6 +121,8 @@ def client():
 def meili(client, monkeypatch):
     monkeypatch.setattr(search, "get_client", lambda: client)
     monkeypatch.setattr(search, "INDEX_NAME", INDEX)
+    # A handful of documents: read an intent from as few as three strong matches.
+    monkeypatch.setattr(search, "INTENT_MIN_MATCHES", 3)
     return client
 
 
