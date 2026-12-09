@@ -187,7 +187,11 @@ belongs to the header's form by `form="site-search"`. A default-on checkbox subm
 ways: ticked, its value comes before an always-present hidden "everything" value of the same
 name, and the URL contract reads the first (`in_stock=true&in_stock=all` is in stock only,
 `in_stock=all` everything). With JavaScript the header writes the shortest URL that means
-the same (`normalizeSearch`) and navigates inside the app, to the page it stays on (above). Show results with no words and
+the same (`normalizeSearch`) and navigates inside the app, to the page it stays on (above).
+Without it, /search redirects the form's own address to that same shortest one
+(`tidySearchAddress`), so the address bar and every link on the page carry
+`?q=relay&in_stock=all`, not `?q=relay&in_stock=true&in_stock=all&min_price=&max_price=`;
+an address that differs only in the order of its parameters is left alone. Show results with no words and
 nothing narrowing lists every product (`?all=1`), not the landing page. The chip bar under
 the heading, the "Category, price" rail and its phone sheet, the Price chip and the
 active-filter ✕ chips are gone.

@@ -55,6 +55,9 @@ This file starts at `1.0.0`. Everything before it is in the git history and
 
 ### Fixed
 
+- With JavaScript off, a search from the filters panel lands on a short, clean
+  address (`?q=relay&in_stock=all`) instead of one carrying every control's raw
+  value (`in_stock=true&in_stock=all&min_price=&max_price=`).
 - Sorting search results by price, number of shops or last checked now really
   orders them. "Price low first" used to show prices like 230, 23, 25, 53.79, 10,
   15; now results that match every word you typed come first, cheapest first, then

@@ -166,11 +166,19 @@ test("the scope and filters are in the server's HTML, and hold without JavaScrip
   });
   // The picker's `place` became the contract's `category` on the way.
   expect(sent.params).not.toHaveProperty("place");
-  // Without JavaScript the URL is the form's own: In stock and Checked
-  // recently send their "on" value first, read before the "all" behind it.
+  // The form sends In stock and Checked recently as "on" ahead of a hidden
+  // "all", and the empty price fields; /search redirects that to the tidy
+  // address the header would have navigated to with JavaScript.
   const url = new URL(page.url());
-  expect(url.searchParams.getAll("in_stock")).toEqual(["true", "all"]);
-  expect(url.searchParams.getAll("stale")).toEqual(["hide", "all"]);
+  expect(url.searchParams.getAll("in_stock")).toEqual([]);
+  expect(url.searchParams.getAll("stale")).toEqual([]);
+  expect(url.searchParams.has("min_price")).toBe(false);
+  expect(url.searchParams.has("max_price")).toBe(false);
+  expect(Object.fromEntries(url.searchParams)).toEqual({
+    q: "6204",
+    category: "seals-bearings:bearings",
+    sort: "price:asc",
+  });
   // /search too: the query to edit, the scope, and the defaults still in force.
   await expect(field(page)).toHaveValue("6204");
   await expect(field(page)).toHaveAttribute("placeholder", "Search in Bearings");
