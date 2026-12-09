@@ -589,7 +589,11 @@ _GENERIC = {
     # well as the motors (one also a water pump and bullet connectors). Read
     # as a category, "motor" filed every ESC as a motor; the titles tell them
     # apart ("Brushless Motor 2200KV", "ESC (Speed Controller for Brushless
-    # Motor) 30A"). Their crosswalks ignore them, so the title decides.
+    # Motor) 30A"). Both shops map these tags to Motors (the owner's rule,
+    # 2026-12-09: the crosswalk decides, so their ESCs stay under Motors until
+    # per-listing overrides exist, issue #44). The names stay here for a shop
+    # that leaves such a tag unmapped: its listings then go by their titles,
+    # not by the word "motor".
     "brushless motor",
     "dc brushless motors",
 }
