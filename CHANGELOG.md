@@ -18,6 +18,16 @@ This file starts at `1.0.0`. Everything before it is in the git history and
 
 ## [Unreleased]
 
+### Added
+
+- A **Drones & RC** category, under Motors & Actuators in Electronics, for the
+  parts you build a drone or an RC model from: propellers, ESCs (speed
+  controllers), flight controllers and power distribution boards, frames, RC
+  transmitters and receivers. Before, these were spread across Modules, Motors
+  and Mechanical Parts, or had no category at all. Brushless motors stay in
+  Motors and LiPo batteries in Batteries & Chargers. Listings move into it as
+  each shop is next checked.
+
 ### Changed
 
 - All the filters are in one place: the filter button at the end of the search

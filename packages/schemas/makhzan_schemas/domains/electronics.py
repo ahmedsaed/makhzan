@@ -71,6 +71,11 @@ TAXONOMY: list[tuple[str, str, str, str | None]] = [
     # Electromechanical
     ("motors", "Motors", "المحرّكات", "electromechanical"),
     ("servos", "Servos & Actuators", "السيرفو والمشغّلات", "electromechanical"),
+    # Parts made for drones and RC models: propellers, ESCs, flight controllers,
+    # frames, RC transmitters and receivers, drone kits. Brushless motors stay in
+    # Motors and LiPo packs in Batteries & Chargers: they are general part types,
+    # bought for robots, e-bikes and tools as much as for drones.
+    ("drones-rc", "Drones & RC", "الدرونز والتحكّم عن بُعد", "electromechanical"),
     # Printing / CNC
     ("printers-3d", "3D Printers", "الطابعات ثلاثية الأبعاد", "printing-cnc"),
     ("filament", "Filament & Resin", "الخامات والراتنج", "printing-cnc"),
@@ -156,6 +161,124 @@ CATEGORY_RULES: list[tuple[str, list[str]]] = [
     # Starter Kit", "Solder Iron Starter Kit"). Whole words, so a kit sold
     # "soldered", or with a "solderless" breadboard, is still a kit.
     ("kits", ["starter kit", r"!soldering\b", r"!solder\b"]),
+    # Drone and RC parts, this early because their titles name what they plug
+    # into: an ESC "for Brushless Motor" with "T-Type Connector", a flight
+    # controller "with GPS" or on an STM32, a propeller "for Coreless Motor".
+    # A motor or battery made for drones is still a motor or a battery (the
+    # leaf's boundary), so none of these rules has a bare "drone",
+    # "quadcopter" or "rc": "A2212 Brushless Motor for Drone" stays in Motors.
+    # ESCs. Whole word, so not "B-G431B-ESC1" (an ST motor-control kit); not a
+    # contactor ("Hager ESC Silent Modular Contactor"), a Mean Well supply
+    # named ESC-240, a servo tester with an ESC mode, an underwater thruster
+    # sold with its ESC, or a plug "for ESC". "Brushless" only beside "speed
+    # controller": a "BLDC Brushless Motor Speed Controller" is an e-bike style
+    # driver board, not an RC ESC.
+    (
+        "drones-rc",
+        [
+            r"esc\b",
+            r"escs\b",
+            "blheli",
+            "simonk",
+            "brushless speed controller",
+            "speed controller for brushless",
+            "electronic speed controller",
+            "!contactor",
+            "!power supply",
+            "!mean well",
+            "!meanwell",
+            "!servo tester",
+            "!thruster",
+            "!for esc",
+        ],
+    ),
+    # Flight controllers and the boards beside them (a power distribution
+    # board, "PDB-XT60 with BEC"). "apm" as a word, never the APM32
+    # microcontrollers; not "flight control" alone, which also names a
+    # gyro/compass sensor board.
+    (
+        "drones-rc",
+        [
+            "flight controller",
+            "flight control board",
+            "pixhawk",
+            "ardupilot",
+            "betaflight",
+            "naza",
+            "kk2",
+            r"apm\b",
+            "cc3d",
+            r"pdb\b",
+        ],
+    ),
+    # Propellers, and the bare size codes a pair is sold under ("1045 CW CCW").
+    # An ROV thruster's propeller counts ("T200 Thruster Propeller CCW"). Not a
+    # fan blade ("Propeller Fan Blade 50mm", "3-Blade Fan for Small DC
+    # Motors"), a boat or ship screw, a propeller coupler, or a motor sold with
+    # its propellers ("Coreless Motor 720 with Propeller 55mm", "716 Coreless
+    # Motor + Propellers Pair"), which stays a motor.
+    (
+        "drones-rc",
+        [
+            "propeller",
+            r"prop\b",
+            r"props\b",
+            "1045 cw",
+            "1045 ccw",
+            "5045 cw",
+            "5045 ccw",
+            "8045 cw",
+            "8045 ccw",
+            r"!fan\b",
+            "!fan blade",
+            r"!boat\b",
+            r"!ship\b",
+            "!marine",
+            "!coupler",
+            "!with propeller",
+            "!+ propeller",
+            "!& propeller",
+            "!extendable",
+        ],
+    ),
+    # Frames, kits and radios. A battery, charger or motor "for" a quadcopter
+    # or an RC car is still one of those.
+    (
+        "drones-rc",
+        [
+            "quadcopter frame",
+            "drone frame",
+            "multicopter frame",
+            "hexacopter frame",
+            "quadcopter kit",
+            "drone kit",
+            r"f450\b",
+            r"f550\b",
+            "s500 ... frame",
+            "zmr250",
+            "qav250",
+            "flysky",
+            "fly sky",
+            "fs-i6",
+            "frsky",
+            "radiolink",
+            "rc transmitter",
+            "rc receiver",
+            "rc car",
+            "rc plane",
+            "rc airplane",
+            "rc helicopter",
+            r"!battery\b",
+            "!batteries",
+            "!lipo",
+            "!charger",
+            "!motor",
+        ],
+    ),
+    # A brushless motor names the connectors it comes with ("A2212 1000KV
+    # Brushless Motor (Pre-Soldered Bullet Connectors)"), so it goes ahead of
+    # connectors. Behind the drone rules: an ESC is "for Brushless Motor".
+    ("motors", ["brushless motor", "brushless dc motor", "bldc motor", "brushless outrunner"]),
     ("resistors", ["resistor"]),
     ("potentiometers", ["potentiometer", "trimmer", "rheostat"]),
     ("capacitors", ["capacitor"]),
@@ -462,6 +585,13 @@ _GENERIC = {
     # power supply and barcode and palm-vein modules. Read as a category it
     # filed them all as cameras; the cameras' own titles say "camera".
     "security camera",
+    # Two shops' brushless-motor tags hold the ESCs that drive the motors as
+    # well as the motors (one also a water pump and bullet connectors). Read
+    # as a category, "motor" filed every ESC as a motor; the titles tell them
+    # apart ("Brushless Motor 2200KV", "ESC (Speed Controller for Brushless
+    # Motor) 30A"). Their crosswalks ignore them, so the title decides.
+    "brushless motor",
+    "dc brushless motors",
 }
 
 # Generic descriptors that don't distinguish products — dropped from title signatures.

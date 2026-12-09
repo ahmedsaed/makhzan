@@ -46,6 +46,9 @@ security · automotive · photography
 Photography (lights, tripods, bags, camera accessories) was added 2026-11-18,
 with `electronics:cameras` and `electronics:kits`, for listings that had no
 honest slot. It is filled by crosswalk only (see CLAUDE.md, "Domains").
+`electronics:drones-rc` (Drones & RC: propellers, ESCs, flight controllers,
+frames, RC radios) was added 2026-12-08, for drone parts that were filed as
+modules, motors or mechanical parts.
 
 The site calls them **departments** (`/departments/{department}`).
 

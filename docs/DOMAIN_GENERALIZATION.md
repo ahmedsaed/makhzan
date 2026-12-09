@@ -17,7 +17,10 @@ RTL). What exists now, in `packages/schemas/makhzan_schemas/domains/`:
   has no keyword rules, because inference runs under a listing's supplier
   domain and no supplier defaults to it. #67 also added the electronics
   leaves `electronics:cameras` (camera modules, depth cameras, webcams) and
-  `electronics:kits`.
+  `electronics:kits`. `electronics:drones-rc` (Drones & RC, under Motors &
+  Actuators: propellers, ESCs, flight controllers, frames, RC radios) followed
+  on 2026-12-08; brushless motors stay in `motors` and LiPo packs in
+  `batteries`, being general part types.
 - **Identifier rules** (`identifier_rules`, `makhzan_schemas/identifiers.py`)
   for four departments: electronics, tools, chemicals and seals-bearings, which
   also set `shop_stated_identifiers` (a shop's stated part number as a
