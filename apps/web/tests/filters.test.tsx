@@ -9,7 +9,13 @@ import { describe, expect, it } from "vitest";
 
 import { FiltersPanel } from "@/components/filters-panel";
 import type { Category, SearchResponse } from "@/lib/api";
-import { SEARCH_FORM_ID, filtersInForce, normalizeSearch, searchTarget } from "@/lib/filters";
+import {
+  SEARCH_FORM_ID,
+  filtersInForce,
+  normalizeSearch,
+  searchTarget,
+  tidySearchAddress,
+} from "@/lib/filters";
 import { parseResultsQuery } from "@/lib/results-query";
 
 /** What a plain GET of the panel's controls sends, in the browser's order. */
@@ -447,5 +453,52 @@ describe("the filters panel", () => {
     expect(pill).toHaveAttribute("popovertarget", "filters");
     expect(pill).toHaveTextContent("Relays· Filters1");
     expect(pill).toHaveAccessibleName("Relays: filters, 1 in use");
+  });
+});
+
+describe("tidySearchAddress", () => {
+  it("tidies what the panel sends without JavaScript", () => {
+    expect(
+      tidySearchAddress({
+        q: "relay",
+        in_stock: ["true", "all"],
+        stale: ["hide", "all"],
+        min_price: "",
+        max_price: "",
+        sort: "price:asc",
+      }),
+    ).toBe("/search?q=relay&sort=price%3Aasc");
+  });
+
+  it("keeps a toggle the visitor turned off, once", () => {
+    expect(tidySearchAddress({ q: "relay", in_stock: "all", min_price: "" })).toBe(
+      "/search?q=relay&in_stock=all",
+    );
+  });
+
+  it("turns the picker's place into the contract's, listing everything when nothing narrows", () => {
+    expect(tidySearchAddress({ place: "electronics:resistors", category: "x" })).toBe(
+      "/search?category=electronics%3Aresistors",
+    );
+    expect(tidySearchAddress({ place: "" })).toBe("/search?all=1");
+  });
+
+  it("leaves a tidy address alone, whatever the order of its parameters", () => {
+    expect(tidySearchAddress({ q: "relay", in_stock: "all", min_suppliers: "2" })).toBeNull();
+    expect(tidySearchAddress({ min_suppliers: "2", in_stock: "all", q: "relay" })).toBeNull();
+    expect(tidySearchAddress({ all: "1" })).toBeNull();
+    expect(tidySearchAddress({})).toBeNull();
+  });
+
+  it("reads Checked recently against a stale shop's own default", () => {
+    // A stale shop shows its out-of-date products by default, so "all" is
+    // the default there and goes; "hide" is the choice and stays.
+    expect(
+      tidySearchAddress({ shop: "s", stale: ["all"] }, { freshByDefaultWithShop: false }),
+    ).toBe("/search?shop=s");
+    expect(
+      tidySearchAddress({ shop: "s", stale: "hide" }, { freshByDefaultWithShop: false }),
+    ).toBeNull();
+    expect(tidySearchAddress({ shop: "s", stale: "all" })).toBeNull();
   });
 });

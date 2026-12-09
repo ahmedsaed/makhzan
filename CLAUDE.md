@@ -570,10 +570,20 @@ generic buckets — so they stop reappearing under `unmapped` in `make status`.
 They are never mapped; a name both mapped and ignored is refused at load. On a
 tag-cloud source they are still *read by inference*, though: a miss passes every
 tag to `resolve_category_slug`, which tries the tags before the title, so an
-ignored "Brushless Motor" files an ESC under Motors by the word "motor". To let
-the title decide, the profile must also list the name in `generic_categories`
-(as electronics does for "security camera" and "brushless motor"). A crosswalk without the key ignores nothing, but an image older than it
-rejects the key outright, so publish the code before a crosswalk that uses it.
+ignored "Brushless Motor" files an ESC under Motors by the word "motor". For the
+title to decide, the profile must also list the name in `generic_categories`
+(electronics lists "security camera" and "brushless motor"). A crosswalk without
+the key ignores nothing, but an image older than it rejects the key outright, so
+publish the code before a crosswalk that uses it.
+
+**A mixed category is mapped, not ignored** (owner, 2026-12-09). When a shop's
+category holds more than one kind of product, map it to the makhzan category
+most of its products belong to; do not move it to `ignore` so that titles
+decide. The crosswalk is a fact about the shop, a title rule a guess across
+every shop. The minority it misfiles is written down in a comment beside the
+mapping and waits for per-listing category overrides (issue #44, ROADMAP).
+`ignore` stays for what is not a product type at all: brand tags, sales,
+"new arrivals", whole-catalogue buckets.
 
 **Re-scoping stays invisible.** If a supplier keeps a name but changes what goes
 under it, the mapping still matches and is now silently wrong. No diff can catch

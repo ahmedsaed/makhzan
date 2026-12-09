@@ -19,6 +19,7 @@ import {
   SHOW_ALL_STOCK,
   SHOW_STALE,
   fromPlace,
+  type RawParams,
   type ResultsQuery,
 } from "@/lib/results-query";
 import { routes } from "@/lib/routes";
@@ -167,6 +168,43 @@ export function normalizeSearch(
  * Every path page keeps its path as its canonical (lib/metadata.ts,
  * `pagedPath`), so none of these is a new page to index.
  */
+/**
+ * The tidy address of a /search request, or null when it is tidy already.
+ *
+ * Without JavaScript the filters panel submits every control as it stands:
+ * a ticked toggle beside its hidden "all", empty price fields, the picker's
+ * `place`. The results read right from that, but the address reads
+ * `in_stock=true&in_stock=all&min_price=&max_price=`. The search page
+ * redirects such an address to what `normalizeSearch` makes of it, the same
+ * address the header navigates to with JavaScript. It compares the values,
+ * not their order, so an address the site's own links build is never
+ * redirected for the order of its parameters alone.
+ */
+export function tidySearchAddress(
+  raw: RawParams,
+  { freshByDefaultWithShop = true }: { freshByDefaultWithShop?: boolean } = {},
+): string | null {
+  const entries: [string, string][] = [];
+  for (const [key, value] of Object.entries(raw)) {
+    if (value === undefined) continue;
+    for (const one of Array.isArray(value) ? value : [value]) entries.push([key, one]);
+  }
+  const tidy = normalizeSearch(entries, {
+    freshByDefaultWithShop,
+    // The picker's submit, or a list of everything, still lists everything
+    // when nothing narrows it, rather than falling back to the landing page.
+    listAll: raw[PLACE] !== undefined || raw.all !== undefined,
+  });
+  const key = (pairs: Iterable<[string, string]>) =>
+    [...pairs]
+      .map(([name, value]) => `${name}=${value}`)
+      .sort()
+      .join("&");
+  if (key(entries) === key(tidy.entries())) return null;
+  const query = tidy.toString();
+  return query ? `/search?${query}` : "/search";
+}
+
 export function searchTarget(params: URLSearchParams, pathname: string): string {
   const out = new URLSearchParams(params);
   const shopPage = /^\/shops\/([^/]+)\/?$/.exec(pathname);

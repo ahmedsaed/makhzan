@@ -11,9 +11,7 @@ import { pageMetadata } from "@/lib/metadata";
 import { isStale } from "@/lib/shops";
 import { routes } from "@/lib/routes";
 import {
-  PLACE,
   fetchResults,
-  fromPlace,
   parseResultsQuery,
   resultsLinks,
   topCategories,
@@ -21,6 +19,7 @@ import {
   type ResultsQuery,
 } from "@/lib/results-query";
 import { departmentLabel, departmentsFrom } from "@/lib/departments";
+import { tidySearchAddress } from "@/lib/filters";
 import { searchScope } from "@/lib/search-scope";
 
 const PATHNAME = "/search";
@@ -49,18 +48,22 @@ export async function generateMetadata({
  */
 export default async function SearchPage({ searchParams }: { searchParams: Promise<RawParams> }) {
   const raw = await searchParams;
-  // The panel's category picker, submitted without JavaScript: its address
-  // becomes the contract's, so every link on the page works on it.
-  if (raw[PLACE] !== undefined) redirect(withoutPlace(raw));
   const parsed = parseResultsQuery(raw);
+  // Searching within one shop follows that shop's page: a stale shop's
+  // products are shown by default rather than all hidden (C2b).
+  const shop = parsed.shop ? await fetchSupplier(parsed.shop).catch(() => null) : null;
+  // The panel submitted without JavaScript (paired toggles, empty prices, the
+  // picker's `place`): the same results at the address the header would have
+  // navigated to, so every link on the page builds on a tidy one.
+  const tidy = tidySearchAddress(raw, {
+    freshByDefaultWithShop: !(shop && isStale(shop.last_verified_at)),
+  });
+  if (tidy) redirect(tidy);
 
   if (!parsed.q && !parsed.category && !parsed.domain && !parsed.shop && !parsed.all) {
     return <Landing />;
   }
 
-  // Searching within one shop follows that shop's page: a stale shop's
-  // products are shown by default rather than all hidden (C2b).
-  const shop = parsed.shop ? await fetchSupplier(parsed.shop).catch(() => null) : null;
   const query =
     shop && isStale(shop.last_verified_at)
       ? parseResultsQuery(raw, { freshByDefault: false })
@@ -136,7 +139,9 @@ export default async function SearchPage({ searchParams }: { searchParams: Promi
                       href={links.category(ref)}
                       className="flex min-h-11 flex-col gap-0.5 rounded-control border border-line bg-surface px-3 py-2 text-ink hover:border-line-strong"
                     >
-                      <span className="text-xs text-ink-3">{departmentLabel(ref.split(":")[0])} ›</span>
+                      <span className="text-xs text-ink-3">
+                        {departmentLabel(ref.split(":")[0])} ›
+                      </span>
                       <span className="text-sm font-semibold">
                         {names.get(ref) ?? ref}{" "}
                         <span className="font-normal text-ink-3 tabular">{formatCount(count)}</span>
@@ -159,15 +164,7 @@ export default async function SearchPage({ searchParams }: { searchParams: Promi
  * header's (lib/search-scope.ts), the place picked and the shop. The shop is
  * removable.
  */
-function Heading({
-  query,
-  raw,
-  scope,
-}: {
-  query: ResultsQuery;
-  raw: RawParams;
-  scope?: string;
-}) {
+function Heading({ query, raw, scope }: { query: ResultsQuery; raw: RawParams; scope?: string }) {
   const subject = query.q ? (
     <>Results for “{query.q}”</>
   ) : scope ? (
@@ -195,31 +192,12 @@ function Heading({
   );
 }
 
-/** The search's address with the picker's `place` turned into `domain` or
- *  `category`, everything else as it came (repeats too: the contract reads the
- *  first of each), and `all=1` when nothing narrows it. */
-function withoutPlace(raw: RawParams): string {
-  const params = new URLSearchParams();
-  for (const [key, value] of Object.entries(raw)) {
-    if (value === undefined || key === PLACE || key === "domain" || key === "category") continue;
-    for (const one of Array.isArray(value) ? value : [value]) params.append(key, one);
-  }
-  const first = Array.isArray(raw[PLACE]) ? raw[PLACE][0] : raw[PLACE];
-  const { domain, category } = fromPlace((first ?? "").trim());
-  if (domain) params.set("domain", domain);
-  if (category) params.set("category", category);
-  // Sent from the panel, so not the landing page: with nothing narrowing it,
-  // every product, as Show results gives with JavaScript.
-  if (!["q", "shop", "domain", "category"].some((key) => params.get(key)?.trim())) {
-    params.set("all", "1");
-  }
-  const query = params.toString();
-  return query ? `/search?${query}` : "/search";
-}
-
 /** /search with nothing to search: a prompt and the biggest departments. */
 async function Landing() {
-  const departments = departmentsFrom(await fetchCategories().catch((): Category[] => [])).slice(0, 8);
+  const departments = departmentsFrom(await fetchCategories().catch((): Category[] => [])).slice(
+    0,
+    8,
+  );
   return (
     <Container className="py-8">
       <h1 className="text-xl text-ink">Search the catalogue</h1>
