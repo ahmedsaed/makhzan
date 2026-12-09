@@ -73,6 +73,10 @@ async def search(
         # guessing. Reported from the shared contract rather than re-derived by
         # the caller — two notions of "looks like a part number" would drift.
         "identifier_query": looks_like_identifier(q),
+        # The category whose best matches lead the results under "Best match",
+        # or null (app.search: a boost, never a filter, so total and facets are
+        # the whole search's either way).
+        "category_intent": result.get("category_intent"),
         "total": result.get("estimatedTotalHits"),
         "limit": limit,
         "offset": offset,

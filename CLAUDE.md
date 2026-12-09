@@ -464,6 +464,32 @@ measured with `make search-quality` (the judged queries in
 `apps/api/search_quality/queries.toml`), they cost more top-3 results than they
 won and doubled the index. Measure a ranking change the same way.
 
+**Category intent: a boost, never a filter** (`apps/api/app/search.py`). A
+word query under "Best match" sends a second query in the same multi-search
+request: the strong matches (every word matched, `matchingStrategy: "all"`),
+for their category facets only. When one category or group holds more than
+two thirds of at least 3 strong matches (`infer_intent`; the most specific one
+that does), up to 10 of its strong matches among the first 40 results move
+ahead of the products Meilisearch ranks equal to them on `words` and `typo`:
+intent acts as a rule between `typo` and `proximity`, so "lipo battery"'s
+batteries pass the charging cable whose title holds both words side by side,
+but an exact "608ZZ" never falls behind a "609ZZ" matched with a typo. A
+product matched exactly through its category's name alone does not move
+(`_movable`): "drone" matches all of Drones & RC that way, and a propeller would
+pass "Brushless Motor for Drone"; matched with typos it does, as an Arabic query
+matches its category's Arabic name ("منشار" for "مناشير") and passes stray
+Arabic titles matched as loosely. Total and facets are the normal search's,
+the order changes only within the first 40 (a page past them is one plain
+search), and the API reports `category_intent`. It holds back for part numbers (`looks_like_identifier`), an
+empty query, a category or department filter, and any explicit sort: a sort is
+an order the visitor chose. The tunables are measured, not guessed (docs/DEV.md
+§5): at a half, "propeller" (its in-stock matches 64% Motors, motors with
+propellers among them) put a motor in its top three. The intent is only as good
+as the categories: a thin category (Drones & RC while shops are re-crawled)
+cannot dominate, and "bosch drill" reads as Drill Bits, which most products
+matching both words are. Meilisearch 1.9 rejects the client's `multi_search`
+(it sends `"federation": null`), so `_multi_search` posts the request itself.
+
 Adding a vertical means authoring a profile (taxonomy, rules, identifier
 strategy). That domain knowledge is the real cost; the code seam is already there.
 

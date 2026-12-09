@@ -18,6 +18,17 @@ This file starts at `1.0.0`. Everything before it is in the git history and
 
 ## [Unreleased]
 
+### Changed
+
+- **Search puts what you are looking for first.** When most of the products
+  matching every word of a search fall in one category, that category's best
+  matches now lead the results: "lipo battery" lists batteries before a "Lipo
+  Battery Charging Cable". Nothing is hidden: every other match is still there,
+  in the same order, and the counts are unchanged. It applies to "Best match"
+  only, not to part numbers, a search already narrowed to a category or
+  department, or another sort; the website and the MCP server's
+  `search_products` both get it.
+
 ## [1.1.0] — 2026-12-09
 
 **One filter panel on every list, a price sort that really sorts, and a Drones & RC category.**
