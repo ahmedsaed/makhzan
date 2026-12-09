@@ -19,6 +19,7 @@ from makhzan_schemas.search import (
     DISPLAYED_ATTRIBUTES,
     IDENTIFIER_ATTRIBUTES,
     MEMBER_ATTRIBUTES,
+    SEARCH_ONLY_ATTRIBUTES,
     SEARCHABLE_ATTRIBUTES,
     TEXT_SEARCH_ATTRIBUTES,
     MemberText,
@@ -39,6 +40,8 @@ def test_part_numbers_are_excluded_from_text_search():
         "title_ar",
         "member_titles_en",
         "member_titles_ar",
+        "category_name",
+        "category_name_ar",
         "brand",
         "member_brands",
     ]
@@ -46,28 +49,58 @@ def test_part_numbers_are_excluded_from_text_search():
 
 def test_searchable_attribute_order():
     """The product's own title ranks first, then the members' titles, then the
-    brands; the members' codes last. Earlier ranks higher, index-wide."""
+    category's names, then the brands; the members' codes last. Earlier ranks
+    higher, index-wide."""
     assert SEARCHABLE_ATTRIBUTES == [
         "part_number",
         "title_en",
         "title_ar",
         "member_titles_en",
         "member_titles_ar",
+        "category_name",
+        "category_name_ar",
         "brand",
         "member_brands",
         "member_part_numbers",
     ]
     # The product's own attributes keep the default profile's order.
-    own = [a for a in SEARCHABLE_ATTRIBUTES if a not in MEMBER_ATTRIBUTES]
+    own = [
+        a
+        for a in SEARCHABLE_ATTRIBUTES
+        if a not in MEMBER_ATTRIBUTES and not a.startswith("category_name")
+    ]
     assert own == list(get_profile(DEFAULT_DOMAIN).search_attributes)
 
 
-def test_hits_retrieve_every_document_field_but_the_member_arrays():
+def test_hits_retrieve_every_document_field_but_the_search_only_ones():
     """`attributesToRetrieve` names what to keep, so a field added to the
     document and not here would vanish from every search result."""
     doc = build_product_document(Product(title_en="x"), None, None)
-    assert set(DISPLAYED_ATTRIBUTES) == set(doc) - set(MEMBER_ATTRIBUTES)
-    assert set(MEMBER_ATTRIBUTES) <= set(doc)
+    assert set(DISPLAYED_ATTRIBUTES) == set(doc) - set(SEARCH_ONLY_ATTRIBUTES)
+    assert set(SEARCH_ONLY_ATTRIBUTES) <= set(doc)
+    assert set(MEMBER_ATTRIBUTES) < set(SEARCH_ONLY_ATTRIBUTES)
+
+
+def test_the_category_is_searched_in_both_languages():
+    """An Arabic query for a kind of thing ("شنيور", a drill) finds products
+    whose every title is English through their category's Arabic name; the
+    English name serves the reverse (an Arabic-only title filed under "Drills").
+    Searched below every title, so a product named for the query still leads."""
+    doc = build_product_document(
+        Product(title_en="Cordless Drill 18V"),
+        "drills",
+        "Drills",
+        category_domain="tools",
+        category_name_ar="شنيور",
+    )
+    assert doc["category_name"] == "Drills"
+    assert doc["category_name_ar"] == "شنيور"
+    for attr in ("category_name", "category_name_ar"):
+        assert attr in TEXT_SEARCH_ATTRIBUTES
+        assert SEARCHABLE_ATTRIBUTES.index(attr) > SEARCHABLE_ATTRIBUTES.index("member_titles_ar")
+        assert SEARCHABLE_ATTRIBUTES.index(attr) < SEARCHABLE_ATTRIBUTES.index("brand")
+    assert "category_name_ar" not in DISPLAYED_ATTRIBUTES
+    assert build_product_document(Product(title_en="x"), None, None)["category_name_ar"] is None
 
 
 def test_member_fields_are_distinct_and_sorted():

@@ -199,6 +199,7 @@ async def test_documents_carry_their_category_and_every_ancestor():
         domain="electronics",
         slug="smd-resistors",
         name_en="SMD resistors",
+        name_ar="مقاومات SMD",
         parent_id=mid.id,
     )
     filed = Product(id=uuid.uuid4(), group_key="single:r", title_en="filed", category_id=leaf.id)
@@ -222,6 +223,10 @@ async def test_documents_carry_their_category_and_every_ancestor():
         "electronics:passives",
     ]
     assert docs["loose"]["category_refs"] == []
+    # Both names, so either language's query finds it by what it is.
+    assert docs["filed"]["category_name"] == "SMD resistors"
+    assert docs["filed"]["category_name_ar"] == "مقاومات SMD"
+    assert docs["loose"]["category_name_ar"] is None
 
 
 async def test_category_refs_is_filterable():
@@ -530,6 +535,10 @@ def test_ensure_index_says_whether_the_searchable_attributes_changed():
     assert ensure_index(client) is False, "applying the same settings again changes nothing"
     client.products.settings["searchableAttributes"] = ["part_number", "title_en", "brand"]
     assert ensure_index(client) is True, "an index from before the member arrays"
+    assert ensure_index(client) is False
+    before_categories = [a for a in SEARCHABLE_ATTRIBUTES if not a.startswith("category_name")]
+    client.products.settings["searchableAttributes"] = before_categories
+    assert ensure_index(client) is True, "an index from before the category names"
     assert client.wait_timeouts and set(client.wait_timeouts) == {TASK_TIMEOUT_MS}
 
 

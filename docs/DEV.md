@@ -126,7 +126,8 @@ from the server's if grouping has changed since the dump was taken.
 The Meilisearch index (`products`) is a rebuildable projection of the DB, one
 document per listed product, carrying every active listing's titles, brands
 and part numbers in its `member_*` fields (`makhzan_schemas/search.py`), so a
-listing is findable whatever product it was grouped into. There is no listings
+listing is findable whatever product it was grouped into, and its category's
+English and Arabic names, searched below every title. There is no listings
 index, and nothing indexes incrementally:
 each rebuild (`rebuild_and_reindex`, `worker.regroup`) regroups and then
 rebuilds the whole index in a staging index swapped in. `make migrate` (and so
