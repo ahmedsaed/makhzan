@@ -38,13 +38,31 @@ class FakeIndex:
 
 
 class FakeClient:
+    """Records every search, whether sent alone or in a multi-search (a word
+    query under "Best match" sends its category-intent query with it:
+    test_search_intent.py)."""
+
     def __init__(self) -> None:
         self.index_names: list[str] = []
         self.indexes: dict[str, FakeIndex] = {}
+        self.requests = 0
+        self.http = self
 
     def index(self, name: str) -> FakeIndex:
+        self.requests += 1
         self.index_names.append(name)
         return self.indexes.setdefault(name, FakeIndex())
+
+    def post(self, path: str, body: dict) -> dict:
+        assert path == "multi-search"
+        self.requests += 1
+        results = []
+        for query in body["queries"]:
+            self.index_names.append(query["indexUid"])
+            index = self.indexes.setdefault(query["indexUid"], FakeIndex())
+            opts = {k: v for k, v in query.items() if k not in ("indexUid", "q")}
+            results.append(index.search(query["q"], opts))
+        return {"results": results}
 
 
 @pytest.fixture
@@ -55,8 +73,10 @@ def meili(monkeypatch):
 
 
 def opts_of(meili: FakeClient) -> dict:
+    """The options of the last search, leaving out a category-intent query
+    (every word matched, for its facets) sent alongside it."""
     (index,) = meili.indexes.values()
-    (_, opts) = index.searches[-1]
+    (_, opts) = [s for s in index.searches if s[1].get("matchingStrategy") != "all"][-1]
     return opts
 
 
@@ -228,7 +248,7 @@ async def test_hits_retrieve_every_display_field_but_the_member_arrays(meili):
     retrieved = opts_of(meili)["attributesToRetrieve"]
     assert retrieved == DISPLAYED_ATTRIBUTES
     assert not set(MEMBER_ATTRIBUTES) & set(retrieved)
-    assert len(meili.indexes[INDEX_NAME].searches) == 1
+    assert meili.requests == 1
 
 
 async def test_an_empty_query_is_treated_as_a_word_query(meili):

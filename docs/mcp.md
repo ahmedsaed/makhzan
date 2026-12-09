@@ -40,7 +40,9 @@ applied explicitly and reported in each result's `filters`:
 - `search_products`: `in_stock` and `fresh` (checked within 45 days) default to
   true; within a `shop` whose own data is stale, `fresh` defaults to false, as on
   the shop's page. Both can be set either way. An empty result says how many
-  products the defaults hid.
+  products the defaults hid. Under `sort="relevance"` a word query's results are
+  ordered as the website's: when most products matching every word share a
+  category, its best matches come first (docs/search.md, "Category intent").
 - `get_product`: offers are split as the product page splits them (listed, out of
   stock, stale; a fold is never the whole list). Only the listed ones are returned
   unless `include_out_of_stock` / `include_stale`; `hidden_offers` counts the rest.

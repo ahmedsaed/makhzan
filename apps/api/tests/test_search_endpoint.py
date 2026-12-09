@@ -45,11 +45,26 @@ async def test_returns_hits_in_a_paging_envelope(client, backend):
     assert body == {
         "query": "LM358",
         "identifier_query": True,
+        "category_intent": None,
         "total": 137,
         "limit": 2,
         "offset": 4,
         "hits": [{"id": "1", "title_en": "LM358"}, {"id": "2", "title_en": "LM358N"}],
     }
+
+
+async def test_the_category_intent_is_reported(client, backend):
+    """Why the order differs from Meilisearch's own (app.search): the category
+    whose best matches lead, so a client can say so."""
+    backend.result = {
+        "estimatedTotalHits": 2,
+        "hits": [],
+        "category_intent": "electronics:batteries",
+    }
+
+    body = (await client.get("/search?q=lipo+battery")).json()
+
+    assert body["category_intent"] == "electronics:batteries"
 
 
 async def test_a_result_without_the_optional_keys_does_not_break_the_envelope(client, backend):

@@ -169,6 +169,14 @@ The local catalogue lacks the shops a dump does not carry (computer hardware is
 live-only): pass `ARGS="--skip-department computer-hardware"` there. Judgements
 are drafts (`status = "draft"`) until the owner confirms them.
 
+The API itself reorders the head of a word query's results by **category
+intent** (docs/search.md; `apps/api/app/search.py`), so a ranking
+change is measured through a running API, not Meilisearch alone, and `/search`
+reports the intent it applied in `category_intent`. Its tunables
+(`INTENT_SHARE`, `INTENT_BOOST`, `INTENT_WINDOW`, `INTENT_MIN_MATCHES`) are
+module constants: score a candidate value by serving the API with it patched and
+running the harness with and without `--in-stock`.
+
 ## 6. API
 ```bash
 cd apps/api
@@ -185,7 +193,9 @@ make test-api            # or: cd apps/api && poetry run pytest
 Endpoints:
 - `GET /health`
 - `GET /search?q=ESP32&category=electronics:resistors&domain=&in_stock=true&fresh=&min_price=&max_price=&min_suppliers=&shop=&facets=&sort=price:asc&limit=&offset=`
-  (returns products; `shop` is a supplier slug: only products with an offer from that shop)
+  (returns products; `shop` is a supplier slug: only products with an offer from that shop;
+  `category_intent` names the category whose best matches were moved first under "Best match",
+  or is null: CLAUDE.md, "Category intent")
 - `GET /products/{id}`, `/products/{id}/redirect`, `/products/{id}/similar`, `/products/{id}/history`
 - `GET /listings/{id}` (includes nested supplier + category + description), `/listings/{id}/history`
 - `GET /categories?domain=` (taxonomy with per-category product counts), `GET /stats`

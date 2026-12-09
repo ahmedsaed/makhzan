@@ -492,7 +492,9 @@ def create_server(*, site_url: str, limiter: Limiter, cache: TTLCache | None = N
                 if more and end > MAX_OFFSET:
                     note = f"Paging stops at offset {MAX_OFFSET}; narrow the search instead."
                 if not hits and offset == 0 and (stock or recent):
-                    wide = await run_search(q, **args, in_stock=False, fresh=False, limit=1)
+                    wide = await run_search(
+                        q, **args, in_stock=False, fresh=False, limit=1, intent=False
+                    )
                     hidden = wide.get("estimatedTotalHits") or 0
                     if hidden:
                         note = (

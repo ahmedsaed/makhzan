@@ -1,0 +1,185 @@
+# How search ranks results
+
+This page explains what a search on makhzan reads and how it orders what it finds, from the
+index settings to the category intent. The code lives in
+`packages/schemas/makhzan_schemas/search.py` (index settings, shared by the API and the
+ingestion worker) and `apps/api/app/search.py` (the query). The website and the MCP
+`search_products` tool both go through the API, so they rank the same way.
+
+## 1. What a search reads
+
+Each product in the Meilisearch index is one document. A search reads these fields, in this
+order of trust:
+
+| Order | Field | What it is |
+|---|---|---|
+| 1 | `part_number` | The product's part number. Read only for part-number queries (below). |
+| 2 | `title_en`, `title_ar` | The product's title. |
+| 3 | `member_titles_en`, `member_titles_ar` | The titles of the other shops' listings grouped into the product. |
+| 4 | `category_name`, `category_name_ar` | The name of the product's category in English and Arabic. |
+| 5 | `brand`, `member_brands` | The brand, the product's and its listings'. |
+| 6 | `member_part_numbers` | The listings' part numbers. Read only for part-number queries. |
+
+**Part-number queries and word queries search different fields.** A query shaped like a
+part number (`looks_like_identifier`: "LM358", "6204-2RS") searches every field, part numbers
+first. A word query ("lipo battery") skips the part-number fields, so a number buried in a
+part number can't outrank a title.
+
+**Category names make Arabic work.** Most titles are English. Every category has an Arabic
+name, so "رولمان بلي" (ball bearings) finds the bearings through their category's name even
+though no title contains those words. Category names rank after every title, so a product
+whose title matches still comes before one that matches only by category.
+
+**Specs and descriptions are stored but not searched.** Both were measured (#135): they
+cost more top-3 results than they won and doubled the index. A long description that
+happens to contain the query's words close together outranked a title that names the
+product.
+
+## 2. How results are ordered
+
+Meilisearch applies its ranking rules in turn; each one only breaks the ties the rules
+before it left:
+
+1. **words**: results matching more of the query's words come first.
+2. **sort**: the order the visitor chose (price, most shops, recently checked), if any.
+3. **typo**: fewer typos first.
+4. **proximity**: the query's words closer together first.
+5. **attribute**: a match in a field higher in the table above first.
+6. **exactness**: exact words before prefixes.
+
+**Sort comes second on purpose** (#130). With Meilisearch's default order it came fifth and
+barely acted: "propeller 1045", cheapest first, came back 230, 23, 25, 53.79, 10, 15. Now the
+results matching every word come first in price order, then those matching fewer, also in
+price order. A product's price for sorting is its lowest priced offer. A "price on request"
+offer is left out of that, and a product with no priced offer sorts last both ways.
+
+Under "Best match" (no sort), a **category intent** can then reorder the top results, as
+described next.
+
+## 3. Category intent
+
+**The problem.** Meilisearch only sees words. For "lipo battery" it put "Lipo Battery
+Charging Cable 30cm" first: its title holds both words, side by side, near the start. The
+real battery is titled "Lithium Polymer Battery 11.1V 2200mAh 25C". A person knows the query
+asks for a battery and the cable is an accessory. The category intent gives search that
+judgement, by reading which category the query's matches fall in.
+
+**It boosts, never filters.** Products of the intended category move up; nothing is hidden,
+and the totals, filters and paging stay exactly those of the normal search.
+
+### How it works, step by step
+
+**1. Two questions in one request.** For a word query under "Best match", the API sends
+Meilisearch two queries in one multi-search request:
+
+- the normal search, exactly as without intent;
+- a counting query: of the products matching **every** word of the query (the *strong
+  matches*, `matchingStrategy: "all"`), how many fall in each category and group?
+
+Both come back in one round trip.
+
+**2. Decide whether there is a clear intent** (`infer_intent`). From the counts:
+
+- At least **8** strong matches are needed. Fewer is a coincidence, not a pattern.
+- One category, or one group of categories, must hold **more than two thirds** of them. If
+  several qualify, the most specific wins: a category over its group, a group over its
+  department.
+- Otherwise there is no intent, and the results are exactly the normal search's.
+
+**3. Move the intended category's strong matches forward,** within limits:
+
+- They come only from the **first 40** results of the normal order, and at most **10**
+  move.
+- A product only passes products that Meilisearch ranks **equal or worse on `words` and
+  `typo`**. In effect, intent is a ranking rule slotted between `typo` and `proximity`: it
+  beats "both words side by side in the title", but an exact "608ZZ" never falls behind a
+  "609ZZ" matched with a typo.
+- A product that matches **exactly, and only through its category's name**, does not move
+  (`_movable`). Otherwise "drone" would match the whole of Drones & RC by name and lift a
+  propeller above "Brushless Motor for Drone". A product matched through its category's
+  name **with typos** does move: that is how the Arabic "منشار" (saw) reaches the saws,
+  whose category is "مناشير".
+- Everything else keeps its order behind the moved products.
+
+**4. Totals, facets and paging stay the normal search's.** The result count and the
+category counts are unchanged. Pages join into one order, so page 2 continues where page 1
+stopped, with nothing repeated or skipped. A page that starts past result 40 is one plain
+search, identical to search without intent.
+
+The response says which category was inferred, in `category_intent` (null when none), which
+is the first thing to look at when a result looks odd.
+
+### Worked example: "lipo battery"
+
+Most products matching both "lipo" and "battery" are in Batteries & Chargers, so that is the
+intent. The batteries that match both words move ahead of the charging cable, which is
+filed in another category; the cable stays in the results, lower down.
+
+### When it does nothing
+
+- **Part-number queries** (`looks_like_identifier`): a part number already points at one
+  product.
+- **Any chosen sort**: price, most shops and recently checked keep exactly the order they
+  promise.
+- **A search already narrowed** to a category or department: the visitor has said what they
+  want.
+- **An empty query**, and the MCP tool's count-only fallback search.
+- **No clear majority**, or fewer than 8 strong matches.
+
+### The numbers, and why
+
+| Setting | Value | Why |
+|---|---|---|
+| `INTENT_SHARE` | more than 2/3 | At 1/2 and 0.6, "propeller" read as Motors (64% of its in-stock matches; that category holds both motors and propellers) and put a motor with propellers in its top 3. From 0.65 to 0.7 the scores were the same. |
+| `INTENT_MIN_MATCHES` | 8 | At 3, "flight controller" read as Gamepads: 5 of its 7 strong matches were flight-simulator joysticks, and they passed the Pixhawk. From 8, no other query changed. |
+| `INTENT_BOOST` | 10 | Fewer than 3 would leave "lipo battery"'s cable in the top 3. 10 scored the same top 3 as 5, with fuller first pages. |
+| `INTENT_WINDOW` | 40 | 24, 40 and 80 scored the same; 40 keeps the reordering inside the first pages. |
+
+All four were tuned with `make search-quality` on the 2026-11-26 and 2026-12-09 catalogues.
+Change them the same way (section 5).
+
+### What it measured (2026-12-09 catalogue, 178 judged queries)
+
+| | Right answer in top 3 | MRR | Queries with a wrong item in top 3 |
+|---|---|---|---|
+| All products | 87.6% → 92.7% | 0.932 → 0.970 | 7 → 5 |
+| In stock (the site's default) | 82.6% → 86.0% | 0.924 → 0.945 | 10 → 8 |
+
+21 queries improved in each view; for example, raspberry pi, arduino, angle grinder, 5mm led,
+relay module and زرادية (pliers) gained a right answer in their top 3. Two got worse:
+"bosch drill" (in stock, the drill falls behind drill bits) and "18650 battery" (a second
+battery holder enters its top 3). The cost is one extra Meilisearch query per word search,
+in the same request: about 3 ms at the median, measured locally.
+
+### Its limits
+
+- **It only reorders products that share the query's words.** "4s lipo" can't find packs
+  titled "Lithium Polymer 14.8V 4S", and "flight controller" can't find a board titled only
+  "Pixhawk". That needs meaning-based (hybrid) search.
+- **It follows the catalogue's majority.** "bosch drill" matches mostly drill bits, so the
+  bits move up, though the person may have meant the drill.
+- **It trusts the categories.** A misfiled product is boosted in the wrong place, and a
+  category still filling up (Drones & RC while shops are re-crawled) can't dominate. Wrong
+  categories are fixed in the crosswalks, and per-listing overrides are tracked in #44.
+
+## 4. Filters are not ranking
+
+In stock, Checked recently, the price range, 2+ shops, the shop, the department and the
+category are filters: they decide which products are in the results, not their order.
+The site shows in-stock, recently checked products by default.
+
+## 5. Changing how search ranks
+
+Measure every ranking change before shipping it:
+
+1. The judged queries are in `apps/api/search_quality/queries.toml`: about 180 real queries
+   (generic, part number, spec, brand, Arabic, typos), each with the products that should
+   or must not come first. They are drafts until the owner confirms them (`status`).
+2. `make search-quality API=...` runs them against an API and reports, per query and
+   overall, success@3, success@10, MRR, P@10 and "must not be top" violations. `--json`
+   saves a run and `--compare` diffs two. See docs/DEV.md §5.
+3. Run it before and after on the same catalogue: a local index built from a fresh
+   production dump (`make db-pull`), never production itself.
+4. Ship when success@3 and MRR go up and no query gets clearly worse, and explain each loss.
+
+CI never runs the harness against production; it tests the scoring and the query file only.

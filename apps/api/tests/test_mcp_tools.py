@@ -171,6 +171,8 @@ async def test_an_empty_search_says_how_many_the_defaults_hide(server, backend):
         result = await call(client, "search_products", {"query": "rare part"})
     assert "4 products match without the default filters" in result.structured_content["note"]
     assert backend.calls[1]["in_stock"] is False and backend.calls[1]["fresh"] is False
+    # Only its count is read, so it skips the category intent's second query.
+    assert backend.calls[1]["intent"] is False
 
 
 @pytest.mark.parametrize(
