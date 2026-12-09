@@ -18,6 +18,10 @@ This file starts at `1.0.0`. Everything before it is in the git history and
 
 ## [Unreleased]
 
+## [1.1.0] — 2026-12-09
+
+**One filter panel on every list, a price sort that really sorts, and a Drones & RC category.**
+
 ### Added
 
 - A **Drones & RC** category, under Motors & Actuators in Electronics, for the
@@ -27,6 +31,8 @@ This file starts at `1.0.0`. Everything before it is in the git history and
   and Mechanical Parts, or had no category at all. Brushless motors stay in
   Motors and LiPo batteries in Batteries & Chargers. Listings move into it as
   each shop is next checked.
+- One more electronics shop in Cairo, its catalogue arriving over its first
+  week of checks.
 
 ### Changed
 
