@@ -464,7 +464,8 @@ measured with `make search-quality` (the judged queries in
 `apps/api/search_quality/queries.toml`), they cost more top-3 results than they
 won and doubled the index. Measure a ranking change the same way.
 
-**Category intent: a boost, never a filter** (`apps/api/app/search.py`). A
+**Category intent: a boost, never a filter** (`apps/api/app/search.py`;
+explained step by step in docs/search.md). A
 word query under "Best match" sends a second query in the same multi-search
 request: the strong matches (every word matched, `matchingStrategy: "all"`),
 for their category facets only. When one category or group holds more than

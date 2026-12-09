@@ -170,7 +170,7 @@ live-only): pass `ARGS="--skip-department computer-hardware"` there. Judgements
 are drafts (`status = "draft"`) until the owner confirms them.
 
 The API itself reorders the head of a word query's results by **category
-intent** (CLAUDE.md, "Category intent"; `apps/api/app/search.py`), so a ranking
+intent** (docs/search.md; `apps/api/app/search.py`), so a ranking
 change is measured through a running API, not Meilisearch alone, and `/search`
 reports the intent it applied in `category_intent`. Its tunables
 (`INTENT_SHARE`, `INTENT_BOOST`, `INTENT_WINDOW`, `INTENT_MIN_MATCHES`) are
