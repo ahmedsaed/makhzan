@@ -20,9 +20,8 @@ This file starts at `1.0.0`. Everything before it is in the git history and
 
 ### Added
 
-- **makhzan is in ChatGPT's plugin directory.** Install it from Plugins in
-  ChatGPT's sidebar, or from its listing, and ask about a part; no address to
-  paste. [For AI assistants](https://makhzan.merope.dev/for-ai-assistants)
+- **makhzan is in Claude's and ChatGPT's directories.** Add it from its
+  listing in either app and ask about a part; no address to paste. [For AI assistants](https://makhzan.merope.dev/for-ai-assistants)
   has the steps.
 
 ### Changed

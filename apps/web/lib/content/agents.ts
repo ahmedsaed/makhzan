@@ -16,7 +16,7 @@
  * - what is recorded: /privacy#agents (lib/content/privacy.ts), linked, not
  *   restated;
  * - the registry name: apps/api/app/mcp/server.json;
- * - the ChatGPT listing's address: docs/mcp-listings.md;
+ * - the Claude and ChatGPT listings' addresses: docs/mcp-listings.md;
  * - how to add it in each app: those apps' own help pages, as of `updated`.
  *
  * Our origin is written `{site}` and filled from SITE_URL by the page, so one
@@ -36,6 +36,9 @@ export const SITE = "{site}";
 export const MCP_URL = `${SITE}/mcp`;
 /** The official MCP Registry's name for the server (apps/api/app/mcp/server.json). */
 export const REGISTRY_NAME = "dev.merope.makhzan/makhzan";
+/** makhzan's listing in Claude's Connectors Directory (listed 8 December 2026; docs/mcp-listings.md). */
+export const CLAUDE_DIRECTORY_URL =
+  "https://claude.ai/plugins/id/plugin_01CioEN7zXYEMXzWPz4xAd68?via=directory";
 /** makhzan's listing in ChatGPT's plugin directory (published 10 December 2026; docs/mcp-listings.md). */
 export const CHATGPT_PLUGIN_URL =
   "https://chatgpt.com/plugins/plugin_asdk_app_6b181dc163048191a1a5fb675cca8587";
@@ -87,7 +90,11 @@ const sections: ArticleSection[] = [
     nav: "Connect",
     blocks: [
       h3("claude", "Claude"),
-      p("On claude.ai or in the Claude desktop app:"),
+      p(
+        "makhzan is in Claude’s connector directory: ",
+        { link: "open makhzan in Claude", href: CLAUDE_DIRECTORY_URL },
+        " and add it from there. Or add it yourself, on claude.ai or in the Claude desktop app:",
+      ),
       ol(
         ["Open ", { strong: "Customize" }, ", then ", { strong: "Connectors" }, "."],
         ["Choose ", { strong: "Add" }, ", then ", { strong: "Add custom connector" }, "."],

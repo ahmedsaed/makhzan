@@ -17,9 +17,10 @@ two block our server's address and are paused until they reply, so their
 listings date from August 2026.
 
 AI assistants can search it too, through its MCP server: makhzan is
+[in Claude's directory](https://claude.ai/plugins/id/plugin_01CioEN7zXYEMXzWPz4xAd68?via=directory) and
 [in ChatGPT's plugin directory](https://chatgpt.com/plugins/plugin_asdk_app_6b181dc163048191a1a5fb675cca8587),
 and [For AI assistants](https://makhzan.merope.dev/for-ai-assistants) shows how
-to connect Claude and other apps.
+to connect them and other apps.
 
 ## How makhzan crawls
 

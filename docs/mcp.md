@@ -213,7 +213,9 @@ Neither reads the MCP Registry; each is its own submission, reviewed by hand or
 by scan. Both accept a server with no authentication for public data. As of
 8 December 2026:
 
-- **Claude** (Connectors Directory): `https://claude.ai/directory/manage` →
+- **Claude** (Connectors Directory), **listed 8 December 2026** at
+  https://claude.ai/plugins/id/plugin_01CioEN7zXYEMXzWPz4xAd68?via=directory.
+  Submitted at `https://claude.ai/directory/manage` →
   Submit new → MCP connector, from a paid plan (an Owner on Team/Enterprise).
   Needs: a title and `readOnlyHint` on every tool (we have both), a
   documentation URL (`/for-ai-assistants`), the privacy policy
