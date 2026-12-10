@@ -183,7 +183,7 @@ describe("ShopLink (rule P4)", () => {
     const link = getByRole("link", { name: "View" });
     expect(link).toHaveAttribute(
       "href",
-      "https://shop-a.test/p/esp32?id=3&ref=makhzan&utm_source=makhzan&utm_medium=referral",
+      "https://shop-a.test/p/esp32?id=3&ref=makhzan.merope.dev&utm_source=makhzan.merope.dev&utm_medium=referral&utm_campaign=makhzan",
     );
     expect(link).toHaveAttribute("target", "_blank");
     expect(link).toHaveAttribute("rel", "noopener");

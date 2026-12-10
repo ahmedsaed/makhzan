@@ -26,6 +26,13 @@ This file starts at `1.0.0`. Everything before it is in the git history and
 
 ### Changed
 
+- **Links to shops name us by our address.** They now carry
+  `ref=makhzan.merope.dev` and `utm_source=makhzan.merope.dev`, so a shop that
+  has never heard of makhzan can tell who sent the visitor, plus
+  `utm_campaign=makhzan`, which keeps our name in a shop's analytics when
+  ChatGPT replaces the source with its own. Links the MCP server gives to
+  makhzan's own pages are tagged too, so we can count the visits assistants
+  send.
 - **Search puts what you are looking for first.** When most of the products
   matching every word of a search fall in one category, that category's best
   matches now lead the results: "lipo battery" lists batteries before a "Lipo
