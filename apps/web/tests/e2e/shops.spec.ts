@@ -43,7 +43,7 @@ test("a fresh shop page: stats, the way out, search and what it carries", async 
   const visit = page.getByRole("link", { name: "Visit shop-a.test" });
   await expect(visit).toHaveAttribute(
     "href",
-    "https://www.shop-a.test/?ref=makhzan&utm_source=makhzan&utm_medium=referral",
+    "https://www.shop-a.test/?ref=makhzan.merope.dev&utm_source=makhzan.merope.dev&utm_medium=referral&utm_campaign=makhzan",
   );
   await expect(visit).toHaveAttribute("data-umami-event-shop", "shop-a");
 

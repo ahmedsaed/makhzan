@@ -61,9 +61,10 @@ describe("counts", () => {
 });
 
 describe("links to shops carry our tags (rule P4)", () => {
-  const TAGS = "ref=makhzan&utm_source=makhzan&utm_medium=referral";
+  const TAGS =
+    "ref=makhzan.merope.dev&utm_source=makhzan.merope.dev&utm_medium=referral&utm_campaign=makhzan";
 
-  it("adds ref and the UTM source and medium", () => {
+  it("adds ref and the UTM source, medium and campaign", () => {
     expect(shopUrl("https://shop-a.test/p/esp32")).toBe(`https://shop-a.test/p/esp32?${TAGS}`);
   });
 
@@ -85,7 +86,7 @@ describe("links to shops carry our tags (rule P4)", () => {
 
   it("replaces a campaign the crawled URL carried: the visit is ours", () => {
     expect(shopUrl("https://shop-a.test/p?utm_source=facebook&utm_medium=social")).toBe(
-      `https://shop-a.test/p?utm_source=makhzan&utm_medium=referral&ref=makhzan`,
+      `https://shop-a.test/p?utm_source=makhzan.merope.dev&utm_medium=referral&ref=makhzan.merope.dev&utm_campaign=makhzan`,
     );
   });
 

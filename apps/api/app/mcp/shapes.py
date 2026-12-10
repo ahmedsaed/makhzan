@@ -27,8 +27,19 @@ from pydantic import BaseModel, Field
 #: The tags on every link to a shop's own pages, as apps/web/lib/shop-url.ts adds
 #: them on the website (rule P4), with the medium that says an assistant sent
 #: the visitor: what a shop's analytics (Google Analytics, Shopify,
-#: WooCommerce) reports as "makhzan / ai-assistant".
-SHOP_LINK_TAGS = {"ref": "makhzan", "utm_source": "makhzan", "utm_medium": "ai-assistant"}
+#: WooCommerce) reports as "makhzan.merope.dev / ai-assistant". ChatGPT replaces
+#: `utm_source` with its own ("chatgpt.com") on the links it shows, so `ref` and
+#: `utm_campaign` carry our name too: those it leaves alone.
+SHOP_LINK_TAGS = {
+    "ref": "makhzan.merope.dev",
+    "utm_source": "makhzan.merope.dev",
+    "utm_medium": "ai-assistant",
+    "utm_campaign": "makhzan",
+}
+#: The tags on every link to makhzan's own pages, so the site's analytics
+#: (Umami) counts the visits assistants send: "mcp / ai-assistant", or
+#: "chatgpt.com / ai-assistant" where ChatGPT replaced the source.
+OWN_LINK_TAGS = "utm_source=mcp&utm_medium=ai-assistant"
 
 #: Caps on what one offer's details carry (`get_product(include_details=true)`).
 MAX_SPECS = 10
@@ -82,18 +93,22 @@ class Links:
 
     def product(self, product_id: object, title: str | None = None) -> str:
         """The product page's own address, `/products/{id}-{slug}`, so a link is
-        the URL the page answers 200 on, not one it redirects (as the sitemap)."""
-        return f"{self.site}/products/{product_param(str(product_id), title)}"
+        the URL the page answers 200 on, not one it redirects (as the sitemap),
+        tagged (`OWN_LINK_TAGS`); the page names its untagged address canonical."""
+        return f"{self.site}/products/{product_param(str(product_id), title)}?{OWN_LINK_TAGS}"
 
     def shop(self, slug: str) -> str:
-        return f"{self.site}/shops/{quote(slug, safe='')}"
+        return f"{self.site}/shops/{quote(slug, safe='')}?{OWN_LINK_TAGS}"
 
     def category(self, ref: str) -> str:
         domain, _, slug = ref.partition(":")
-        return f"{self.site}/departments/{quote(domain, safe='')}/{quote(slug, safe='')}"
+        return (
+            f"{self.site}/departments/{quote(domain, safe='')}/{quote(slug, safe='')}"
+            f"?{OWN_LINK_TAGS}"
+        )
 
     def department(self, domain: str) -> str:
-        return f"{self.site}/departments/{quote(domain, safe='')}"
+        return f"{self.site}/departments/{quote(domain, safe='')}?{OWN_LINK_TAGS}"
 
 
 # --- shared pieces ----------------------------------------------------------------------------

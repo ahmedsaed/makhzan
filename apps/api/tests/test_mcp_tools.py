@@ -105,6 +105,7 @@ async def test_search_applies_the_websites_defaults_and_says_so(server, backend)
     # The page's own address, slug and all, so the link does not redirect.
     assert row["url"] == (
         "https://makhzan.test/products/8f6a1f4e-1111-4a3b-9c1d-000000000001-lm358-dual-op-amp-dip-8"
+        "?utm_source=mcp&utm_medium=ai-assistant"
     )
     assert row["category"] == {"ref": "electronics:ics", "name": "ICs"}
     assert row["cheapest_shop"] == "Shop A" and row["shops"] == 3
@@ -343,7 +344,10 @@ async def test_a_product_shows_the_offers_the_page_leads_with(server, db):
         result = await call(client, "get_product", {"product_id": str(product.id)})
 
     body = result.structured_content
-    assert body["url"] == f"https://makhzan.test/products/{product.id}-lm358-op-amp"
+    assert body["url"] == (
+        f"https://makhzan.test/products/{product.id}-lm358-op-amp"
+        "?utm_source=mcp&utm_medium=ai-assistant"
+    )
     assert body["category"] == {"ref": "electronics:ics", "name": "ICs"}
     assert body["filters"] == {"in_stock": True, "fresh": True}
     assert body["offer_count"] == 3
@@ -354,11 +358,11 @@ async def test_a_product_shows_the_offers_the_page_leads_with(server, db):
         "name": "Shop A",
         "area": "Bab El Louk",
         "governorate": None,
-        "url": "https://makhzan.test/shops/shop-a",
+        "url": "https://makhzan.test/shops/shop-a?utm_source=mcp&utm_medium=ai-assistant",
     }
     # Tagged as the website tags it, with the medium that names an assistant.
     assert offer["shop_url"] == (
-        "https://shop-a.test/lm358?ref=makhzan&utm_source=makhzan&utm_medium=ai-assistant"
+        "https://shop-a.test/lm358?ref=makhzan.merope.dev&utm_source=makhzan.merope.dev&utm_medium=ai-assistant&utm_campaign=makhzan"
     )
     assert offer["price"] == 12.5 and offer["price_note"] == "each, minimum order 5"
     assert offer["stock"] == "in_stock" and offer["stale"] is False
@@ -467,7 +471,9 @@ async def test_categories_roll_counts_up_the_tree(server, db):
         ("electronics", 3),
         ("tools", 1),
     ]
-    assert top["departments"][0]["url"] == "https://makhzan.test/departments/electronics"
+    assert top["departments"][0]["url"] == (
+        "https://makhzan.test/departments/electronics?utm_source=mcp&utm_medium=ai-assistant"
+    )
     assert {c["ref"]: c["count"] for c in top["categories"]} == {
         "electronics:components": 3,
         "tools:measurement": 1,
@@ -494,13 +500,13 @@ async def test_shops_leave_out_hidden_and_empty_ones(server, db):
         body = (await call(client, "list_shops")).structured_content
     [shop] = body["shops"]
     assert shop["website_url"] == (
-        "https://shop-a.test?ref=makhzan&utm_source=makhzan&utm_medium=ai-assistant"
+        "https://shop-a.test?ref=makhzan.merope.dev&utm_source=makhzan.merope.dev&utm_medium=ai-assistant&utm_campaign=makhzan"
     )
     assert shop["slug"] == "shop-a"
     assert shop["listing_count"] == 1 and shop["in_stock_count"] == 1
     assert shop["stale"] is False
     assert shop["departments"] == [{"department": "electronics", "count": 1}]
-    assert shop["url"] == "https://makhzan.test/shops/shop-a"
+    assert shop["url"] == "https://makhzan.test/shops/shop-a?utm_source=mcp&utm_medium=ai-assistant"
 
 
 async def test_a_shop_profile_carries_its_contact_and_where_it_came_from(server, db):
@@ -606,12 +612,12 @@ async def test_the_chatgpt_plugin_matches_the_server(server):
     [
         (
             "https://shop-a.test/p?id=12&variant=3#specs",
-            "https://shop-a.test/p?id=12&variant=3&ref=makhzan&utm_source=makhzan"
-            "&utm_medium=ai-assistant#specs",
+            "https://shop-a.test/p?id=12&variant=3&ref=makhzan.merope.dev"
+            "&utm_source=makhzan.merope.dev&utm_medium=ai-assistant&utm_campaign=makhzan#specs",
         ),
         (
             "https://shop-a.test/p?utm_source=facebook&ref=x",
-            "https://shop-a.test/p?ref=makhzan&utm_source=makhzan&utm_medium=ai-assistant",
+            "https://shop-a.test/p?ref=makhzan.merope.dev&utm_source=makhzan.merope.dev&utm_medium=ai-assistant&utm_campaign=makhzan",
         ),
         ("not a url", "not a url"),
         ("mailto:sales@shop-a.test", "mailto:sales@shop-a.test"),
@@ -655,10 +661,30 @@ def test_product_links_are_the_pages_own_address():
     from app.mcp.shapes import Links
 
     links = Links("https://makhzan.example")
+    tags = "?utm_source=mcp&utm_medium=ai-assistant"
     assert (
         links.product(UUID, "Transformer 3A")
-        == f"https://makhzan.example/products/{UUID}-transformer-3a"
+        == f"https://makhzan.example/products/{UUID}-transformer-3a{tags}"
     )
-    assert links.product(UUID, "فلتر") == f"https://makhzan.example/products/{UUID}"
-    assert links.product(UUID) == f"https://makhzan.example/products/{UUID}"
-    assert links.product("p-multi", "ESP32 Board") == "https://makhzan.example/products/p-multi"
+    assert links.product(UUID, "فلتر") == f"https://makhzan.example/products/{UUID}{tags}"
+    assert links.product(UUID) == f"https://makhzan.example/products/{UUID}{tags}"
+    assert (
+        links.product("p-multi", "ESP32 Board") == f"https://makhzan.example/products/p-multi{tags}"
+    )
+
+
+def test_links_to_our_own_pages_are_tagged_for_our_analytics():
+    """Umami counts the visits assistants send: "mcp / ai-assistant"."""
+    from app.mcp.server import parse_product_id
+    from app.mcp.shapes import Links
+
+    links = Links("https://makhzan.example/")
+    tags = "?utm_source=mcp&utm_medium=ai-assistant"
+    assert links.shop("ram-electronics") == f"https://makhzan.example/shops/ram-electronics{tags}"
+    assert links.department("tools") == f"https://makhzan.example/departments/tools{tags}"
+    assert (
+        links.category("tools:measurement")
+        == f"https://makhzan.example/departments/tools/measurement{tags}"
+    )
+    # A tagged link handed back to get_product still names its product.
+    assert str(parse_product_id(links.product(UUID, "Transformer 3A"))) == UUID
