@@ -16,6 +16,7 @@
  * - what is recorded: /privacy#agents (lib/content/privacy.ts), linked, not
  *   restated;
  * - the registry name: apps/api/app/mcp/server.json;
+ * - the ChatGPT listing's address: docs/mcp-listings.md;
  * - how to add it in each app: those apps' own help pages, as of `updated`.
  *
  * Our origin is written `{site}` and filled from SITE_URL by the page, so one
@@ -35,6 +36,9 @@ export const SITE = "{site}";
 export const MCP_URL = `${SITE}/mcp`;
 /** The official MCP Registry's name for the server (apps/api/app/mcp/server.json). */
 export const REGISTRY_NAME = "dev.merope.makhzan/makhzan";
+/** makhzan's listing in ChatGPT's plugin directory (published 10 December 2026; docs/mcp-listings.md). */
+export const CHATGPT_PLUGIN_URL =
+  "https://chatgpt.com/plugins/plugin_asdk_app_6b181dc163048191a1a5fb675cca8587";
 
 const p = (...text: Rich): ArticleBlock => ({ kind: "p", text });
 const ul = (...items: Rich[]): ArticleBlock => ({ kind: "ul", items });
@@ -111,7 +115,20 @@ const sections: ArticleSection[] = [
       snippet(`claude mcp add --transport http makhzan ${MCP_URL}`, "command"),
       h3("chatgpt", "ChatGPT"),
       p(
-        "ChatGPT connects to MCP servers as plugins, on the web, for Business, Enterprise and Edu workspaces. Open ",
+        "makhzan is in ChatGPT’s plugin directory: ",
+        { link: "open makhzan in ChatGPT", href: CHATGPT_PLUGIN_URL },
+        ", or choose ",
+        { strong: "Plugins" },
+        " in the sidebar and search for “makhzan”, then choose ",
+        { strong: "Install plugin" },
+        ". In a chat, mention it as ",
+        { mono: "@makhzan" },
+        ", or choose ",
+        { strong: "+" },
+        " and pick it, then ask about a part. Whether you can install a plugin depends on your ChatGPT plan, workspace and region; in a Business, Enterprise or Edu workspace, an admin may need to allow it first.",
+      ),
+      p(
+        "Where the directory’s plugin is not available, a workspace can still add the address above itself. Open ",
         { strong: "Plugins" },
         ", choose ",
         { strong: "+" },
@@ -263,7 +280,7 @@ const sections: ArticleSection[] = [
 
 export const agentsArticle: Article = {
   ...FOR_AI_ASSISTANTS,
-  updated: "8 December 2026",
+  updated: "10 December 2026",
   lead,
   sections,
 };

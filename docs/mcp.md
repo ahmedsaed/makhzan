@@ -221,7 +221,9 @@ by scan. Both accept a server with no authentication for public data. As of
   handling answer "our own service". Listed as Community after automated
   checks; Anthropic may escalate to Verified review. Docs:
   `https://claude.com/docs/directory/publish`.
-- **ChatGPT** (plugins): `https://platform.openai.com/plugins`, by an
+- **ChatGPT** (plugins), **published 10 December 2026** at
+  https://chatgpt.com/plugins/plugin_asdk_app_6b181dc163048191a1a5fb675cca8587.
+  Submitted at `https://platform.openai.com/plugins`, by an
   organization owner after individual or business verification. Needs:
   domain verification at `/.well-known/openai-apps-challenge`, served by the mcp
   service from `OPENAI_APPS_CHALLENGE` in `.env.prod` (plain text, the bare

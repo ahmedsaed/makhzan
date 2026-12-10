@@ -10,7 +10,7 @@ this too.
 |---|---|---|
 | Official MCP Registry | `dev.merope.makhzan/makhzan` | 1.0.0 published 8 December 2026; 1.0.1 (icons, argument descriptions) to publish |
 | Claude Connectors Directory | `makhzan` | Submitted 8 December 2026 |
-| ChatGPT plugins | `makhzan` | Package uploaded and domain verified 8 December 2026 |
+| ChatGPT plugins | `makhzan` | **Published 10 December 2026**, version 1.0.0, by Merope, category Other: https://chatgpt.com/plugins/plugin_asdk_app_6b181dc163048191a1a5fb675cca8587 |
 
 How each directory takes a submission, and what it requires: `docs/mcp.md`,
 "Claude's and ChatGPT's directories".
@@ -86,9 +86,15 @@ Countries are set in the portal.
 
 - Countries: all. The shops are Egyptian; buyers and engineers abroad source
   from them too.
-- Domain verification: OpenAI gives a token at submission, to be served at
-  `/.well-known/openai-apps-challenge` (not served yet; add it as the MCP
-  Registry's proof is, from an environment variable).
+- Domain verification: OpenAI gives a token at submission, served at
+  `/.well-known/openai-apps-challenge` from `OPENAI_APPS_CHALLENGE` (docs/mcp.md).
+  Keep it served: the listing is checked against it.
+- Published 10 December 2026 as version 1.0.0. The listing shows the
+  one-liner, the long description, three example prompts, and the website,
+  privacy and terms links. `/for-ai-assistants` links to it
+  (`CHATGPT_PLUGIN_URL`, `apps/web/lib/content/agents.ts`). A new server
+  version or changed listing copy is a resubmission from the portal, rebuilt
+  with `./scripts/chatgpt-plugin.sh`.
 
 Positive test cases:
 
