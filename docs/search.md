@@ -155,7 +155,9 @@ in the same request: about 3 ms at the median, measured locally.
 
 - **It only reorders products that share the query's words.** "4s lipo" can't find packs
   titled "Lithium Polymer 14.8V 4S", and "flight controller" can't find a board titled only
-  "Pixhawk". That needs meaning-based (hybrid) search.
+  "Pixhawk". Meaning-based (hybrid) search was measured on 2026-12-10 and did not fix those
+  either; it helped mainly Arabic and was parked for its memory cost
+  (docs/decisions/0006-hybrid-search-parked.md).
 - **It follows the catalogue's majority.** "bosch drill" matches mostly drill bits, so the
   bits move up, though the person may have meant the drill.
 - **It trusts the categories.** A misfiled product is boosted in the wrong place, and a

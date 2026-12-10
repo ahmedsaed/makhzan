@@ -492,6 +492,13 @@ cannot dominate, and "bosch drill" reads as Drill Bits, which most products
 matching both words are. Meilisearch 1.9 rejects the client's `multi_search`
 (it sends `"federation": null`), so `_multi_search` posts the request itself.
 
+**Upgrading Meilisearch past v1.9 breaks Arabic search unless the typo setting
+is chosen** (docs/decisions/0006-hybrid-search-parked.md). v1.9 counts a word's
+length in bytes for typo tolerance (2 per Arabic letter); later versions count
+characters, and "زرادية" goes from 1,226 hits to 0. Pick
+`minWordSizeForTypos` deliberately and measure with `make search-quality`.
+Hybrid search was measured and parked in the same record.
+
 Adding a vertical means authoring a profile (taxonomy, rules, identifier
 strategy). That domain knowledge is the real cost; the code seam is already there.
 
