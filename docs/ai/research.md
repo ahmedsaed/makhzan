@@ -203,6 +203,12 @@ Mammoth-1, H2O-Lightning-31B…) are too large for comfortable use and are also 
    - On the 5 GB server: index user-provided vectors computed offline, and embed queries with a small
      int8 model (about 35–120 MB). 61k × 384 float32 is about 94 MB raw **[estimate]**.
    - Keep `semanticRatio` low (about 0.2–0.3) so part numbers still match exactly.
+   - **Measured 2026-12-10, and parked** (docs/decisions/0006-hybrid-search-parked.md). Seven
+     models on the 2026-12-09 catalogue: the best (EmbeddingGemma-2, 256 dimensions, ratio 0.4)
+     lifts top-3 success from 0.929 to 0.940 (0.859 to 0.875 in stock), almost all of it in
+     Arabic, and fixes none of "4s lipo", "flight controller" or "18650 battery". Its query
+     model needs about 860 MB of memory. The record also has the Meilisearch upgrade's Arabic
+     typo trap.
 7. **Parts-list import.** PRODUCT.md says parsing, not AI. The only AI role worth considering is "did you
    mean" suggestions for unmatched lines, through the search index (D9).
 
@@ -336,7 +342,8 @@ path into production.
   `product_families`, which admits same-shop members.
   - Family key: brand + material + defining specs from phase 2. Members differ only on the option axis.
   - Shown as one page with an options table. It never feeds identity or a single price range.
-- **Phase 5 (optional): hybrid search** after upgrading Meilisearch from v1.9, behind a flag.
+- **Phase 5 (optional): hybrid search** after upgrading Meilisearch from v1.9, behind a flag. Measured and parked
+  on 2026-12-10: docs/decisions/0006-hybrid-search-parked.md.
 
 **Risks.**
 - *Over-merging*: vetoes are hard, there is a per-domain calibrated gate, mid-confidence goes to
@@ -364,7 +371,7 @@ path into production.
 | D8 | Variant families | separate same-shop-capable table / extend `_subcluster` | Separate table, after the options table |
 | D9 | Parts-list AI fallback | none / "did you mean" suggestions | Decide later; suggestions only |
 | D10 | Category inference | crosswalk-authoring aid / also replace keyword rules for tag-cloud shops | Aid now; replacement only after a measured comparison; never authoritative sources |
-| D11 | Meilisearch upgrade from v1.9 | stay / later / now | After phase 1, as its own change |
+| D11 | Meilisearch upgrade from v1.9 | stay / later / now | After phase 1, as its own change; choose the Arabic typo setting first (decision 0006) |
 | D12 | Publish model-derived data | internal only / show attributes or cleaned titles | Internal only (vetoes, families); display shop-stated text |
 | D13 | Per-domain identifiers by rule (bearing codes such as 6204-2RS, thread specs) alongside embeddings | yes / no | Yes: rule identifiers first where a domain has them (seals-bearings), embeddings elsewhere |
 
