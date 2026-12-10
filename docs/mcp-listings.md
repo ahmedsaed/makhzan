@@ -9,7 +9,7 @@ this too.
 | Directory | Name | Status |
 |---|---|---|
 | Official MCP Registry | `dev.merope.makhzan/makhzan` | 1.0.0 published 8 December 2026; 1.0.1 (icons, argument descriptions) to publish |
-| Claude Connectors Directory | `makhzan` | Submitted 8 December 2026 |
+| Claude Connectors Directory | `makhzan` | **Listed 8 December 2026** (Community, after the automated checks): https://claude.ai/plugins/id/plugin_01CioEN7zXYEMXzWPz4xAd68?via=directory |
 | ChatGPT plugins | `makhzan` | **Published 10 December 2026**, version 1.0.0, by Merope, category Other: https://chatgpt.com/plugins/plugin_asdk_app_6b181dc163048191a1a5fb675cca8587 |
 
 How each directory takes a submission, and what it requires: `docs/mcp.md`,
