@@ -126,6 +126,7 @@ local workflow, and [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) covers production.
 - [docs/crawler-scheduling.md](docs/crawler-scheduling.md): how often each shop is read, and why
 - [docs/ai/plan.md](docs/ai/plan.md): AI matching with local models (live since 2026-11-19)
 - [docs/DOMAIN_GENERALIZATION.md](docs/DOMAIN_GENERALIZATION.md): how verticals are modelled
+- [docs/departments.md](docs/departments.md): which features apply to each department
 - [docs/decisions/](docs/decisions/): decision records
 - [CLAUDE.md](CLAUDE.md): working notes on ingestion, taxonomy and matching,
   including the mistakes they record
