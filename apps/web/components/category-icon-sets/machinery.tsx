@@ -28,7 +28,7 @@ export const MACHINERY_ICONS: Record<string, Glyph> = {
     ),
   },
   "machinery:lifting-handling": {
-    label: "Lifting & Handling",
+    label: "Site & Handling Equipment",
     kind: "group",
     body: (
       <>
@@ -37,28 +37,6 @@ export const MACHINERY_ICONS: Record<string, Glyph> = {
         <path d="M15 3v15.5M15 17h6.5" />
         <circle cx="6.5" cy="19" r="2" />
         <circle cx="12" cy="19" r="1.5" />
-      </>
-    ),
-  },
-  "machinery:concrete-equipment": {
-    label: "Concrete Equipment",
-    kind: "group",
-    body: (
-      <>
-        <path d="M7.5 6h11l-2 7.5h-7z" />
-        <circle cx="5" cy="16.5" r="2.75" />
-        <path d="M18.5 6l3 3M16.5 13.5 18 21" />
-      </>
-    ),
-  },
-  "machinery:machinery-accessories": {
-    label: "Machinery Accessories",
-    kind: "group",
-    body: (
-      <>
-        <rect x="4.5" y="3" width="15" height="18" rx="2" />
-        <path d="M4.5 9h15M4.5 15h15" />
-        <path d="M10 6h4M10 12h4M10 18h4" />
       </>
     ),
   },
@@ -85,21 +63,14 @@ export const MACHINERY_ICONS: Record<string, Glyph> = {
       </>
     ),
   },
-  "machinery:general-pumps": { label: "Other Pumps", kind: "category", body: OTHER_BODY },
-  "machinery:pump-controllers": {
-    label: "Pump Controllers",
+  "machinery:general-pumps": {
+    label: "Other Pumps & Pump Controllers",
     kind: "category",
-    body: (
-      <>
-        <rect x="4" y="3.5" width="16" height="17" rx="2" />
-        <circle cx="12" cy="10" r="3.5" />
-        <path d="M12 10l1.75-1.75M8 17h0M12 17h0M16 17h0" />
-      </>
-    ),
+    body: OTHER_BODY,
   },
   // Power
   "machinery:generators": {
-    label: "Generators",
+    label: "Generators & Engines",
     kind: "category",
     body: (
       <>
@@ -120,17 +91,6 @@ export const MACHINERY_ICONS: Record<string, Glyph> = {
       </>
     ),
   },
-  "machinery:engines-motors": {
-    label: "Engines & Motors",
-    kind: "category",
-    body: (
-      <>
-        <rect x="8" y="2.5" width="8" height="9.5" rx="1" />
-        <path d="M8 6.5h8M12 6.5v9" />
-        <circle cx="12" cy="18.25" r="2.75" />
-      </>
-    ),
-  },
   "machinery:machine-tools": {
     label: "Machine Tools & CNC",
     kind: "category",
@@ -144,7 +104,7 @@ export const MACHINERY_ICONS: Record<string, Glyph> = {
   },
   // Lifting
   "machinery:jacks": {
-    label: "Jacks",
+    label: "Jacks, Presses & Pallet Trucks",
     kind: "category",
     body: (
       <>
@@ -154,44 +114,8 @@ export const MACHINERY_ICONS: Record<string, Glyph> = {
       </>
     ),
   },
-  "machinery:pallet-trucks": {
-    label: "Pallet Trucks",
-    kind: "category",
-    body: (
-      <>
-        <rect x="4" y="6" width="9" height="8" rx="1" />
-        <rect x="2.5" y="14" width="14" height="4" rx="1" />
-        <circle cx="6" cy="20.25" r="1.5" />
-        <path d="M16.5 15.5 19 5.5h3" />
-      </>
-    ),
-  },
-  "machinery:hydraulic-presses": {
-    label: "Hydraulic Presses",
-    kind: "category",
-    body: (
-      <>
-        <path d="M3.5 21.5V2.5h17v19" />
-        <rect x="9" y="5" width="6" height="4.5" rx="0.75" />
-        <path d="M12 9.5V14M8 14h8" />
-        <path d="M6.5 18h11" />
-      </>
-    ),
-  },
-  // Concrete
-  "machinery:concrete-mixers": {
-    label: "Concrete Mixers",
-    kind: "category",
-    body: (
-      <>
-        <path d="M9 3.5h6l3.5 6.5-2 4.5h-11L5.5 10z" />
-        <path d="M5.5 10h13" />
-        <path d="M8.5 14.5 6.5 21M15.5 14.5l2 6.5" />
-      </>
-    ),
-  },
   "machinery:concrete-vibrators": {
-    label: "Concrete Vibrators",
+    label: "Concrete Equipment",
     kind: "category",
     body: (
       <>
@@ -201,41 +125,8 @@ export const MACHINERY_ICONS: Record<string, Glyph> = {
       </>
     ),
   },
-  "machinery:concrete-saws": {
-    label: "Concrete Saws",
-    kind: "category",
-    body: (
-      <>
-        <circle cx="12" cy="10.5" r="7" />
-        <circle cx="12" cy="10.5" r="1.5" />
-        <path d="M2.5 18.5h19M12 18.5V22" />
-      </>
-    ),
-  },
-  "machinery:concrete-tools": {
-    label: "Concrete Tools",
-    kind: "category",
-    body: (
-      <>
-        <path d="M3 20.5 14.5 11l3.5 4z" />
-        <path d="M15 12.5 20.5 5M18.5 4.5l3 2.5" />
-      </>
-    ),
-  },
-  // Accessories
-  "machinery:lubrication-equipment": {
-    label: "Lubrication Equipment",
-    kind: "category",
-    body: (
-      <>
-        <rect x="3" y="5.5" width="13" height="6" rx="2" />
-        <path d="M16 8.5h4.5M20.5 6.5v4" />
-        <path d="M6.5 11.5 5.5 20h3.5l1-8.5" />
-      </>
-    ),
-  },
   "machinery:hydraulic-components": {
-    label: "Hydraulic Components",
+    label: "Hydraulics & Machine Accessories",
     kind: "category",
     body: (
       <>
@@ -243,16 +134,6 @@ export const MACHINERY_ICONS: Record<string, Glyph> = {
         <circle cx="9" cy="12" r="2.25" />
         <circle cx="15" cy="12" r="2.25" />
         <path d="M0.5 9H4M0.5 15H4M20 9h3.5M20 15h3.5" />
-      </>
-    ),
-  },
-  "machinery:machine-connectors": {
-    label: "Machine Connectors",
-    kind: "category",
-    body: (
-      <>
-        <path d="M2.5 9.5h6l3 2.5-3 2.5h-6z" />
-        <path d="M21.5 8.5H14v7h7.5M16.5 8.5v7" />
       </>
     ),
   },

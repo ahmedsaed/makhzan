@@ -25,8 +25,12 @@ TAXONOMY: list[tuple[str, str, str, str | None]] = [
     ("welding-protection", "Welding Protection", "أقنعة اللحام", "personal-protection"),
     ("hearing-protection", "Hearing Protection", "حماية السمع", "personal-protection"),
     ("respiratory", "Respiratory Protection", "أقنعة التنفس", "personal-protection"),
-    ("workwear", "Workwear & Hi-Vis", "ملابس العمل", "personal-protection"),
-    ("knee-protection", "Knee Protection", "واقيات الركبة", "personal-protection"),
+    (
+        "workwear",
+        "Workwear, Hi-Vis & Knee Pads",
+        "ملابس العمل وواقيات الركبة",
+        "personal-protection",
+    ),
     # Work at height: harnesses, lanyards and energy absorbers, retractable fall
     # arresters, anchors, lifelines and rope grabs. Rescue tripods and stretchers
     # stay in rescue-equipment; ladders and scaffolding are not protection.
@@ -36,16 +40,19 @@ TAXONOMY: list[tuple[str, str, str, str | None]] = [
     # Isolating a machine's energy before work on it: safety padlocks, hasps that
     # take several locks, breaker, valve and plug lockouts, danger tags, and the
     # stations and kits they come in. A plain door or gate padlock is
-    # security:locks.
+    # security:door-access.
     ("lockout-tagout", "Lockout / Tagout", "العزل والإقفال", "personal-protection"),
-    ("fire-extinguishers", "Fire Extinguishers", "طفايات الحريق", "fire-protection"),
+    # Fire extinguishers, and what carries water and foam to a fire: hoses and
+    # their couplings, branch pipes and nozzles, hydrant landing valves, foam
+    # concentrate, eductors and foam trolleys, with the cabinets, reels and racks
+    # they are stored on.
+    (
+        "fire-extinguishers",
+        "Fire Extinguishers & Firefighting Gear",
+        "طفايات الحريق ومعدات الإطفاء",
+        "fire-protection",
+    ),
     ("fire-alarms", "Fire Alarms & Evacuation", "إنذار وإخلاء", "fire-protection"),
-    ("fire-cabinets", "Cabinets, Reels & Racks", "خزائن وبكرات الحريق", "fire-protection"),
-    # What carries water and foam to a fire: hoses and their couplings, branch
-    # pipes and nozzles, hydrant landing valves, foam concentrate, eductors and
-    # foam trolleys. Extinguishers keep their own leaf, and the cabinet or reel a
-    # hose is stored on stays in fire-cabinets.
-    ("fire-hoses", "Hoses, Nozzles & Foam", "خراطيم وفوهات ورغوة الإطفاء", "fire-protection"),
     ("rescue-equipment", "Rescue Equipment", "معدات الإنقاذ", "fire-protection"),
 ]
 
@@ -59,7 +66,7 @@ SAFETY = register_profile(
         # under the supplier's default domain). Safety Masr files its lockout
         # padlocks and cable lockouts under "work site safety" beside window film
         # and gas detectors, so only the title can say (owner, 2026-12-07). Bare
-        # "padlock" and "hasp" are not here: a plain padlock is security:locks.
+        # "padlock" and "hasp" are not here: a plain padlock is security:door-access.
         # A keyword's end is free, so "lock out" also reads "Door Lock Outdoor":
         # the vetoes refuse that spelling only.
         category_rules=[

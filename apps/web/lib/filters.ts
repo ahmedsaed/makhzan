@@ -22,6 +22,7 @@ import {
   type RawParams,
   type ResultsQuery,
 } from "@/lib/results-query";
+import { currentCategory } from "@/lib/redirects";
 import { routes } from "@/lib/routes";
 
 /** The header form's id, which every control in the panel names in `form=`. */
@@ -96,6 +97,7 @@ const ORDER = [
  *
  * - The first value of each parameter wins; empty values go.
  * - `place`, the category picker's, becomes `domain` or `category`.
+ * - A retired category (lib/redirects.ts) becomes the one that holds it now.
  * - `in_stock` is kept only when it asks for everything.
  * - `stale` is kept only against the default of the page it lands on: a stale
  *   shop's (`freshByDefaultWithShop`, false) when the search keeps that shop,
@@ -126,6 +128,7 @@ export function normalizeSearch(
     if (category) first.set("category", category);
   }
   for (const [key, value] of first) if (!value) first.delete(key);
+  if (first.has("category")) first.set("category", currentCategory(first.get("category")!));
 
   const stock = first.get("in_stock")?.toLowerCase();
   if (stock === SHOW_ALL_STOCK || stock === "false") first.set("in_stock", SHOW_ALL_STOCK);

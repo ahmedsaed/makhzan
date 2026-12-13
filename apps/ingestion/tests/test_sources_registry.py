@@ -54,9 +54,10 @@ def test_the_error_names_the_missing_refs():
         check_crosswalk_targets("shop", {"Lamps": ("electrical", "nope")})
 
 
-@pytest.mark.parametrize("ref", ["safety:fall-protection", "safety:fire-hoses"])
+@pytest.mark.parametrize("ref", ["safety:fall-protection", "safety:fire-extinguishers"])
 def test_the_safety_leaves_a_safety_shop_maps_to_exist(ref):
     """The private crosswalk maps a safety shop's fall-protection and
-    fire-fighting product types here; the sync refuses it until these exist."""
+    fire-fighting product types here (fire hoses and cabinets joined the
+    extinguishers in December 2026); the sync refuses it until these exist."""
     domain, slug = ref.split(":")
     check_crosswalk_targets("shop", {"Things": (domain, slug)})

@@ -1,7 +1,7 @@
 /**
- * Permanent redirects from the URLs of the previous, bilingual site, and from
- * /trades (renamed /departments in November 2026) — the mapping is in
- * lib/redirects.ts.
+ * Permanent redirects from the URLs of the previous, bilingual site, from
+ * /trades (renamed /departments in November 2026), and from the category pages
+ * the tidy-up of December 2026 retired — the mapping is in lib/redirects.ts.
  *
  * Those URLs were shared, bookmarked and indexed, and each still has an
  * equivalent, so they redirect rather than 404. 308, permanent, because the
@@ -29,7 +29,9 @@ export default function proxy(request: NextRequest) {
 }
 
 export const config = {
-  // Only the old prefixes; every current URL skips the proxy entirely.
+  // Only the old prefixes, and category pages (a retired category's slug is a
+  // category page's shape); every other current URL skips the proxy entirely.
+  // A current category page passes through it with one map lookup.
   matcher: [
     "/en",
     "/en/:path*",
@@ -41,5 +43,6 @@ export const config = {
     "/trades/:path*",
     "/suppliers",
     "/suppliers/:path*",
+    "/departments/:department/:category",
   ],
 };

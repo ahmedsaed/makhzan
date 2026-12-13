@@ -29,8 +29,7 @@ TAXONOMY: list[tuple[str, str, str, str | None]] = [
     ("switching", "Switches", "المفاتيح", None),
     ("control-signalling", "Control & Signalling", "التحكّم والإشارة", None),
     ("relays-timers", "Relays & Timers", "الريليهات والمؤقتات", None),
-    ("automation", "Automation & Control", "الأتمتة والتحكّم", None),
-    ("industrial-sensors", "Industrial Sensors", "الحسّاسات الصناعية", None),
+    ("automation", "Automation & Sensors", "الأتمتة والحسّاسات", None),
     ("wiring-distribution", "Wiring & Distribution", "التوصيل والتوزيع", None),
     ("lighting", "Lighting", "الإضاءة", None),
     ("power-quality", "Power Supply & Quality", "مصادر وجودة الطاقة", None),
@@ -40,13 +39,16 @@ TAXONOMY: list[tuple[str, str, str, str | None]] = [
     ("overload-relays", "Overload Relays", "ريليه الحمل الزائد", "protection"),
     ("disconnectors", "Disconnectors & Isolators", "مفاتيح الفصل", "protection"),
     # Motor control
-    ("contactors", "Contactors", "الكونتاكتورات", "motor-control"),
-    ("motor-starters", "Motor Starters", "بادئات التشغيل", "motor-control"),
+    ("contactors", "Contactors & Motor Starters", "الكونتاكتورات وبادئات التشغيل", "motor-control"),
     ("vfd-soft-start", "VFDs & Soft Starters", "الإنفرتر والبادئ اللين", "motor-control"),
     # Switching
     ("general-switches", "Switches", "مفاتيح", "switching"),
-    ("limit-switches", "Limit Switches", "مفاتيح الحد", "switching"),
-    ("process-switches", "Pressure, Float & Flow Switches", "مفاتيح الضغط والسوائل", "switching"),
+    (
+        "limit-switches",
+        "Limit, Pressure & Float Switches",
+        "مفاتيح الحد والضغط والعوامة",
+        "switching",
+    ),
     # Control & signalling
     ("push-buttons", "Push Buttons", "أزرار الضغط", "control-signalling"),
     ("selector-switches", "Selector Switches", "مفاتيح الاختيار", "control-signalling"),
@@ -55,38 +57,40 @@ TAXONOMY: list[tuple[str, str, str, str | None]] = [
     # Relays & timers
     ("relays", "Relays", "الريليهات", "relays-timers"),
     ("timers", "Timers", "المؤقتات", "relays-timers"),
-    # Automation
-    ("plc", "PLCs", "متحكّمات منطقية", "automation"),
-    ("controllers", "Process Controllers", "متحكّمات العمليات", "automation"),
-    ("signal-conditioning", "Signal Conditioning", "تكييف الإشارة", "automation"),
-    # Industrial sensors
-    ("inductive-sensors", "Inductive & Proximity Sensors", "حسّاسات الاقتراب", "industrial-sensors"),
-    ("photoelectric-sensors", "Photoelectric Sensors", "حسّاسات ضوئية", "industrial-sensors"),
-    ("capacitive-sensors", "Capacitive Sensors", "حسّاسات سعوية", "industrial-sensors"),
-    ("motion-sensors", "Motion Sensors", "حسّاسات الحركة", "industrial-sensors"),
-    (
-        "process-sensors",
-        "Pressure & Process Sensors",
-        "حسّاسات الضغط والعمليات",
-        "industrial-sensors",
-    ),
-    ("sensor-accessories", "Sensor Accessories", "ملحقات الحسّاسات", "industrial-sensors"),
+    # Automation & sensors. PLCs with process controllers and signal conditioners;
+    # every industrial sensor (proximity, photoelectric, capacitive, motion,
+    # pressure and process) and its accessories in one leaf.
+    ("plc", "PLCs & Controllers", "المتحكّمات المنطقية ومتحكّمات العمليات", "automation"),
+    ("inductive-sensors", "Industrial Sensors", "الحسّاسات الصناعية", "automation"),
     # Wiring & distribution
-    ("sockets-plugs", "Sockets & Plugs", "مقابس وقوابس", "wiring-distribution"),
-    ("terminal-blocks", "Terminal Blocks", "قواعد التوصيل", "wiring-distribution"),
-    ("junctions", "Junctions & Connectors", "وصلات كهربائية", "wiring-distribution"),
+    # Sockets and plugs, with the boxes set into the floor that hold sockets and
+    # data outlets (their lids and inserts too): neither a wall socket's plate nor
+    # a panel enclosure.
+    (
+        "sockets-plugs",
+        "Sockets, Plugs & Floor Boxes",
+        "المقابس والقوابس وعلب الأرضيات",
+        "wiring-distribution",
+    ),
+    (
+        "junctions",
+        "Terminals, Junctions & Connectors",
+        "قواعد ووصلات التوصيل",
+        "wiring-distribution",
+    ),
     ("enclosures", "Panels & Enclosures", "اللوحات والصناديق", "wiring-distribution"),
-    # Conduit is cable management: it routes and protects cable, as trunking does.
-    ("cable-management", "Cable Management", "تنظيم الكابلات", "wiring-distribution"),
     # Building wire and installation cable (power, data, telephone, bus), sold by
-    # the metre or the coil. Device leads (USB, HDMI) are not installation cable.
-    ("cables-wires", "Cables & Wires", "الكابلات والأسلاك", "wiring-distribution"),
+    # the metre or the coil, and what routes and protects it: trunking, conduit,
+    # ties and glands. Device leads (USB, HDMI) are not installation cable.
+    (
+        "cables-wires",
+        "Cables, Wires & Cable Management",
+        "الكابلات والأسلاك وتنظيمها",
+        "wiring-distribution",
+    ),
     # The cover frames and plates a wall switch or socket is finished with: a
     # separate purchase from the device behind it, so neither leaf can hold them.
     ("wall-plates", "Cover Plates & Frames", "إطارات وأغطية المفاتيح", "wiring-distribution"),
-    # Boxes set into the floor that hold sockets and data outlets, with their
-    # lids and inserts: neither a wall socket nor a panel enclosure.
-    ("floor-boxes", "Floor Boxes", "علب الأرضيات", "wiring-distribution"),
     # Lighting
     ("lamps", "Lamps & Bulbs", "لمبات", "lighting"),
     ("floodlights", "Floodlights", "كشافات", "lighting"),

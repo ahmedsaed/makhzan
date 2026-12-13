@@ -45,19 +45,8 @@ export const PHOTOGRAPHY_ICONS: Record<string, Glyph> = {
       </>
     ),
   },
-  "photography:camera-bags": {
-    label: "Camera Bags",
-    kind: "category",
-    body: (
-      <>
-        <rect x="3" y="8" width="18" height="12.5" rx="2" />
-        <path d="M8.5 8V6a1.5 1.5 0 0 1 1.5-1.5h4A1.5 1.5 0 0 1 15.5 6v2" />
-        <path d="M3 12.5h18M10.5 12.5v2.5h3v-2.5" />
-      </>
-    ),
-  },
   "photography:camera-accessories": {
-    label: "Camera Accessories",
+    label: "Camera Bags & Accessories",
     kind: "category",
     body: (
       <>

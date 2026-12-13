@@ -29,6 +29,15 @@ describe("parseResultsQuery", () => {
     expect(apiParams(parseResultsQuery({ q: "relay", in_stock: "all" })).inStock).toBe(false);
   });
 
+  it("reads a retired category as the one that holds it now, wherever it is given", () => {
+    expect(parseResultsQuery({ category: "welding:chipping-hammers" }).category).toBe(
+      "welding:welding-magnets",
+    );
+    expect(parseResultsQuery({ place: "rigging:rigging-gear" }).category).toBe("rigging:slings");
+    expect(parseResultsQuery({ category: "rigging:slings" }).category).toBe("rigging:slings");
+    expect(parseResultsQuery({ category: "slings" }).category).toBe("slings");
+  });
+
   it("reads ?all=1 as every product, and nothing else as it", () => {
     expect(parseResultsQuery({ all: "1" }).all).toBe(true);
     expect(parseResultsQuery({ all: "yes" }).all).toBe(false);

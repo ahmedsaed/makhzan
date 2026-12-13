@@ -55,36 +55,13 @@ export const PIPING_ICONS: Record<string, Glyph> = {
     ),
   },
   "piping:globe-valves": {
-    label: "Globe Valves",
+    label: "Gate, Globe & Check Valves",
     kind: "category",
     body: (
       <>
         <path d="M2.5 16h4M17.5 16h4" />
         <circle cx="12" cy="16" r="5.5" />
         <path d="M12 10.5V4M8.5 4h7M9.5 12.5h5" />
-      </>
-    ),
-  },
-  "piping:gate-valves": {
-    label: "Gate Valves",
-    kind: "category",
-    body: (
-      <>
-        <path d="M2.5 15.5H6M18 15.5h3.5" />
-        <rect x="6" y="11" width="12" height="9.5" rx="2" />
-        <path d="M12 11V4M8 4h8" />
-        <path d="M9.5 11v5.5l2.5 2.5 2.5-2.5V11" />
-      </>
-    ),
-  },
-  "piping:check-valves": {
-    label: "Check Valves",
-    kind: "category",
-    body: (
-      <>
-        <path d="M2.5 12h4.5M17 12h4.5" />
-        <circle cx="12" cy="12" r="5" />
-        <path d="M9.75 12h4.5M12.5 9.75l2.25 2.25-2.25 2.25" />
       </>
     ),
   },
@@ -107,18 +84,8 @@ export const PIPING_ICONS: Record<string, Glyph> = {
       <path d="M11.5 12a1.5 1.5 0 0 1 3 0 3.5 3.5 0 0 1-7 0 5.5 5.5 0 0 1 11 0 7.5 7.5 0 0 1-15 0" />
     ),
   },
-  "piping:strainers": {
-    label: "Strainers",
-    kind: "category",
-    body: (
-      <>
-        <path d="M3.5 5.5h17M5 5.5l2.5 14h9L19 5.5" />
-        <path d="M8.5 5.5l1 14M12 5.5v14M15.5 5.5l-1 14M6.5 12h11" />
-      </>
-    ),
-  },
   "piping:flexible-joints": {
-    label: "Flexible Joints",
+    label: "Flexible Joints & Strainers",
     kind: "category",
     body: (
       <>

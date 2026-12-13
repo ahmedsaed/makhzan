@@ -3611,7 +3611,7 @@ source = "catalogue"
 status = "draft"
 [[query.rule]]
 grade = "top3"
-categories = ["electronics:accessories", "electronics:batteries", "tools:consumables-other", "electronics:prototyping-supplies", "electrical:cable-management"]
+categories = ["electronics:accessories", "electronics:batteries", "tools:consumables-other", "electronics:prototyping-supplies", "electrical:cables-wires"]
 title = "heat.?shrink|shrink tube|shrinkable"
 [[query.rule]]
 grade = "top10"
@@ -3741,12 +3741,12 @@ source = "catalogue"
 status = "draft"
 [[query.rule]]
 grade = "top3"
-categories = ["electronics:sensors", "electronics:modules", "electrical:process-sensors"]
+categories = ["electronics:sensors", "electronics:modules", "electrical:inductive-sensors"]
 title = "temperature|thermistor|thermocouple|ds18b20|lm35|dht|pt100|max6675"
 title_not = "gun|thermometer|meter"
 [[query.rule]]
 grade = "top10"
-categories = ["electronics:sensors", "electronics:modules", "electrical:process-sensors", "electronics:ics"]
+categories = ["electronics:sensors", "electronics:modules", "electrical:inductive-sensors", "electronics:ics"]
 
 [[query]]
 q = "wire stripper"
@@ -4073,7 +4073,7 @@ title = "extinguisher|طفاية|طفايه"
 title_not = "hook|bracket|stand|box|cabinet|sign|tag|punch|hose|nozzle|valve|refill|gauge"
 [[query.rule]]
 grade = "top10"
-categories = ["safety:fire-extinguishers", "safety:fire-cabinets"]
+categories = ["safety:fire-extinguishers"]
 
 [[query]]
 q = "circuit breaker"
@@ -4103,7 +4103,7 @@ categories = ["electrical:contactors"]
 title_not = "auxiliary (contact )?block|contact block|suppressor|coil only|replacement coil|interlock|accessor"
 [[query.rule]]
 grade = "top10"
-categories = ["electrical:contactors", "electrical:overload-relays", "electrical:motor-starters"]
+categories = ["electrical:contactors", "electrical:overload-relays"]
 
 [[query]]
 q = "ups"
@@ -4166,7 +4166,7 @@ grade = "top3"
 categories = ["seals-bearings:o-rings"]
 [[query.rule]]
 grade = "top10"
-categories = ["seals-bearings:o-rings", "seals-bearings:gaskets"]
+categories = ["seals-bearings:o-rings", "seals-bearings:ptfe-stock"]
 
 [[query]]
 q = "oil seal"
@@ -4237,7 +4237,7 @@ grade = "top3"
 title = "super ?glue|instant adhesive|cyanoacrylate|سوبر جلو|لاصق فوري"
 [[query.rule]]
 grade = "top10"
-categories = ["chemicals:instant-adhesives", "chemicals:general-chemicals", "chemicals:industrial-adhesives", "chemicals:construction-adhesives"]
+categories = ["chemicals:instant-adhesives", "chemicals:general-chemicals", "chemicals:industrial-adhesives"]
 title = "glue|adhesive|غراء|لاصق"
 
 [[query]]
@@ -4252,7 +4252,7 @@ categories = ["piping:ball-valves", "seals-bearings:oil-cups", "tools:pneumatic-
 title = "ball valve|محبس بلف|محبس كرة|محبس كروي"
 [[query.rule]]
 grade = "top10"
-categories = ["piping:ball-valves", "piping:gate-valves", "piping:globe-valves", "piping:check-valves"]
+categories = ["piping:ball-valves", "piping:globe-valves"]
 
 [[query]]
 q = "generator"
@@ -4302,7 +4302,7 @@ title = "water pump|pump.*water|طلمبة|مضخة|موتور مياه|ماتو
 title_not = "desolder"
 [[query.rule]]
 grade = "top10"
-categories = ["machinery:surface-pumps", "machinery:submersible-pumps", "machinery:general-pumps", "machinery:pump-controllers"]
+categories = ["machinery:surface-pumps", "machinery:submersible-pumps", "machinery:general-pumps"]
 
 [[query]]
 q = "teak wood"
@@ -4315,7 +4315,7 @@ grade = "top3"
 categories = ["timber:teak"]
 [[query.rule]]
 grade = "top10"
-categories = ["timber:teak", "timber:wood-oils-waxes", "timber:wood-stains"]
+categories = ["timber:teak", "timber:wood-stains"]
 
 [[query]]
 q = "arduino"
@@ -6177,7 +6177,7 @@ categories = ["electrical:contactors"]
 title = "\\babb\\b|\\baf\\d|\\ba\\d\\d-30|\\besb\\d"
 [[query.rule]]
 grade = "top10"
-categories = ["electrical:contactors", "electrical:overload-relays", "electrical:motor-starters"]
+categories = ["electrical:contactors", "electrical:overload-relays"]
 
 [[query]]
 q = "schneider circuit breaker"
@@ -6934,7 +6934,7 @@ categories = ["safety:fire-extinguishers"]
 title_not = "خرام[ةه]|حامل|كابين|علب[ةه]"
 [[query.rule]]
 grade = "top10"
-categories = ["safety:fire-extinguishers", "safety:fire-cabinets"]
+categories = ["safety:fire-extinguishers"]
 [[query.rule]]
 grade = "top10"
 title = "طفاي"

@@ -11,28 +11,19 @@ from __future__ import annotations
 from makhzan_schemas.domains.base import DomainProfile, register_profile
 
 TAXONOMY: list[tuple[str, str, str, str | None]] = [
-    ("rubber-plastics", "Rubber & Plastics", "المطاط والبلاستيك", None),
-    ("resins-casting", "Resins & Casting", "الراتنجات والصب", None),
-    ("flooring", "Flooring", "الأرضيات", None),
-    ("building-materials", "Building Materials", "مواد البناء", None),
-    ("rubber-sheet", "Rubber Sheet", "ألواح مطاط", "rubber-plastics"),
-    ("anti-vibration-pads", "Anti-Vibration Pads", "قواعد مانعة للاهتزاز", "rubber-plastics"),
-    ("membranes", "Membranes", "الأغشية العازلة", "rubber-plastics"),
-    ("epoxy-resins", "Epoxy Resins", "راتنج إيبوكسي", "resins-casting"),
-    ("polyester-resins", "Polyester Resins", "راتنج بوليستر", "resins-casting"),
+    ("resins-casting", "Resins, Rubber & Casting", "الراتنجات والمطاط ومستلزمات الصب", None),
+    ("building-materials", "Building Materials & Flooring", "مواد البناء والأرضيات", None),
+    ("rubber-sheet", "Rubber Sheet & Membranes", "ألواح المطاط والأغشية", "resins-casting"),
+    ("epoxy-resins", "Resins & Decorative Stone", "الراتنجات والأحجار الملوّنة", "resins-casting"),
     ("casting-pigments", "Pigments & Colourants", "الأصباغ", "resins-casting"),
+    ("safety-flooring", "Flooring & Mats", "الأرضيات والدعاسات", "building-materials"),
     (
-        "decorative-aggregates",
-        "Decorative Stone & Sand",
-        "الأحجار والرمال الملوّنة",
-        "resins-casting",
+        "insulation",
+        "Insulation & Metal Stock",
+        "مواد العزل والخامات المعدنية",
+        "building-materials",
     ),
-    ("safety-flooring", "Safety Flooring", "أرضيات الأمان", "flooring"),
-    ("sports-flooring", "Sports & Play Flooring", "أرضيات رياضية", "flooring"),
-    ("floor-mats", "Mats", "الدعاسات", "flooring"),
-    ("insulation", "Insulation", "مواد العزل", "building-materials"),
     ("parking-supplies", "Parking & Traffic", "مستلزمات المواقف", "building-materials"),
-    ("metal-stock", "Metal Stock", "خامات معدنية", "building-materials"),
 ]
 
 MATERIALS = register_profile(

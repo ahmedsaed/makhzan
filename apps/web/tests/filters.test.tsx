@@ -483,6 +483,16 @@ describe("tidySearchAddress", () => {
     expect(tidySearchAddress({ place: "" })).toBe("/search?all=1");
   });
 
+  it("sends a retired category to the one that holds it now", () => {
+    expect(tidySearchAddress({ q: "padlock", category: "security:locks" })).toBe(
+      "/search?q=padlock&category=security%3Adoor-access",
+    );
+    expect(tidySearchAddress({ place: "garden:irrigation" })).toBe(
+      "/search?category=garden%3Asprinklers",
+    );
+    expect(tidySearchAddress({ category: "security:door-access" })).toBeNull();
+  });
+
   it("leaves a tidy address alone, whatever the order of its parameters", () => {
     expect(tidySearchAddress({ q: "relay", in_stock: "all", min_suppliers: "2" })).toBeNull();
     expect(tidySearchAddress({ min_suppliers: "2", in_stock: "all", q: "relay" })).toBeNull();
