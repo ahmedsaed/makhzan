@@ -9,6 +9,7 @@ import pytest
 from makhzan_schemas.search import build_product_document, member_fields, MemberText
 from makhzan_schemas.models import Product
 from makhzan_schemas.spec_norm import augment, normalize_query, number, tokens
+from makhzan_schemas.values import UNITS
 
 
 @pytest.mark.parametrize(
@@ -72,10 +73,23 @@ def test_a_quantity_is_its_number_and_its_unit(text, expected):
         "LM358 Op-Amp",
         "MG90S servo",
         "AMS1117 regulator",
+        "RTX 3050 Ti 4G",  # a G after a number is not grams in search
+        "Motherboard 2.5G LAN",
+        "Graphics card 11350-03-20G",
     ],
 )
 def test_no_unit_is_invented(text):
-    assert not any(t in {"ohm", "farad", "volt", "amp", "watt"} for t in tokens(text))
+    units = {"ohm", "farad", "volt", "amp", "watt", "gram"}
+    assert not any(t in units for t in tokens(text))
+
+
+def test_grams_are_read_only_when_spelled_out():
+    assert tokens("Hammer 300 gram") == ["300", "gram"]
+    assert tokens("Hammer 500gm") == ["500", "gram"]
+    assert tokens("Scale 40 Kg") == ["40k", "gram"]
+    assert tokens("Hammer 500g") == []
+    # The grouping's table still reads it: search's choice only.
+    assert UNITS["g"] == ("mass", Decimal(1))
 
 
 def test_a_bare_prefix_stays_a_number():

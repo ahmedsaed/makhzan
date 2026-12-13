@@ -94,12 +94,16 @@ _EXTRA: dict[str, tuple[str, Decimal]] = {
 }
 #: Read and canonicalised: every spelling of a dimension above. Not inches (a 1/2"
 #: drive, a 10" propeller and a 0.96" display are nominal sizes), not horsepower, not
-#: "kv" (on a motor it is rpm per volt: kept as written, `_KV`), and not a bare "k":
-#: that is a prefix without a unit (`_PREFIX_ONLY`).
+#: "kv" (on a motor it is rpm per volt: kept as written, `_KV`), not a bare "k":
+#: that is a prefix without a unit (`_PREFIX_ONLY`), and not a bare "g". The grouping
+#: reads "500g" as grams (`values.UNITS`), but in a title a G after a number is far
+#: more often something else: "4G" (a network, or 4 GB of video memory), "2.5G LAN",
+#: a model number's "-20G". Grams spelled out ("gram", "grams", "gm", "gr") and
+#: kilograms ("kg") are still read.
 _TABLE = {
     spelling: unit
     for spelling, unit in {**UNITS, **_EXTRA}.items()
-    if unit[0] in _UNIT_WORD and spelling not in {"inch", "inches", '"', "kv", "k", "hp"}
+    if unit[0] in _UNIT_WORD and spelling not in {"inch", "inches", '"', "kv", "k", "g", "hp"}
 }
 
 _D = r"\d+(?:[.,]\d+)?"

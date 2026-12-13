@@ -215,8 +215,10 @@ The unit table is `values.UNITS`, the one the grouping reads (`spec_norm` adds m
 henry's spellings and a few ohm spellings on top, without changing it).
 
 A few notations are also written one way: AWG either side of the number (`22 awg`), metric
-threads (M8x20 is `m8 20 mm`), motor KV (`1000kv`, one word: rpm per volt takes no prefix
-and is not a kilovolt), sizes (16×2 is `16x2`, 10x4.5 is `10x4p5`), and battery chemistries
+threads (M8x20 is `m8 20 mm`), motor KV (`1000kv`, one word: the one exception to
+"number, then unit". KV is rpm per volt, takes no prefix and is not a kilovolt, and written
+as two words its bare `1000` matched every 1000 V meter and plier, which halved "1000kv
+brushless motor"'s relevant top 10), sizes (16×2 is `16x2`, 10x4.5 is `10x4p5`), and battery chemistries
 by their standard designation, a closed set (Lithium Polymer and Li-Po are `lipo`; `liion`,
 `lifepo4`, `nimh`).
 
@@ -251,6 +253,10 @@ says what makes it true:
   `2200m ohm`, `1500k ohm`) and a voltage written the same way (3V3 is `3300m volt`).
 - **No inches, no horsepower.** A 1/2" drive, a 10" propeller and a 0.96" display are
   nominal sizes, not measurements to convert.
+- **No bare "g" for grams.** In a title a G after a number is more often something else:
+  "4G", "2.5G LAN", a model number's "-20G". Grams spelled out ("300 gram", "500 gm") and
+  kilograms ("40 kg") are read; "500g" is left as written. The grouping still reads "500g"
+  as grams (`values.UNITS` is unchanged): this is search's choice only.
 - **No ranges of values.** "9-42V" is indexed as its stated ends (`42 volt`; the low end
   too only when it carries its own unit), not as every voltage between.
 - **No specs, no descriptions.** Only titles. Indexing the listings' specs' values was
@@ -268,7 +274,14 @@ says what makes it true:
 
 Part-number queries' top 10s are unchanged. "4s lipo" goes from no relevant result in
 the top 10 to the 4S packs second; "3s lipo", "2200mah lipo", "lcd 16x2" and "22awg wire"
-improve. "12v 5a power supply" and "12v relay" lose a place or two in the top 10: "5 amp"
-is two words, so a "5W" power module's `5` now matches too. In stock only, "lipo charger"
+improve.
+
+**A known trade-off: number and unit are separate words.** That is what lets "0.1uF" meet
+"100nF" and "1/4W" meet "0.25W", but a number then matches whatever unit follows it, so
+proximity, not the word itself, has to keep "5 amp" together. "12v 5a power supply" lost
+two relevant results in its top 10 to a "12V 450mA 5W" module (its `5` and its `amp`
+both match), and "12v relay" lost one. Accepted: the first results are still right.
+
+In stock only, "lipo charger"
 shows one more battery among chargers. The index grows about 12% (434 to 487 MB) and a full reindex
 takes 8 to 10 seconds longer (about 35 s to 44 s); query latency is unchanged within noise (the rewrite takes ~6 µs).
