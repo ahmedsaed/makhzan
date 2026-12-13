@@ -5173,6 +5173,7 @@ top10 = [
   "56ced910-411e-44b6-9d81-c2001385aa0b",  # FREUD Flute Straight Bit 6*4*12mm [tools:drill-bits]
   "a586c1b1-cf7f-4d63-b191-94e2902ba4cb",  # High speed steel (HSS) metric drill bit (10mm x 133mm) [tools:drill-bits]
   "7200e183-a07b-428d-b3ab-cb7cc08d870c",  # Irwin Masonary Drill Bit 12.0 X 160 X 10 mm [tools:drill-bits]
+  "82b5e7c6-dd6c-4b13-9b33-7d2c89dded61",  # BOSCH HSS Twist Drill Bit PointTeQ 10.0mm 2608577268 [tools:drill-bits] (added 2026-12-13: surfaced by spec normalisation)
   "b27b707d-25e9-455e-a6a7-362a4a939406",  # WISEUP Cross Glass Drill Bit 10 Mm [tools:drill-bits]
   "4227e73e-9738-4727-8c42-28f5a2b7143e",  # "GLASS DRILL BIT 10mm" CD-juwel [tools:drill-bits]
   "53ff394d-74e8-4395-b670-25c9cf795a4e",  # 10mm x 160mm SDS masonry drill bit [tools:drill-bits]
@@ -5884,6 +5885,7 @@ top3 = [
   "bc27a9b7-5189-4cf3-bd81-252f37f291e8",  # Copper Wire 0.5mm, 22Awg, 1Meter Long [electronics:prototyping-supplies]
   "54c1ca0c-cf84-433e-95a4-a9e90921d5a5",  # UL2468 Cable 22AWG 2-Core Black & Red 1 Meter [electronics:prototyping-supplies]
   "99d16bfe-f6bc-4283-b583-d4e706648687",  # SM Cable 22AWG 15cm 2 pin Pair (Male-Female) [electronics:connectors]
+  "f6f88fe4-74f2-431a-94e6-fb1efba066f6",  # Flexible Tinned Copper Silicone Wire AWG-22 (1M) [electronics:prototyping-supplies] (added 2026-12-13: surfaced by spec normalisation)
 ]
 top10 = [
   "bc016eae-8c39-45d9-9c2b-51537d117ef4",  # Battery Connector XT60 (Male + Female) [electronics:accessories]

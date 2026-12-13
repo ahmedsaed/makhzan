@@ -33,7 +33,7 @@ class Doc:
     by_category_name: bool = False
 
     def hit(self) -> dict:
-        where = "category_name" if self.by_category_name else "title_en"
+        where = "category_name" if self.by_category_name else "search_title_en"
         return {
             "id": self.id,
             "title_en": self.id,
