@@ -12,6 +12,10 @@
  * under it. Two ways to make the API fail, for the pages' degraded states: a
  * search in the Gaskets category, and the taxonomy of the `catfail` department.
  *
+ * Slugs must be current ones: a retired category's page redirects to its survivor
+ * (lib/redirects.ts) before the stub is asked, so Gaskets and Couplings sit on
+ * the slugs that hold them now.
+ *
  * The shops are made up: the repository is public.
  */
 
@@ -29,11 +33,11 @@ export const DEPARTMENT_CATEGORIES = [
   cat("seals-bearings", "seals", "Seals & Gaskets", null, 0),
   cat("seals-bearings", "o-rings", "O-Rings", "seals", 400),
   cat("seals-bearings", "oil-seals", "Oil Seals", "seals", 250),
-  cat("seals-bearings", "gaskets", "Gaskets", "seals", 90),
+  cat("seals-bearings", "ptfe-stock", "Gaskets", "seals", 90),
   cat("seals-bearings", "seals-other", "Other Seals", "seals", 500),
   cat("seals-bearings", "transmission", "Bearings & Transmission", null, 0),
   cat("seals-bearings", "bearings", "Bearings", "transmission", 300),
-  cat("seals-bearings", "couplings", "Couplings", "transmission", 40),
+  cat("seals-bearings", "machine-spares", "Couplings", "transmission", 40),
   cat("seals-bearings", "filtration", "Filtration", null, 0),
   cat("seals-bearings", "air-filters", "Air Filters", "filtration", 0),
   cat("piping", "valves", "Butterfly Valves", null, 120),
@@ -109,7 +113,7 @@ export function departmentSearch(url) {
   const params = url.searchParams;
   if (params.get("domain") !== "seals-bearings") return null;
   const category = params.get("category");
-  if (category === "seals-bearings:gaskets") {
+  if (category === "seals-bearings:ptfe-stock") {
     return { status: 500, body: { detail: "meilisearch unreachable" } };
   }
   let hits = HITS;
