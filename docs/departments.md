@@ -219,6 +219,103 @@ How search ranks is explained in [search.md](search.md). What matters per depart
   have products, with counts rolled up the tree (`_category_list`). Both go through the same
   router as the site, so every rule above applies unchanged.
 
+### 1.7 Leaf boundaries: one leaf per kind of product
+
+Cross-department matching is off, so the same product filed in two departments never
+groups, and a category page then shows only some of the shops that sell it. Every shop's
+crosswalk therefore sends **one kind of product to one leaf**, whatever the shop calls it and
+whichever department the shop mostly sells. These are the boundaries that were in doubt
+(consistency pass of 2026-12-13, issue #44). Each is where most shops already filed the kind,
+so a crosswalk author follows the majority rather than the shop's own word. A shop category
+that holds several kinds is still mapped to its majority kind (section 1.3); the rest waits
+for per-listing overrides.
+
+**Boards, chips and modules (electronics)**
+
+- A bare microcontroller chip (ATmega, PIC, AT89, STM32 in a package) is `ics`. A board
+  that carries one (Arduino, Pi, Pico, shields, HATs, their cases and accessories) is
+  `dev-boards`.
+- Anything that senses, in any package (sensor IC, breakout or module), is `sensors`.
+- A bare radio module (ESP-01, WROOM, nRF24, HC-05, LoRa, GSM, GPS, RFID, antennas) is
+  `wireless`. A USB development board built on one (NodeMCU, ESP32 DevKit) is `dev-boards`.
+- Other function boards (motor drivers, speed controllers, converters, RTC, SD, USB-TTL,
+  programmers) are `modules`. A relay module is `switches-relays`. Solenoids and linear
+  actuators are `servos` ("Servos & Actuators").
+
+**Motion hardware and printer parts (electronics)**
+
+- `mechanical` is motion and build hardware that is not specific to one machine: belts,
+  pulleys, couplers, lead screws, shafts, rails, linear bearings, V-slot and wheels, and
+  fasteners, spacers, standoffs and magnets.
+- `printer-parts` is what only a printer or a CNC uses: nozzles, hotends, extruders, beds,
+  printer boards and displays, spindle collets.
+- Wire for building circuits (hook-up, jumper, ribbon, FFC, crocodile leads) is
+  `prototyping-supplies`; heat shrink and cable ties are `accessories`; computer and AV
+  cables (HDMI, video adapters, hubs) are `computer-hardware:cables-adapters`.
+
+**Bearings (proposed 2026-12-13, owner to confirm)**
+
+- A rotary bearing (608ZZ, 6000 series, thrust, flange units) is `seals-bearings:bearings`,
+  where the marketplace's bearings are. There its designation is read as an identifier, so
+  the same bearing groups across shops.
+- A linear bearing (LM, SCS, SBR) is `electronics:mechanical`, with the rails and shafts it
+  rides on. Every shop already files it there.
+- A shop tag that holds both kinds goes to its majority.
+
+**Measurement**
+
+- Meters and electrical testers (multimeters, clamp meters, oscilloscopes, insulation and
+  earth testers, thermometers and IR thermometers, thermal cameras, environmental, sound,
+  light and vibration meters, tachometers) are `electronics:measurement`, at tool shops too.
+- `tools:test-instruments` keeps detectors and trade testers: wall scanners, voltage-tester
+  screwdrivers and pens, gas detectors, moisture meters, pressure and tyre gauges.
+- Laser distance meters are `tools:measurement-other`; laser levels are
+  `tools:levels-squares` (owner, 2026-12-07). Calipers are `tools:precision-measure`.
+
+**Power supplies**
+
+- DIN-rail supplies and control transformers are `electrical:power-supplies`.
+- Enclosed and open-frame SMPS, adapters, DC-DC converters and inverters are
+  `electronics:power-supplies`.
+- LED drivers are `electrical:lighting-control-gear`; a UPS is `electrical:ups`.
+
+**Hand tools and soldering**
+
+- Tools made for electronics work (precision screwdrivers, tweezers, fine-wire strippers and
+  flush cutters, PCB tools) are `electronics:hand-tools`. Full-size and trade hand tools
+  (pliers, screwdrivers, hex keys, wrenches) are the `tools` hand-tool leaves. In practice an
+  electronics shop's own tool tags go to the first, a tool shop's to the second.
+- Soldering irons, stations, solder and flux are `electronics:soldering` at every shop.
+  `tools:welding-tools` keeps pipe-fusion welders; arc, MIG and TIG machines are
+  `welding:welding-machines`.
+
+**Tool accessories**
+
+- Blades and cutting discs cut: `tools:blades-discs`. Abrasives grind, sand and finish
+  (grinding, flap, fibre and sanding discs, wire wheels and brushes, files, stones):
+  `tools:abrasives`.
+- Anything a drill, driver or router holds and cuts or drives with (drill bits, hole saws,
+  router and end-mill bits, screwdriver bits) is `tools:drill-bits`. What holds the bit
+  (collets, chucks, chuck keys, adapters) is `tools:consumables-other`; a CNC spindle's
+  collets are `electronics:printer-parts`.
+- Component organisers, storage boxes and toolboxes are `tools:tool-storage`. A project
+  enclosure is `electronics:accessories`.
+- Push-in air fittings, air cylinders and valves are `tools:pneumatic-accessories`.
+
+**Computer storage**
+
+- An external or portable drive (external SSD, portable HDD, drive enclosure) is
+  `computer-hardware:external-storage`; an internal SSD is `ssds`; memory cards and flash
+  drives are `flash-memory`.
+
+**Other**
+
+- Small DC water and air pumps are `machinery:general-pumps`.
+- DIN-rail terminal blocks are `electrical:terminal-blocks`; PCB terminals and lever
+  splicing connectors are `electronics:connectors`.
+- A potentiometer is `electronics:potentiometers`, even under a shop's "Resistors" tag; such
+  a tag still maps to its majority (resistors).
+
 ---
 
 ## 2. Electronics (`electronics`)
@@ -293,8 +390,9 @@ with title inference at scale, form checks and AI matching.
   - Pneumatic & Air أدوات هوائية, 3
 
   The tree is deliberately coarse, because the marketplace alone publishes about 300 tool
-  categories. "Soldering & Pipe Welding" (`welding-tools`) holds soldering and PPR fusion;
-  arc, MIG and TIG machines are `welding:welding-machines` (owner, 2026-12-07).
+  categories. "Soldering & Pipe Welding" (`welding-tools`) holds PPR fusion; soldering irons
+  are `electronics:soldering` at every shop (section 1.7), and arc, MIG and TIG machines are
+  `welding:welding-machines` (owner, 2026-12-07).
 - **Shops.** It is the default department of 4 shops, and 15 shops map into it: the widest
   reach of any department.
 - **Classification.** By crosswalk only. `category_rules=[]` (`tools.py:82`) on purpose:
