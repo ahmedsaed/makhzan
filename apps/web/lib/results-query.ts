@@ -6,7 +6,8 @@
  *
  *   q              the query text
  *   category       `domain:slug`, a category or a group (a bare slug is
- *                  accepted, as the API does)
+ *                  accepted, as the API does); a retired category's ref
+ *                  reads as its survivor's (lib/redirects.ts)
  *   domain         a department
  *   place          the filters panel's category picker, only ever in a form
  *                  submitted without JavaScript: a department's slug, a
@@ -30,6 +31,7 @@
  */
 import { searchProducts, type Facets, type SearchParams, type SearchResponse } from "@/lib/api";
 import { formatCount, plural } from "@/lib/format";
+import { currentCategory } from "@/lib/redirects";
 import { withParams } from "@/lib/routes";
 
 export type RawParams = Record<string, string | string[] | undefined>;
@@ -74,7 +76,7 @@ export const PLACE = "place";
 /** `place`'s value as the contract's `domain` and `category`. */
 export function fromPlace(place: string): { domain?: string; category?: string } {
   if (!place) return {};
-  return place.includes(":") ? { category: place } : { domain: place };
+  return place.includes(":") ? { category: currentCategory(place) } : { domain: place };
 }
 
 export type ResultsQuery = {
@@ -104,6 +106,11 @@ function one(value: string | string[] | undefined): string | undefined {
   const first = Array.isArray(value) ? value[0] : value;
   const trimmed = first?.trim();
   return trimmed ? trimmed : undefined;
+}
+
+/** A `category` value as it names a category now (a retired one's survivor). */
+function categoryOf(value: string | undefined): string | undefined {
+  return value === undefined ? undefined : currentCategory(value);
 }
 
 function positive(value: string | undefined): number | undefined {
@@ -139,7 +146,7 @@ export function parseResultsQuery(
   const place = raw[PLACE] === undefined ? null : fromPlace(one(raw[PLACE]) ?? "");
   return {
     q: one(raw.q) ?? "",
-    category: place ? place.category : one(raw.category),
+    category: place ? place.category : categoryOf(one(raw.category)),
     domain: place ? place.domain : one(raw.domain),
     shop: one(raw.shop),
     all: one(raw.all) === "1",
@@ -214,9 +221,7 @@ export async function fetchResults(query: ResultsQuery): Promise<ResultsData> {
     // the part only out of stock *and* out of date, which neither link alone
     // would bring back (see `hiddenCounts`).
     query.freshOnly
-      ? searchProducts({ ...params, ...countOnly, inStock: false, fresh: false }).catch(
-          () => null,
-        )
+      ? searchProducts({ ...params, ...countOnly, inStock: false, fresh: false }).catch(() => null)
       : null,
     // Likewise the category tree: narrowed to a place, the main search's
     // facets hold only that place, and every other must stay pickable with
@@ -300,11 +305,12 @@ export function resultsLinks(pathname: string, raw: RawParams, query: ResultsQue
     showOutOfStock: withParams(pathname, raw, { in_stock: SHOW_ALL_STOCK }),
     /** Turns the freshness filter (C2b) off or on against the page's default. */
     fresh: withParams(pathname, raw, {
-      stale: query.freshOnly === query.freshByDefault
-        ? query.freshByDefault
-          ? SHOW_STALE
-          : HIDE_STALE
-        : null,
+      stale:
+        query.freshOnly === query.freshByDefault
+          ? query.freshByDefault
+            ? SHOW_STALE
+            : HIDE_STALE
+          : null,
     }),
     showStale: withParams(pathname, raw, { stale: query.freshByDefault ? SHOW_STALE : null }),
     /** Both defaults off: for a page whose every match is hidden by both. */

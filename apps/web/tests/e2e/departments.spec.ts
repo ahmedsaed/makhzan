@@ -278,13 +278,13 @@ test("bad parameters degrade instead of failing", async ({ page }) => {
 
 test("an API failure is a message on the page, not an error page", async ({ page }) => {
   // The stub fails every search in Gaskets.
-  const response = await page.goto("/departments/seals-bearings/gaskets");
+  const response = await page.goto("/departments/seals-bearings/ptfe-stock");
   expect(response?.status()).toBe(200);
   await expect(page.getByRole("heading", { level: 1, name: "Gaskets" })).toBeVisible();
   await expect(page.getByText("Search is not answering")).toBeVisible();
   // The funnel still opens its panel, so a new search keeps the category.
   await openFilters(page);
-  await expect(place(page, "seals-bearings:gaskets")).toBeChecked();
+  await expect(place(page, "seals-bearings:ptfe-stock")).toBeChecked();
 });
 
 test("a taxonomy failure degrades too, rather than claiming a 404", async ({ page }) => {

@@ -434,6 +434,20 @@ exist in two domains each. Categories are therefore identified by
 **`ref` = `domain:slug`** everywhere it matters: the `/categories` payload, the
 category filter, browse links and React keys. A bare slug is ambiguous.
 
+**Retiring a category takes four changes, shipped together** (the tidy-up of
+2026-12-13: 225 leaves in 61 groups, from 299 in 75). `seed_categories` only
+upserts what the profiles list and never deletes a row, so a data migration
+moves the listings and products to the survivor and deletes the old rows
+(`4c2d7a542167_tidy_categories.py`); the old page gets a 308 to the survivor
+in `apps/web/lib/redirects.ts` (`RETIRED_CATEGORIES`, decision 0005, which also
+reads an old `?category=` ref as the survivor's); its icon goes; and every
+private crosswalk key naming it is rewritten. The crosswalks go **first**:
+`build_adapter` refuses a crosswalk that names a category the code lacks, so
+new code with old crosswalks fails the deploy's sync, while old code with the
+new crosswalks only files into the survivors early. A survivor keeps its slug,
+even renamed: each slug changed would retire one more URL. The search index
+carries the old refs until the next `rebuild_and_reindex`.
+
 **Domains are not folded together.** A vertical gets its own domain unless it is
 genuinely the same trade — electrical installation gear (breakers, contactors,
 PLCs) is not electronics components, and automotive tools are not hand tools.

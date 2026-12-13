@@ -3,7 +3,8 @@
 This page lists, for each of makhzan's 18 departments, which features apply to it, from
 crawling to the product page. A department is what the code calls a **domain**: one
 `DomainProfile` in `packages/schemas/makhzan_schemas/domains/`, registered in
-`domains/__init__.py`. Everything here was read from the code on 2026-12-11. Where the code
+`domains/__init__.py`. Everything here was read from the code on 2026-12-11 (the taxonomy
+again on 2026-12-13, after its tidy-up). Where the code
 and a document disagree, the code is described and the disagreement is listed at the end
 ("Discrepancies found").
 
@@ -21,24 +22,25 @@ page does not repeat them.
 |---|---|---|---|---|---|---|
 | `electronics` | Electronics | إلكترونيات | 8 | 37 | 9 shops | 11 |
 | `tools` | Tools & Equipment | أدوات ومعدات | 5 | 31 | 4 shops | 15 |
-| `electrical` | Electrical & Control | الكهرباء والتحكّم | 10 | 42 | 2 shops | 9 |
+| `electrical` | Electrical & Control | الكهرباء والتحكّم | 9 | 30 | 2 shops | 9 |
 | `computer-hardware` | Computer Hardware | مكونات وأجهزة الكمبيوتر | 7 | 32 | 7 shops | 7 |
-| `safety` | Safety & Protection | السلامة والوقاية | 2 | 18 | 2 shops | 7 |
-| `seals-bearings` | Seals & Bearings | منتجات الإحكام والرولمان | 6 | 20 | none | 1 |
-| `chemicals` | Chemicals & Lubricants | الكيماويات والزيوت | 5 | 13 | none | 7 |
-| `photography` | Photography & Video | التصوير والفيديو | 2 | 4 | none | 1 |
-| `automotive` | Automotive | السيارات | 3 | 12 | none | 3 |
-| `cleaning` | Cleaning Equipment | معدات النظافة | 2 | 5 | none | 4 |
-| `garden` | Garden & Outdoor | الحدائق والمساحات الخارجية | 3 | 5 | none | 3 |
-| `machinery` | Industrial Machinery | المعدات الصناعية | 5 | 18 | none | 11 |
-| `materials` | Industrial Materials | الخامات الصناعية | 4 | 13 | none | 4 |
-| `piping` | Piping & Fluid Systems | المواسير وأنظمة السوائل | 3 | 9 | none | 2 |
-| `rigging` | Lifting & Rigging | الرفع والتحميل | 2 | 7 | none | 3 |
-| `security` | Security & Access | الأمن والتحكّم في الدخول | 3 | 7 | none | 6 |
-| `timber` | Timber & Wood | الأخشاب | 2 | 11 | none | 1 |
-| `welding` | Welding & Cutting | اللحام والقطع | 3 | 15 | none | 3 |
+| `safety` | Safety & Protection | السلامة والوقاية | 2 | 15 | 2 shops | 7 |
+| `seals-bearings` | Seals & Bearings | منتجات الإحكام والرولمان | 3 | 14 | none | 1 |
+| `chemicals` | Chemicals & Lubricants | الكيماويات والزيوت | 3 | 9 | none | 7 |
+| `photography` | Photography & Video | التصوير والفيديو | 2 | 3 | none | 1 |
+| `automotive` | Automotive | السيارات | 2 | 5 | none | 3 |
+| `cleaning` | Cleaning Equipment | معدات النظافة | 2 | 3 | none | 4 |
+| `garden` | Garden & Outdoor | الحدائق والمساحات الخارجية | 1 | 3 | none | 3 |
+| `machinery` | Industrial Machinery | المعدات الصناعية | 3 | 9 | none | 11 |
+| `materials` | Industrial Materials | الخامات الصناعية | 2 | 6 | none | 4 |
+| `piping` | Piping & Fluid Systems | المواسير وأنظمة السوائل | 3 | 6 | none | 2 |
+| `rigging` | Lifting & Rigging | الرفع والتحميل | 1 | 2 | none | 3 |
+| `security` | Security & Access | الأمن والتحكّم في الدخول | 3 | 5 | none | 6 |
+| `timber` | Timber & Wood | الأخشاب | 2 | 9 | none | 1 |
+| `welding` | Welding & Cutting | اللحام والقطع | 3 | 6 | none | 3 |
 
-In total, 75 groups and 299 leaf categories. Each leaf is the target of at least one
+In total, 61 groups and 225 leaf categories (75 and 299 before the tidy-up of
+2026-12-13, which merged thin leaves into a sibling; see the CHANGELOG). Each leaf is the target of at least one
 shop's crosswalk.
 
 ---
@@ -411,15 +413,14 @@ with title inference at scale, form checks and AI matching.
 
 ## 4. Electrical & Control (`electrical`)
 
-- **Taxonomy** (`domains/electrical.py`). This is the largest tree, with 10 groups and 42
-  leaves:
+- **Taxonomy** (`domains/electrical.py`). It has 9 groups and 30 leaves:
   - Protection & Switchgear الحماية ولوحات التوزيع
   - Motor Control التحكّم في المحركات
   - Switches المفاتيح
   - Control & Signalling التحكّم والإشارة
   - Relays & Timers الريليهات والمؤقتات
-  - Automation & Control الأتمتة والتحكّم
-  - Industrial Sensors الحسّاسات الصناعية
+  - Automation & Sensors الأتمتة والحسّاسات (PLCs & Controllers, and one Industrial Sensors
+    leaf for every kind of industrial sensor)
   - Wiring & Distribution التوصيل والتوزيع
   - Lighting الإضاءة
   - Power Supply & Quality مصادر وجودة الطاقة
@@ -477,9 +478,10 @@ with title inference at scale, form checks and AI matching.
 ## 6. Safety & Protection (`safety`)
 
 - **Taxonomy** (`domains/safety.py`). It has 2 groups:
-  - Personal Protection الوقاية الشخصية, 13 leaves, including Fall Protection and
+  - Personal Protection الوقاية الشخصية, 12 leaves, including Fall Protection and
     Lockout / Tagout
-  - Fire Protection مكافحة الحريق, 5 leaves, including Hoses, Nozzles & Foam
+  - Fire Protection مكافحة الحريق, 3 leaves: Fire Extinguishers & Firefighting Gear (hoses,
+    nozzles, foam, cabinets and reels too), Fire Alarms & Evacuation, Rescue Equipment
 
   PPE and fire protection are one department on purpose: the same HSE buyer buys both.
 - **Shops.** It is the default department of 2 shops, and 7 shops map into it.
@@ -489,7 +491,7 @@ with title inference at scale, form checks and AI matching.
   (`safety.py:65`). The rule fires on "lockout", "lock out", "tagout" and "tag out", with
   vetoes for "lock outdoor" and "tag outdoor". It exists because Safety Masr files lockout
   padlocks under a mixed "work site safety" category (owner, 2026-12-07). It fires only for a
-  safety-default shop's crosswalk miss. A plain padlock is `security:locks`.
+  safety-default shop's crosswalk miss. A plain padlock is `security:door-access`.
 - **Identifiers.** None (label "Standard / size", not shown). Listings group only through an
   opted-in SKU or a ruling. **AI matching: not applied.**
 - **Search.** 9 judged queries.
@@ -497,13 +499,11 @@ with title inference at scale, form checks and AI matching.
 
 ## 7. Seals & Bearings (`seals-bearings`)
 
-- **Taxonomy** (`domains/seals_bearings.py`). It has 6 groups:
-  - Seals & Gaskets منتجات الإحكام والجوانات, 5 leaves
-  - Bearings & Transmission الرولمان بلي والحركة, 2
-  - Filtration الفلاتر, 6
-  - Lubrication التزييت, 2
-  - Sealing Materials خامات الإحكام, 3
-  - Fittings & Spares التجهيزات وقطع الغيار, 2
+- **Taxonomy** (`domains/seals_bearings.py`). It has 3 groups:
+  - Seals & Gaskets منتجات الإحكام والجوانات, 5 leaves, Gaskets & Sealing Materials among them
+  - Bearings & Transmission الرولمان بلي والحركة, 2: Bearings, Couplings & Machine Spares
+  - Filtration & Lubrication الفلاتر والتزييت, 7: six kinds of filter and Oil Cups &
+    Lubricators
 
   Flange gaskets are piping's, not here.
 - **Shops.** It is no shop's default department. One shop maps into it: the marketplace.
@@ -529,12 +529,10 @@ with title inference at scale, form checks and AI matching.
 
 ## 8. Chemicals & Lubricants (`chemicals`)
 
-- **Taxonomy** (`domains/chemicals.py`). It has 5 groups:
-  - Adhesives المواد اللاصقة, 4 leaves
-  - Lubricants الزيوت والشحوم, 2
+- **Taxonomy** (`domains/chemicals.py`). It has 3 groups:
+  - Adhesives & Sealants المواد اللاصقة ومواد السد, 4 leaves
   - Paints & Coatings الدهانات والطلاءات, 2
-  - Sealants & Fillers مواد السد والحشو, 3
-  - Maintenance Chemicals كيماويات الصيانة, 2
+  - Lubricants & Maintenance مواد التشحيم والصيانة, 3
 
   Cleaning *chemicals* belong here; cleaning *machines* belong to cleaning.
 - **Shops.** It is no shop's default department, and 7 shops map into it.
@@ -548,9 +546,9 @@ with title inference at scale, form checks and AI matching.
 
 ## 9. Photography & Video (`photography`)
 
-- **Taxonomy** (`domains/photography.py`). It has 2 groups and 4 leaves:
+- **Taxonomy** (`domains/photography.py`). It has 2 groups and 3 leaves:
   - Lighting الإضاءة: Photo & Video Lights
-  - Camera Gear معدات الكاميرا: Tripods & Stands, Camera Bags, Camera Accessories
+  - Camera Gear معدات الكاميرا: Tripods & Stands, Camera Bags & Accessories
 
   Cameras themselves are `electronics:cameras`.
 - **Shops.** It is no shop's default department. One shop maps into it, an electronics shop.
@@ -564,10 +562,11 @@ with title inference at scale, form checks and AI matching.
 
 ## 10. Automotive (`automotive`)
 
-- **Taxonomy** (`domains/automotive.py`). It has 3 groups:
-  - Diagnostics أجهزة الفحص, 3 leaves
-  - Servicing Equipment معدات الصيانة, 3
-  - Accessories & Consumables الملحقات والمستهلكات, 6
+- **Taxonomy** (`domains/automotive.py`). It has 2 groups:
+  - Workshop & Diagnostics معدات الورش والفحص, 2 leaves: Testers & Diagnostics, Servicing
+    Equipment
+  - Accessories & Consumables الملحقات والمستهلكات, 3: Car Accessories, Vehicle Filters, Wiper
+    Blades
 
   A car's service filters are Vehicle Filters here. Industrial filters bought by maker's
   number stay in seals-bearings.
@@ -579,7 +578,8 @@ with title inference at scale, form checks and AI matching.
 ## 11. Cleaning Equipment (`cleaning`)
 
 - **Taxonomy** (`domains/cleaning.py`). It has 2 groups:
-  - Cleaning Equipment معدات النظافة, 4 leaves
+  - Cleaning Equipment معدات النظافة, 2 leaves: Pressure Washers & Foam Machines, Vacuums &
+    Floor Machines
   - Accessories الملحقات, 1
 
   These are machines; consumables belong to chemicals.
@@ -590,10 +590,8 @@ with title inference at scale, form checks and AI matching.
 
 ## 12. Garden & Outdoor (`garden`)
 
-- **Taxonomy** (`domains/garden.py`). It has 3 groups:
-  - Garden Hand Tools أدوات حدائق يدوية, 2 leaves
-  - Garden Power Equipment معدات حدائق كهربائية, 2
-  - Irrigation الري, 1
+- **Taxonomy** (`domains/garden.py`). It has one group, Garden Equipment معدات الحدائق, with
+  3 leaves: Garden Hand Tools; Mowers, Trimmers & Garden Machines; Sprinklers & Watering.
 
   It was lifted out of tools.
 - **Shops.** No default shop, and 3 shops map into it.
@@ -603,12 +601,11 @@ with title inference at scale, form checks and AI matching.
 
 ## 13. Industrial Machinery (`machinery`)
 
-- **Taxonomy** (`domains/machinery.py`). It has 5 groups:
-  - Pumps المضخات, 4 leaves
-  - Power Equipment معدات الطاقة, 4
-  - Lifting & Handling الرفع والمناولة, 3
-  - Concrete Equipment معدات الخرسانة, 4
-  - Machinery Accessories ملحقات المعدات, 3
+- **Taxonomy** (`domains/machinery.py`). It has 3 groups:
+  - Pumps المضخات, 3 leaves
+  - Power Equipment معدات الطاقة, 3
+  - Site & Handling Equipment معدات المواقع والمناولة, 3: Jacks, Presses & Pallet Trucks;
+    Concrete Equipment; Hydraulics & Machine Accessories
 
   Workshop lifting (jacks, pallet trucks) is here. Load-rated rigging is in rigging.
 - **Shops.** No default shop, and 11 shops map into it. Most of them map only one or two
@@ -619,11 +616,9 @@ with title inference at scale, form checks and AI matching.
 
 ## 14. Industrial Materials (`materials`)
 
-- **Taxonomy** (`domains/materials.py`). It has 4 groups:
-  - Rubber & Plastics المطاط والبلاستيك, 3 leaves
-  - Resins & Casting الراتنجات والصب, 4
-  - Flooring الأرضيات, 3
-  - Building Materials مواد البناء, 3
+- **Taxonomy** (`domains/materials.py`). It has 2 groups:
+  - Resins, Rubber & Casting الراتنجات والمطاط ومستلزمات الصب, 3 leaves
+  - Building Materials & Flooring مواد البناء والأرضيات, 3
 
   Materials are sold by the sheet, the roll or the kilo.
 - **Shops.** No default shop, and 4 shops map into it.
@@ -634,9 +629,9 @@ with title inference at scale, form checks and AI matching.
 ## 15. Piping & Fluid Systems (`piping`)
 
 - **Taxonomy** (`domains/piping.py`). It has 3 groups:
-  - Valves المحابس, 5 leaves
+  - Valves المحابس, 3 leaves
   - Flange Gaskets جوانات الفلنشات, 2
-  - Fittings & Accessories تجهيزات الخطوط, 2
+  - Fittings & Accessories تجهيزات الخطوط, 1
 
   Flange gaskets are here rather than in seals-bearings: they are bought by whoever builds the
   line.
@@ -647,9 +642,8 @@ with title inference at scale, form checks and AI matching.
 
 ## 16. Lifting & Rigging (`rigging`)
 
-- **Taxonomy** (`domains/rigging.py`). It has 2 groups:
-  - Hoists الروافع, 5 leaves
-  - Rigging Gear معدات التحميل, 2
+- **Taxonomy** (`domains/rigging.py`). It has one group, Hoists & Rigging Gear الروافع ومعدات
+  التحميل, with 2 leaves: Hoists & Trolleys, Slings & Pulley Blocks.
 
   Slings filed under PPE by the marketplace are mapped here by crosswalk.
 - **Shops.** No default shop, and 3 shops map into it.
@@ -660,12 +654,12 @@ with title inference at scale, form checks and AI matching.
 ## 17. Security & Access (`security`)
 
 - **Taxonomy** (`domains/security.py`). It has 3 groups:
-  - Access Control التحكّم في الدخول, 3 leaves
+  - Access Control التحكّم في الدخول, 2 leaves
   - Surveillance المراقبة, 1
-  - Security Equipment معدات الأمن, 3
+  - Security Equipment معدات الأمن, 2
 
-  Locks & Padlocks takes plain padlocks. Lockout padlocks are `safety:lockout-tagout`, and
-  electric locks are Door Access (owner, 2026-12-07).
+  Door Access & Locks takes electric locks, biometric readers and plain padlocks. Lockout
+  padlocks are `safety:lockout-tagout` (owner, 2026-12-07).
 - **Shops.** No default shop, and 6 shops map into it.
 - **Classification.** By crosswalk only.
 - **Identifiers.** None. **AI matching: not applied.**
@@ -676,7 +670,7 @@ with title inference at scale, form checks and AI matching.
 
 - **Taxonomy** (`domains/timber.py`). It has 2 groups:
   - Hardwood الأخشاب الصلبة, 8 leaves
-  - Wood Finishes دهانات ومعالجة الأخشاب, 3
+  - Wood Finishes دهانات ومعالجة الأخشاب, 1: Stains, Oils & Fillers
 
   Species are leaves (Oak, Teak, Mahogany…), because the trade shops by species first.
 - **Shops.** No default shop. One shop maps into it: the marketplace.
@@ -688,9 +682,9 @@ with title inference at scale, form checks and AI matching.
 ## 19. Welding & Cutting (`welding`)
 
 - **Taxonomy** (`domains/welding.py`). It has 3 groups:
-  - Welding & Cutting Machines ماكينات اللحام والقطع, 2 leaves
-  - Torches & Consumables الشعلات والمستهلكات, 6
-  - Accessories الملحقات, 7
+  - Welding & Cutting Machines ماكينات اللحام والقطع, 1 leaf
+  - Torches & Consumables الشعلات والمستهلكات, 3
+  - Accessories الملحقات, 2
 
   It was split out of the marketplace's machinery category. Soldering and PPR fusion stay in
   tools.
@@ -711,22 +705,22 @@ any department (1.4).
 |---|---|---|---|---|---|---|---|---|---|---|---|---|
 | electronics | 8 / 37 | 9 | 11 | yes, 46 rules | yes (11) | MPN, miniature bearing, hyphen code | yes | yes | yes | **yes** | 103 | yes |
 | tools | 5 / 31 | 4 | 15 | no rules | no | model code | yes | no | yes | no | 34 | yes |
-| electrical | 10 / 42 | 2 | 9 | no rules | no | none | no | no | opted-in SKUs only | no | 10 | yes |
+| electrical | 9 / 30 | 2 | 9 | no rules | no | none | no | no | opted-in SKUs only | no | 10 | yes |
 | computer-hardware | 7 / 32 | 7 | 7 | no rules | no | none | no | no | **no** | no | 6 | yes |
-| safety | 2 / 18 | 2 | 7 | yes, 1 rule | no | none | no | no | opted-in SKUs only | no | 9 | yes |
-| seals-bearings | 6 / 20 | 0 | 1 | no rules | no | bearing, O-ring, oil seal | yes | no | not yet (one shop) | no | 8 | no |
-| chemicals | 5 / 13 | 0 | 7 | no rules | no | model code | yes | no | yes | no | 3 | yes |
-| photography | 2 / 4 | 0 | 1 | no (no default shop) | no | none | no | no | opted-in SKUs only | no | 0 | no |
-| automotive | 3 / 12 | 0 | 3 | no | no | none | no | no | opted-in SKUs only | no | 0 | no |
-| cleaning | 2 / 5 | 0 | 4 | no | no | none | no | no | opted-in SKUs only | no | 3 | no |
-| garden | 3 / 5 | 0 | 3 | no | no | none | no | no | opted-in SKUs only | no | 0 | no |
-| machinery | 5 / 18 | 0 | 11 | no | no | none | no | no | opted-in SKUs only | no | 4 | no |
-| materials | 4 / 13 | 0 | 4 | no | no | none | no | no | opted-in SKUs only | no | 0 | no |
-| piping | 3 / 9 | 0 | 2 | no | no | none | no | no | opted-in SKUs only | no | 1 | no |
-| rigging | 2 / 7 | 0 | 3 | no | no | none | no | no | opted-in SKUs only | no | 0 | no |
-| security | 3 / 7 | 0 | 6 | no | no | none | no | no | opted-in SKUs only | no | 0 | yes |
-| timber | 2 / 11 | 0 | 1 | no | no | none | no | no | opted-in SKUs only | no | 1 | no |
-| welding | 3 / 15 | 0 | 3 | no | no | none | no | no | opted-in SKUs only | no | 2 | no |
+| safety | 2 / 15 | 2 | 7 | yes, 1 rule | no | none | no | no | opted-in SKUs only | no | 9 | yes |
+| seals-bearings | 3 / 14 | 0 | 1 | no rules | no | bearing, O-ring, oil seal | yes | no | not yet (one shop) | no | 8 | no |
+| chemicals | 3 / 9 | 0 | 7 | no rules | no | model code | yes | no | yes | no | 3 | yes |
+| photography | 2 / 3 | 0 | 1 | no (no default shop) | no | none | no | no | opted-in SKUs only | no | 0 | no |
+| automotive | 2 / 5 | 0 | 3 | no | no | none | no | no | opted-in SKUs only | no | 0 | no |
+| cleaning | 2 / 3 | 0 | 4 | no | no | none | no | no | opted-in SKUs only | no | 3 | no |
+| garden | 1 / 3 | 0 | 3 | no | no | none | no | no | opted-in SKUs only | no | 0 | no |
+| machinery | 3 / 9 | 0 | 11 | no | no | none | no | no | opted-in SKUs only | no | 4 | no |
+| materials | 2 / 6 | 0 | 4 | no | no | none | no | no | opted-in SKUs only | no | 0 | no |
+| piping | 3 / 6 | 0 | 2 | no | no | none | no | no | opted-in SKUs only | no | 1 | no |
+| rigging | 1 / 2 | 0 | 3 | no | no | none | no | no | opted-in SKUs only | no | 0 | no |
+| security | 3 / 5 | 0 | 6 | no | no | none | no | no | opted-in SKUs only | no | 0 | yes |
+| timber | 2 / 9 | 0 | 1 | no | no | none | no | no | opted-in SKUs only | no | 1 | no |
+| welding | 3 / 6 | 0 | 3 | no | no | none | no | no | opted-in SKUs only | no | 2 | no |
 
 Every department has the same crawling features (per shop), crosswalk-first classification,
 the common grouping vetoes, the same search fields and intent, and the same pages and MCP tools.
@@ -765,7 +759,7 @@ otherwise.
    file's short-page paragraph names only the Odoo, WooCommerce and Shopify adapters;
    OpenCart takes `end_on_short_page` too (`opencart.py`).
 8. **The facet comment's taxonomy size.** `makhzan_schemas/search.py` (`FACET_MAX_VALUES`) says
-   the taxonomy has "about 200 categories and groups". It has 374 (75 groups, 299 leaves).
+   the taxonomy has "about 200 categories and groups". It has 286 (61 groups, 225 leaves).
    That is still under the 500 limit, so nothing is cut off.
 9. **Per-profile `search_attributes` are inert.** Each profile sets them, but only the default
    profile's are read (`search.py:129`). The comment there says so; the profile field's own

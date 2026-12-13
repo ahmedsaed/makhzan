@@ -11,10 +11,18 @@ from makhzan_schemas.domains.base import DomainProfile, register_profile
 TAXONOMY: list[tuple[str, str, str, str | None]] = [
     ("cleaning-equipment", "Cleaning Equipment", "معدات النظافة", None),
     ("cleaning-accessories", "Accessories", "الملحقات", None),
-    ("pressure-washers", "Pressure Washers", "ماكينات ضغط الماء", "cleaning-equipment"),
-    ("vacuum-cleaners", "Vacuum Cleaners", "المكانس", "cleaning-equipment"),
-    ("floor-machines", "Floor Machines", "ماكينات تنظيف الأرضيات", "cleaning-equipment"),
-    ("foam-machines", "Foam Machines", "ماكينات الرغوة", "cleaning-equipment"),
+    (
+        "pressure-washers",
+        "Pressure Washers & Foam Machines",
+        "ماكينات ضغط الماء والرغوة",
+        "cleaning-equipment",
+    ),
+    (
+        "vacuum-cleaners",
+        "Vacuums & Floor Machines",
+        "المكانس وماكينات الأرضيات",
+        "cleaning-equipment",
+    ),
     ("washer-accessories", "Washer Accessories", "ملحقات الغسيل", "cleaning-accessories"),
 ]
 

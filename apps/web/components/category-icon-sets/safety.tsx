@@ -100,22 +100,12 @@ export const SAFETY_ICONS: Record<string, Glyph> = {
     ),
   },
   "safety:workwear": {
-    label: "Workwear & Hi-Vis",
+    label: "Workwear, Hi-Vis & Knee Pads",
     kind: "category",
     body: (
       <>
         <path d="M15.5 3.5 21 6.5 19 10l-2-1V21H7V9l-2 1-2-3.5 5.5-3a3.5 3.5 0 0 0 7 0z" />
         <path d="M7 14h10M7 17.5h10" />
-      </>
-    ),
-  },
-  "safety:knee-protection": {
-    label: "Knee Protection",
-    kind: "category",
-    body: (
-      <>
-        <path d="M7.5 4h9v9a4.5 4.5 0 0 1-9 0z" />
-        <path d="M7.5 7.5H3M16.5 7.5H21M7.5 11H3M16.5 11H21M10 14.5a2 2 0 0 0 4 0" />
       </>
     ),
   },
@@ -165,7 +155,7 @@ export const SAFETY_ICONS: Record<string, Glyph> = {
     ),
   },
   "safety:fire-extinguishers": {
-    label: "Fire Extinguishers",
+    label: "Fire Extinguishers & Firefighting Gear",
     kind: "category",
     body: (
       <>
@@ -182,29 +172,6 @@ export const SAFETY_ICONS: Record<string, Glyph> = {
       <>
         <path d="M6 17v-6a6 6 0 0 1 12 0v6l1.5 1.5h-15z" />
         <path d="M10.5 21h3M12 3V2" />
-      </>
-    ),
-  },
-  "safety:fire-cabinets": {
-    label: "Cabinets, Reels & Racks",
-    kind: "category",
-    body: (
-      <>
-        <rect x="3.5" y="3.5" width="17" height="17" rx="2" />
-        <circle cx="12" cy="12" r="5" />
-        <circle cx="12" cy="12" r="1.5" />
-      </>
-    ),
-  },
-  "safety:fire-hoses": {
-    label: "Hoses, Nozzles & Foam",
-    kind: "category",
-    body: (
-      <>
-        <path d="M2.5 20.5c3 0 4.5-2 4.5-4.5S8.5 11 11 11" />
-        <rect x="11" y="9" width="2.5" height="4" rx="0.5" />
-        <path d="M13.5 9.25 18 10.5v1l-4.5 1.25z" />
-        <path d="M19.75 8.5 21.5 7.5M20 11h2M19.75 13.5l1.75 1" />
       </>
     ),
   },

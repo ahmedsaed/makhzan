@@ -25,8 +25,12 @@ TAXONOMY: list[tuple[str, str, str, str | None]] = [
     ("camera-gear", "Camera Gear", "معدات الكاميرا", None),
     ("photo-lights", "Photo & Video Lights", "إضاءة التصوير والفيديو", "lighting"),
     ("tripods", "Tripods & Stands", "الحوامل والستاندات", "camera-gear"),
-    ("camera-bags", "Camera Bags", "حقائب الكاميرات", "camera-gear"),
-    ("camera-accessories", "Camera Accessories", "إكسسوارات الكاميرات", "camera-gear"),
+    (
+        "camera-accessories",
+        "Camera Bags & Accessories",
+        "حقائب وإكسسوارات الكاميرات",
+        "camera-gear",
+    ),
 ]
 
 PHOTOGRAPHY = register_profile(

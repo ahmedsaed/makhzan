@@ -22,8 +22,11 @@ keeping while people or search engines still arrive through it, and not after.
 | 6 | `/listings/{id}` | the listing's product | rule over data the site keeps anyway (listing rows) | `app/listings/[id]/page.tsx` | Nov 2026 (listing pages removed) |
 | 7 | a merged-away product id | the product it was merged into | **data**: `products.merged_into` | API `/products/{id}/redirect` | Nov 2026 (permanent ids) |
 | 8 | a product id deleted before ids were permanent | where most of its offers went | **data**: `product_redirects` | same | Nov 6 2026 until permanent ids shipped; no new rows since |
+| 9 | `/departments/{dept}/{cat}` of a category the tidy-up retired (74 leaves, 14 groups), with or without the older prefixes of rules 1–3 | the category that holds its products now: a merged leaf's survivor, a dissolved group's one leaf | rule: a static map, `RETIRED_CATEGORIES` | `apps/web/lib/redirects.ts`, `proxy.ts` (matches category pages) | Dec 2026 (category tidy-up) |
 
-All answer 308 (permanent) in one hop and keep the query string.
+All answer 308 (permanent) in one hop and keep the query string. A retired category's ref
+in a `?category=` (rule 9's map) is read as its survivor's on every results page, and
+`/search` rewrites it in the address (`lib/results-query.ts`, `lib/filters.ts`).
 
 **Rules cost nothing per URL** and retire by a decision: delete the rule and its
 tests, and the old URLs 404. **Data retires by itself**, row by row, on use.
@@ -57,8 +60,9 @@ A "no longer listed" product (`delisted_at`) is not a redirect: it is a page, an
 
 ## Rules: retired by review
 
-Rules 1–4 and 6 exist for links and index entries from before November 2026. They
-retire when nobody arrives through them any more. Rule 5 is the URL scheme itself
+Rules 1–4 and 6 exist for links and index entries from before November 2026, rule 9 for
+those of the categories retired in December 2026. They retire when nobody arrives through
+them any more. Rule 5 is the URL scheme itself
 (titles change, so slugs do) and is never retired.
 
 The evidence is Google Search Console: Pages, and the Performance report filtered
@@ -79,6 +83,10 @@ by prefix is better evidence still.)
   left to drop) and that `product_redirects` is shrinking; once it is empty,
   drop the table and the API's fallback to it in one release.
 - [ ] **November 2027** — second review of any rule kept in May.
+- [ ] **June 2027** — review rule 9 the same way, for the prefix `/departments/{dept}/` of
+  each retired category (`RETIRED_CATEGORIES` in `lib/redirects.ts`). Remove an entry with
+  no impressions and no indexed URL over the last 90 days; once the map is empty, remove it,
+  the category-page matcher in `proxy.ts` and their tests.
 
 ## Consequences
 

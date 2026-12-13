@@ -27,19 +27,24 @@ TAXONOMY: list[tuple[str, str, str, str | None]] = [
     # Groups
     ("sealing", "Seals & Gaskets", "منتجات الإحكام والجوانات", None),
     ("bearings-transmission", "Bearings & Transmission", "الرولمان بلي والحركة", None),
-    ("filtration", "Filtration", "الفلاتر", None),
-    ("lubrication", "Lubrication", "التزييت", None),
-    ("sealing-materials", "Sealing Materials", "خامات الإحكام", None),
-    ("machine-fittings", "Fittings & Spares", "التجهيزات وقطع الغيار", None),
+    ("filtration", "Filtration & Lubrication", "الفلاتر والتزييت", None),
     # Sealing
     ("o-rings", "O-Rings", "حلقات أورينج", "sealing"),
     ("oil-seals", "Oil Seals", "أويل سيل", "sealing"),
     ("mechanical-seals", "Mechanical Seals", "سيل ميكانيكي", "sealing"),
     ("gland-packing", "Gland Packing", "حشو الجلاند", "sealing"),
-    ("gaskets", "Gaskets", "الجوانات", "sealing"),
+    # Gaskets, and the stock they and other seals are cut or machined from: PTFE
+    # sheet and rod, graphite and mica, sealing tape.
+    ("ptfe-stock", "Gaskets & Sealing Materials", "الجوانات وخامات الإحكام", "sealing"),
     # Bearings & transmission
     ("bearings", "Bearings", "الرولمان بلي", "bearings-transmission"),
-    ("couplings", "Couplings", "الوصلات المرنة", "bearings-transmission"),
+    # Couplings, sight glasses and other machine spares.
+    (
+        "machine-spares",
+        "Couplings & Machine Spares",
+        "الوصلات المرنة وقطع غيار المعدات",
+        "bearings-transmission",
+    ),
     # Filtration
     ("air-filters", "Air Filters", "فلاتر هواء", "filtration"),
     ("oil-filters", "Oil Filters", "فلاتر زيت", "filtration"),
@@ -47,16 +52,8 @@ TAXONOMY: list[tuple[str, str, str, str | None]] = [
     ("hydraulic-filters", "Hydraulic Filters", "فلاتر هيدروليك", "filtration"),
     ("water-filters", "Water Filters", "فلاتر مياه", "filtration"),
     ("filter-regulators", "Filter Regulators", "منظّمات الفلاتر", "filtration"),
-    # Lubrication
-    ("oil-cups", "Oil Cups & Lubricators", "كؤوس التزييت", "lubrication"),
-    ("auto-lubricators", "Automatic Lubricators", "أنظمة تزييت أوتوماتيكية", "lubrication"),
-    # Sealing materials (stock shapes machined into seals and gaskets)
-    ("ptfe-stock", "PTFE Sheet & Rod", "ألواح وقضبان تفلون", "sealing-materials"),
-    ("graphite-mica", "Graphite & Mica", "الجرافيت والميكا", "sealing-materials"),
-    ("sealing-tape", "Sealing Tape", "شرائط الإحكام", "sealing-materials"),
-    # Fittings & spares
-    ("sight-glasses", "Sight Glasses", "زجاج بيان المستوى", "machine-fittings"),
-    ("machine-spares", "Machine Spares", "قطع غيار المعدات", "machine-fittings"),
+    # Lubrication: oil cups, grease nipples, manual and automatic lubricators.
+    ("oil-cups", "Oil Cups & Lubricators", "كؤوس التزييت", "filtration"),
 ]
 
 SEALS_BEARINGS = register_profile(

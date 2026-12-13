@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { redirectTarget } from "@/lib/redirects";
+import { RETIRED_CATEGORIES, currentCategory, redirectTarget } from "@/lib/redirects";
 import {
   joinRef,
   productIdFrom,
@@ -100,6 +100,51 @@ describe("old URLs", () => {
     // One pass: the target of an old URL is never itself redirected.
     for (const old of ["/en/browse/tools", "/browse/tools/saws", "/ar/trades", "/trades/x/y"]) {
       expect(redirectTarget(redirectTarget(old)!)).toBeNull();
+    }
+  });
+
+  it("send a retired category's page to the one that holds its products now", () => {
+    // A merged leaf to its sibling, a dissolved group to its one leaf.
+    expect(redirectTarget("/departments/automotive/alignment")).toBe(
+      "/departments/automotive/battery-testers",
+    );
+    expect(redirectTarget("/departments/security/locks")).toBe("/departments/security/door-access");
+    expect(redirectTarget("/departments/garden/irrigation")).toBe("/departments/garden/sprinklers");
+    expect(redirectTarget("/departments/electrical/industrial-sensors/")).toBe(
+      "/departments/electrical/inductive-sensors",
+    );
+    // Through the older rules too, still in one hop.
+    expect(redirectTarget("/en/browse/rigging/rope-hoists")).toBe(
+      "/departments/rigging/chain-hoists",
+    );
+    expect(redirectTarget("/trades/welding/torch-heaters")).toBe(
+      "/departments/welding/welding-torches",
+    );
+    for (const old of Object.keys(RETIRED_CATEGORIES)) {
+      const target = redirectTarget(`/departments/${old.replace(":", "/")}`);
+      expect(target).toBe(`/departments/${currentCategory(old).replace(":", "/")}`);
+      expect(redirectTarget(target!)).toBeNull();
+    }
+  });
+
+  it("leave current categories, and a retired slug in another department, alone", () => {
+    expect(redirectTarget("/departments/automotive/battery-testers")).toBeNull();
+    expect(redirectTarget("/departments/electronics/drones-rc")).toBeNull();
+    // `sealants` is retired in chemicals only; `lighting` is a group in electrical
+    // and photography, and neither was retired.
+    expect(redirectTarget("/departments/electrical/sealants")).toBeNull();
+    expect(redirectTarget("/departments/photography/lighting")).toBeNull();
+    // A department page, and a category page's own deeper paths.
+    expect(redirectTarget("/departments/garden")).toBeNull();
+    expect(redirectTarget("/departments/garden/irrigation/opengraph-image")).toBeNull();
+  });
+
+  it("read a retired category's ref as its survivor's", () => {
+    expect(currentCategory("welding:chipping-hammers")).toBe("welding:welding-magnets");
+    expect(currentCategory("welding:welding-magnets")).toBe("welding:welding-magnets");
+    expect(currentCategory("chipping-hammers")).toBe("chipping-hammers");
+    for (const survivor of Object.values(RETIRED_CATEGORIES)) {
+      expect(RETIRED_CATEGORIES[survivor]).toBeUndefined();
     }
   });
 

@@ -18,6 +18,7 @@ import {
   tileIcon,
 } from "@/components/category-icons";
 import { departmentIcon } from "@/components/department-icon";
+import { RETIRED_CATEGORIES } from "@/lib/redirects";
 
 const ENTRIES = Object.entries(CATEGORY_ICONS);
 
@@ -361,6 +362,17 @@ describe("S7 · a drawn department has an icon for every group and category", ()
     const known = new Set<string>(rows.map(([ref]) => ref));
     expect(Object.keys(CATEGORY_ICONS).filter((ref) => !known.has(ref))).toEqual([]);
   });
+
+  it("redirects each retired category to one its department still has", () => {
+    // lib/redirects.ts: a retired ref must be gone from its profile (else its
+    // page would never answer), and its survivor there, in the same department.
+    const known = new Set<string>(rows.map(([ref]) => ref));
+    for (const [old, survivor] of Object.entries(RETIRED_CATEGORIES)) {
+      expect(known.has(old), `${old} is still in its profile`).toBe(false);
+      expect(known.has(survivor), `${survivor} is not in its profile`).toBe(true);
+      expect(survivor.split(":")[0]).toBe(old.split(":")[0]);
+    }
+  });
 });
 
 describe("the registry is keyed by ref, and falls back cleanly", () => {
@@ -437,7 +449,6 @@ const SAME_GLYPH_ALLOWED: string[][] = [
     "tools:measurement-other",
     "tools:consumables-other",
     "machinery:general-pumps",
-    "garden:garden-power-other",
   ],
 ];
 

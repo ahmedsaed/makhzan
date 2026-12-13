@@ -390,7 +390,7 @@ def test_photography_is_its_own_department():
     photography = get_profile("photography")
     assert photography.slug == "photography"
     leaves = {slug for slug, _en, _ar, parent in photography.taxonomy if parent}
-    assert leaves == {"photo-lights", "tripods", "camera-bags", "camera-accessories"}
+    assert leaves == {"photo-lights", "tripods", "camera-accessories"}
     assert photography.category_rules == []
     electronics = {slug for slug, *_ in get_profile("electronics").taxonomy}
     assert {"cameras", "kits"} <= electronics
@@ -438,7 +438,7 @@ async def test_same_slug_can_exist_in_two_domains(other_domain):
         ("Lock Out Cable Lockout CBL41", "lockout-tagout"),
         ("Lockout LT03", "lockout-tagout"),
         ("Lock Out Padlock AH12", "lockout-tagout"),
-        # A plain padlock is security:locks, never guessed as lockout gear.
+        # A plain padlock is security:door-access, never guessed as lockout gear.
         ("Combination Padlock 4 Digit", None),
         ("3M Window Film", None),
         # "lock out" is free at its end; "outdoor" is not lockout gear.
