@@ -12,19 +12,15 @@ from __future__ import annotations
 from makhzan_schemas.domains.base import DomainProfile, register_profile
 
 TAXONOMY: list[tuple[str, str, str, str | None]] = [
-    ("garden-hand-tools", "Garden Hand Tools", "أدوات حدائق يدوية", None),
-    ("garden-power-equipment", "Garden Power Equipment", "معدات حدائق كهربائية", None),
-    ("irrigation", "Irrigation", "الري", None),
-    ("digging-tools", "Digging & Earth Tools", "أدوات الحفر", "garden-hand-tools"),
-    ("cutting-garden", "Pruning & Cutting", "التقليم والقطع", "garden-hand-tools"),
-    ("mowers-trimmers", "Mowers & Trimmers", "ماكينات القص والتشذيب", "garden-power-equipment"),
+    ("garden-power-equipment", "Garden Equipment", "معدات الحدائق", None),
+    ("digging-tools", "Garden Hand Tools", "أدوات الحدائق اليدوية", "garden-power-equipment"),
     (
-        "garden-power-other",
-        "Other Garden Power Tools",
-        "معدات حدائق أخرى",
+        "mowers-trimmers",
+        "Mowers, Trimmers & Garden Machines",
+        "ماكينات القص والتشذيب ومعدات الحدائق",
         "garden-power-equipment",
     ),
-    ("sprinklers", "Sprinklers & Watering", "الرشاشات والري", "irrigation"),
+    ("sprinklers", "Sprinklers & Watering", "الرشاشات والري", "garden-power-equipment"),
 ]
 
 GARDEN = register_profile(

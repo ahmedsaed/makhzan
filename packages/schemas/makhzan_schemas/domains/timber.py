@@ -25,9 +25,7 @@ TAXONOMY: list[tuple[str, str, str, str | None]] = [
     ("wenge", "Wenge", "ونجيه", "hardwood"),
     ("padauk", "Padauk", "بادوك", "hardwood"),
     ("engineered-wood", "Engineered Wood", "أخشاب مصنّعة", "hardwood"),
-    ("wood-stains", "Stains & Dyes", "صبغات الأخشاب", "wood-finishes"),
-    ("wood-oils-waxes", "Oils & Waxes", "زيوت وشمع", "wood-finishes"),
-    ("wood-fillers", "Fillers", "معجون الأخشاب", "wood-finishes"),
+    ("wood-stains", "Stains, Oils & Fillers", "الصبغات والزيوت والمعاجين", "wood-finishes"),
 ]
 
 TIMBER = register_profile(

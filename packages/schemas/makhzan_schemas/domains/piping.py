@@ -17,13 +17,10 @@ TAXONOMY: list[tuple[str, str, str, str | None]] = [
     ("line-fittings", "Fittings & Accessories", "تجهيزات الخطوط", None),
     ("butterfly-valves", "Butterfly Valves", "محابس فراشة", "valves"),
     ("ball-valves", "Ball Valves", "محابس كروية", "valves"),
-    ("globe-valves", "Globe Valves", "محابس جلوب", "valves"),
-    ("gate-valves", "Gate Valves", "محابس بوابة", "valves"),
-    ("check-valves", "Check Valves", "محابس عدم رجوع", "valves"),
+    ("globe-valves", "Gate, Globe & Check Valves", "محابس البوابة والجلوب وعدم الرجوع", "valves"),
     ("sheet-gaskets", "Gasket Sheets", "ألواح الجوانات", "flange-gaskets"),
     ("spiral-wound-gaskets", "Spiral Wound Gaskets", "جوانات لولبية", "flange-gaskets"),
-    ("strainers", "Strainers", "المصافي", "line-fittings"),
-    ("flexible-joints", "Flexible Joints", "وصلات مرنة", "line-fittings"),
+    ("flexible-joints", "Flexible Joints & Strainers", "الوصلات المرنة والمصافي", "line-fittings"),
 ]
 
 PIPING = register_profile(

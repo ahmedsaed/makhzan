@@ -110,7 +110,7 @@ export const TIMBER_ICONS: Record<string, Glyph> = {
   },
   // Finishes
   "timber:wood-stains": {
-    label: "Stains & Dyes",
+    label: "Stains, Oils & Fillers",
     kind: "category",
     body: (
       <>
@@ -118,28 +118,6 @@ export const TIMBER_ICONS: Record<string, Glyph> = {
         <path d="M10 6v2.5M14 6v2.5M8 8.5h8" />
         <rect x="6.5" y="8.5" width="11" height="12.5" rx="2" />
         <path d="M12 12c-1.2 1.5-2 2.25-2 3.25a2 2 0 0 0 4 0c0-1-.8-1.75-2-3.25z" />
-      </>
-    ),
-  },
-  "timber:wood-oils-waxes": {
-    label: "Oils & Waxes",
-    kind: "category",
-    body: (
-      <>
-        <ellipse cx="12" cy="9" rx="8" ry="3" />
-        <path d="M4 9v5c0 1.7 3.6 3 8 3s8-1.3 8-3V9" />
-        <path d="M8.5 9.5q3.5 1.25 7 0" />
-      </>
-    ),
-  },
-  "timber:wood-fillers": {
-    label: "Fillers",
-    kind: "category",
-    body: (
-      <>
-        <rect x="15" y="10" width="6.5" height="4" rx="1.5" />
-        <path d="M15 12h-2M13 9H5l-2 3 2 3h8" />
-        <path d="M6 19.5h6" />
       </>
     ),
   },

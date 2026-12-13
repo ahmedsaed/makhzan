@@ -38,7 +38,7 @@ export const SECURITY_ICONS: Record<string, Glyph> = {
   },
   // Access control
   "security:door-access": {
-    label: "Door Access",
+    label: "Door Access & Locks",
     kind: "category",
     body: (
       <>
@@ -56,17 +56,6 @@ export const SECURITY_ICONS: Record<string, Glyph> = {
         <circle cx="12" cy="7.25" r="1.5" />
         <path d="M9.5 11.5h5M9.5 14h5" />
         <circle cx="12" cy="18" r="1" />
-      </>
-    ),
-  },
-  "security:biometrics": {
-    label: "Biometric Readers",
-    kind: "category",
-    body: (
-      <>
-        <path d="M3 8V5a2 2 0 0 1 2-2h3M16 3h3a2 2 0 0 1 2 2v3M21 16v3a2 2 0 0 1-2 2h-3M8 21H5a2 2 0 0 1-2-2v-3" />
-        <path d="M8 13.5a4 4 0 0 1 8 0v1" />
-        <path d="M10.5 16v-2.5a1.5 1.5 0 0 1 3 0v3" />
       </>
     ),
   },
@@ -102,17 +91,6 @@ export const SECURITY_ICONS: Record<string, Glyph> = {
         <rect x="2.5" y="6.5" width="19" height="11" rx="1.5" />
         <circle cx="12" cy="12" r="2.75" />
         <path d="M6 12h0M18 12h0" />
-      </>
-    ),
-  },
-  "security:locks": {
-    label: "Locks & Padlocks",
-    kind: "category",
-    body: (
-      <>
-        <rect x="5" y="10.5" width="14" height="10" rx="2" />
-        <path d="M8 10.5V7.5a4 4 0 0 1 8 0v3" />
-        <path d="M12 14.5v2.5" />
       </>
     ),
   },

@@ -40,7 +40,7 @@ export const WELDING_ICONS: Record<string, Glyph> = {
   },
   // Machines
   "welding:welding-machines": {
-    label: "Welding Machines",
+    label: "Welding & Cutting Machines",
     kind: "category",
     body: (
       <>
@@ -50,21 +50,9 @@ export const WELDING_ICONS: Record<string, Glyph> = {
       </>
     ),
   },
-  "welding:cutting-machines": {
-    label: "Cutting Machines",
-    kind: "category",
-    body: (
-      <>
-        <rect x="10" y="3" width="4" height="6" rx="0.75" />
-        <path d="M10 9l1 3h2l1-3" />
-        <path d="M2.5 16h8.5M13 16h8.5" />
-        <path d="M9 20h0M12 21h0M15 20h0" />
-      </>
-    ),
-  },
   // Torches
   "welding:welding-torches": {
-    label: "Welding Torches",
+    label: "Welding, Cutting & Heating Torches",
     kind: "category",
     body: (
       <>
@@ -75,20 +63,8 @@ export const WELDING_ICONS: Record<string, Glyph> = {
       </>
     ),
   },
-  "welding:cutting-torches": {
-    label: "Cutting Torches",
-    kind: "category",
-    body: (
-      <>
-        <rect x="3" y="11" width="10" height="4" rx="2" />
-        <path d="M13 13h5M18 13V7M16 7h4" />
-        <path d="M6 11V8M10 11V8M5 8h2M9 8h2" />
-        <path d="M18 4.5h0" />
-      </>
-    ),
-  },
   "welding:torch-parts": {
-    label: "Torch Parts",
+    label: "Torch Parts & Lighters",
     kind: "category",
     body: (
       <>
@@ -99,7 +75,7 @@ export const WELDING_ICONS: Record<string, Glyph> = {
   },
   // Accessories
   "welding:electrodes": {
-    label: "Electrodes & Rods",
+    label: "Electrodes, Holders & Clamps",
     kind: "category",
     body: (
       <>
@@ -108,30 +84,8 @@ export const WELDING_ICONS: Record<string, Glyph> = {
       </>
     ),
   },
-  "welding:electrode-holders": {
-    label: "Electrode Holders",
-    kind: "category",
-    body: (
-      <>
-        <rect x="3" y="9" width="10" height="6" rx="3" />
-        <path d="M13 10.5h4.5l3.5-3M13 13.5h4.5l3.5 3" />
-        <path d="M17.5 12H22" />
-      </>
-    ),
-  },
-  "welding:earth-clamps": {
-    label: "Earth Clamps",
-    kind: "category",
-    body: (
-      <>
-        <path d="M3 6.5h12l5.5 4.5H3z" />
-        <path d="M3 17.5h12l5.5-4.5H3z" />
-        <path d="M7 11v2M10 11v2" />
-      </>
-    ),
-  },
   "welding:gas-regulators": {
-    label: "Gas Regulators",
+    label: "Gas Regulators & Flashback Arrestors",
     kind: "category",
     body: (
       <>
@@ -143,63 +97,9 @@ export const WELDING_ICONS: Record<string, Glyph> = {
       </>
     ),
   },
-  "welding:flashback-arrestors": {
-    label: "Flashback Arrestors",
-    kind: "category",
-    body: (
-      <>
-        <rect x="6" y="6.5" width="12" height="11" rx="2" />
-        <path d="M2.5 12H6M18 12h3.5" />
-        <path d="M9 9.5v5l4-2.5zM15.5 9.5v5" />
-      </>
-    ),
-  },
   "welding:welding-magnets": {
-    label: "Welding Magnets",
+    label: "Welding Magnets & Hammers",
     kind: "category",
     body: <path d="M5.5 3.5v9.5a6.5 6.5 0 0 0 13 0V3.5h-4V13a2.5 2.5 0 0 1-5 0V3.5z" />,
-  },
-  "welding:rod-heaters": {
-    label: "Rod Heaters & Ovens",
-    kind: "category",
-    body: (
-      <>
-        <rect x="4" y="3.5" width="16" height="17" rx="2" />
-        <path d="M7.5 12.5h9M7.5 16h9" />
-        <path d="M8 7h0M12 7h0M16 7h0" />
-      </>
-    ),
-  },
-  "welding:torch-heaters": {
-    label: "Heating Torches",
-    kind: "category",
-    body: (
-      <>
-        <rect x="3" y="13" width="6" height="8" rx="1.5" />
-        <path d="M9 16.5h4.5v-4" />
-        <path d="M13.5 2.5c-2.5 2.5-3.75 4-3.75 6a3.75 3.75 0 0 0 7.5 0c0-2-1.25-3.5-3.75-6z" />
-      </>
-    ),
-  },
-  "welding:torch-lighters": {
-    label: "Torch Lighters",
-    kind: "category",
-    body: (
-      <>
-        <rect x="7" y="10" width="9" height="11" rx="2" />
-        <path d="M7 13.5h9M9 10V7.5h5V10" />
-        <path d="M11.5 2.5c-1.25 1.25-1.75 2.25-1.75 3a1.75 1.75 0 0 0 3.5 0c0-.75-.5-1.75-1.75-3z" />
-      </>
-    ),
-  },
-  "welding:chipping-hammers": {
-    label: "Chipping Hammers",
-    kind: "category",
-    body: (
-      <>
-        <path d="M2.5 4.5 7.5 6h9l5-1.5v4l-5 1.5h-9l-5-1.5z" />
-        <rect x="10.5" y="10" width="3" height="11.5" rx="1" />
-      </>
-    ),
   },
 };

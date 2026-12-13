@@ -11,15 +11,9 @@ from __future__ import annotations
 from makhzan_schemas.domains.base import DomainProfile, register_profile
 
 TAXONOMY: list[tuple[str, str, str, str | None]] = [
-    ("hoists", "Hoists", "الروافع", None),
-    ("rigging-gear", "Rigging Gear", "معدات التحميل", None),
-    ("chain-hoists", "Chain Hoists", "روافع سلسلة", "hoists"),
-    ("lever-hoists", "Lever Hoists", "روافع ذراع", "hoists"),
-    ("rope-hoists", "Rope Hoists", "روافع حبل", "hoists"),
-    ("trolleys", "Trolleys & Clamps", "عربات ومشابك", "hoists"),
-    ("rack-jacks", "Rack & Pinion Jacks", "كوريك ترسي", "hoists"),
-    ("slings", "Slings", "الأحزمة والسلاسل", "rigging-gear"),
-    ("pulleys-blocks", "Pulleys & Blocks", "البكرات", "rigging-gear"),
+    ("hoists", "Hoists & Rigging Gear", "الروافع ومعدات التحميل", None),
+    ("chain-hoists", "Hoists & Trolleys", "الروافع والعربات", "hoists"),
+    ("slings", "Slings & Pulley Blocks", "الأحزمة والسلاسل والبكرات", "hoists"),
 ]
 
 RIGGING = register_profile(

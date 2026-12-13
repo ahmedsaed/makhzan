@@ -25,48 +25,13 @@ export const SEALS_BEARINGS_ICONS: Record<string, Glyph> = {
     ),
   },
   "seals-bearings:filtration": {
-    label: "Filtration",
+    label: "Filtration & Lubrication",
     kind: "group",
     body: (
       <>
         <ellipse cx="12" cy="5" rx="5.5" ry="2" />
         <path d="M6.5 5v14a5.5 2 0 0 0 11 0V5" />
         <path d="M9 8v10.5M12 8.5v11M15 8v10.5" />
-      </>
-    ),
-  },
-  "seals-bearings:lubrication": {
-    label: "Lubrication",
-    kind: "group",
-    body: (
-      <>
-        <rect x="4" y="10.5" width="11" height="9.5" rx="1.5" />
-        <path d="M7.5 10.5V8h4v2.5" />
-        <path d="M15 13l6.5-6.5" />
-        <path d="M4 12.5H2.5V17H4" />
-        <path d="M21.5 11h0" />
-      </>
-    ),
-  },
-  "seals-bearings:sealing-materials": {
-    label: "Sealing Materials",
-    kind: "group",
-    body: (
-      <>
-        <path d="M9 5.5h12v13H9" />
-        <circle cx="9" cy="12" r="6.5" />
-        <circle cx="9" cy="12" r="2" />
-      </>
-    ),
-  },
-  "seals-bearings:machine-fittings": {
-    label: "Fittings & Spares",
-    kind: "group",
-    body: (
-      <>
-        <path d="M8 3h8v4.5H8z" />
-        <path d="M9.5 7.5v13.5h5V7.5" />
-        <path d="M9.5 11.5l5 1.5M9.5 15.5l5 1.5" />
       </>
     ),
   },
@@ -113,17 +78,6 @@ export const SEALS_BEARINGS_ICONS: Record<string, Glyph> = {
       </>
     ),
   },
-  "seals-bearings:gaskets": {
-    label: "Gaskets",
-    kind: "category",
-    body: (
-      <>
-        <rect x="3" y="3" width="18" height="18" rx="3.5" />
-        <circle cx="12" cy="12" r="4.5" />
-        <path d="M6.5 6.5h0M17.5 6.5h0M6.5 17.5h0M17.5 17.5h0" />
-      </>
-    ),
-  },
   // Bearings & transmission
   "seals-bearings:bearings": {
     label: "Bearings",
@@ -133,17 +87,6 @@ export const SEALS_BEARINGS_ICONS: Record<string, Glyph> = {
         <circle cx="12" cy="12" r="8.5" />
         <circle cx="12" cy="12" r="3" />
         <path d="M12 6.5h0M16.76 9.25h0M16.76 14.75h0M12 17.5h0M7.24 14.75h0M7.24 9.25h0" />
-      </>
-    ),
-  },
-  "seals-bearings:couplings": {
-    label: "Couplings",
-    kind: "category",
-    body: (
-      <>
-        <rect x="2.5" y="7" width="7" height="10" rx="1.5" />
-        <rect x="14.5" y="7" width="7" height="10" rx="1.5" />
-        <path d="M9.5 10h5M9.5 14h5" />
       </>
     ),
   },
@@ -227,20 +170,9 @@ export const SEALS_BEARINGS_ICONS: Record<string, Glyph> = {
       </>
     ),
   },
-  "seals-bearings:auto-lubricators": {
-    label: "Automatic Lubricators",
-    kind: "category",
-    body: (
-      <>
-        <rect x="9" y="2.5" width="6" height="4" rx="0.75" />
-        <rect x="7" y="6.5" width="10" height="12" rx="2" />
-        <path d="M10 10.5h4M10 14h4M12 18.5v3" />
-      </>
-    ),
-  },
   // Sealing materials
   "seals-bearings:ptfe-stock": {
-    label: "PTFE Sheet & Rod",
+    label: "Gaskets & Sealing Materials",
     kind: "category",
     body: (
       <>
@@ -251,42 +183,8 @@ export const SEALS_BEARINGS_ICONS: Record<string, Glyph> = {
       </>
     ),
   },
-  "seals-bearings:graphite-mica": {
-    label: "Graphite & Mica",
-    kind: "category",
-    body: (
-      <>
-        <rect x="3.5" y="9.5" width="12" height="11" rx="1" />
-        <path d="M6.5 9.5v-3h12v9.5h-3" />
-        <path d="M9.5 6.5v-3H21v9.5h-2.5" />
-      </>
-    ),
-  },
-  "seals-bearings:sealing-tape": {
-    label: "Sealing Tape",
-    kind: "category",
-    body: (
-      <>
-        <circle cx="10" cy="11" r="7" />
-        <circle cx="10" cy="11" r="2.5" />
-        <path d="M10 18h4.5a3 3 0 0 1 3 3H21.5" />
-      </>
-    ),
-  },
-  // Fittings & spares
-  "seals-bearings:sight-glasses": {
-    label: "Sight Glasses",
-    kind: "category",
-    body: (
-      <>
-        <circle cx="12" cy="12" r="8.5" />
-        <path d="M5.5 13.5q2.1-2 4.2 0t4.2 0 4.2 0" />
-        <path d="M8 8.5a5 5 0 0 1 2.5-2" />
-      </>
-    ),
-  },
   "seals-bearings:machine-spares": {
-    label: "Machine Spares",
+    label: "Couplings & Machine Spares",
     kind: "category",
     body: (
       <>

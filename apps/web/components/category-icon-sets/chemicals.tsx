@@ -4,24 +4,13 @@ import type { Glyph } from "./types";
 export const CHEMICALS_ICONS: Record<string, Glyph> = {
   // Groups
   "chemicals:adhesives": {
-    label: "Adhesives",
+    label: "Adhesives & Sealants",
     kind: "group",
     body: (
       <>
         <path d="M10.75 2.5h2.5l.75 3h-4z" />
         <rect x="7" y="8.5" width="10" height="12.5" rx="2" />
         <path d="M10 5.5v3M14 5.5v3M7 13.5h10" />
-      </>
-    ),
-  },
-  "chemicals:lubricants": {
-    label: "Lubricants",
-    kind: "group",
-    body: (
-      <>
-        <rect x="5.5" y="3.5" width="13" height="17" rx="2" />
-        <path d="M5.5 8h13M5.5 16h13" />
-        <path d="M10 5.75h4" />
       </>
     ),
   },
@@ -36,19 +25,8 @@ export const CHEMICALS_ICONS: Record<string, Glyph> = {
       </>
     ),
   },
-  "chemicals:sealants-fillers": {
-    label: "Sealants & Fillers",
-    kind: "group",
-    body: (
-      <>
-        <rect x="8" y="9" width="8" height="12" rx="1" />
-        <path d="M8 9l2.5-3.5h3L16 9" />
-        <path d="M12 5.5v-3M8 18h8" />
-      </>
-    ),
-  },
   "chemicals:maintenance-chemicals": {
-    label: "Maintenance Chemicals",
+    label: "Lubricants & Maintenance",
     kind: "group",
     body: (
       <>
@@ -61,7 +39,7 @@ export const CHEMICALS_ICONS: Record<string, Glyph> = {
   },
   // Adhesives
   "chemicals:industrial-adhesives": {
-    label: "Industrial Adhesives",
+    label: "Industrial & Construction Adhesives",
     kind: "category",
     body: (
       <>
@@ -81,16 +59,6 @@ export const CHEMICALS_ICONS: Record<string, Glyph> = {
       </>
     ),
   },
-  "chemicals:construction-adhesives": {
-    label: "Construction Adhesives",
-    kind: "category",
-    body: (
-      <>
-        <rect x="3" y="5" width="18" height="14" rx="1" />
-        <path d="M3 9.67h18M3 14.33h18M9 5v4.67M15 9.67v4.66M9 14.33V19" />
-      </>
-    ),
-  },
   "chemicals:adhesive-tapes": {
     label: "Adhesive Tapes",
     kind: "category",
@@ -103,23 +71,13 @@ export const CHEMICALS_ICONS: Record<string, Glyph> = {
   },
   // Lubricants
   "chemicals:greases": {
-    label: "Greases",
+    label: "Oils & Greases",
     kind: "category",
     body: (
       <>
         <rect x="5" y="4.5" width="14" height="3.5" rx="1" />
         <rect x="6" y="8" width="12" height="12.5" rx="2" />
         <path d="M9.5 14h5" />
-      </>
-    ),
-  },
-  "chemicals:oils-fluids": {
-    label: "Oils & Fluids",
-    kind: "category",
-    body: (
-      <>
-        <path d="M10 2.5h4v3l3 3v12.5H7V8.5l3-3z" />
-        <path d="M12 12c-1.5 2-2.5 3-2.5 4.25a2.5 2.5 0 0 0 5 0c0-1.25-1-2.25-2.5-4.25z" />
       </>
     ),
   },
@@ -148,34 +106,13 @@ export const CHEMICALS_ICONS: Record<string, Glyph> = {
   },
   // Sealants
   "chemicals:silicone-sealants": {
-    label: "Silicone Sealants",
+    label: "Sealants, Silicone & Foam",
     kind: "category",
     body: (
       <>
         <rect x="3" y="5" width="11" height="7" rx="1" />
         <path d="M14 6.5l4 1.5v2l-4 1.5" />
         <path d="M3 18q1.5-2.25 3 0t3 0 3 0 3 0 3 0 3 0" />
-      </>
-    ),
-  },
-  "chemicals:sealants": {
-    label: "Sealants",
-    kind: "category",
-    body: (
-      <>
-        <path d="M10 6.5H3.5v11H10M14 6.5h6.5v11H14" />
-        <path d="M10 6.5c1.3 2 2.7 2 4 0M10 17.5c1.3-2 2.7-2 4 0M10.5 12h3" />
-      </>
-    ),
-  },
-  "chemicals:foams": {
-    label: "Foams",
-    kind: "category",
-    body: (
-      <>
-        <rect x="3" y="9.5" width="7" height="11.5" rx="1.5" />
-        <path d="M10 12.5h2.5" />
-        <path d="M13 15.5a2.5 2.5 0 0 1 .5-5 3.5 3.5 0 0 1 6.5 1 2.25 2.25 0 0 1 0 4z" />
       </>
     ),
   },

@@ -784,12 +784,12 @@ department with a profile is drawn in full: each group and category in its taxon
 an icon, and a group's tile falls back to the department's tile icon only for a ref with
 no drawing. Electronics includes Cameras & Imaging, Educational & Robot Kits and Drones &
 RC (a quadcopter from above); Photography's categories have no schematic symbols, so they
-are the things themselves (a softbox, a tripod, a bag, a lens). A department's set is a
+are the things themselves (a softbox, a tripod, a lens). A department's set is a
 batch: a new category in a department fails the test until its icon is added, and so does
 an icon for a ref no taxonomy has (none may be drawn ahead). No two icons in the registry may be the same
-drawing unless the test's allow-list says they mean the same thing (today six "Other ..."
-refs: the four Tools "Other" categories, Machinery's "Other Pumps" and Garden's "Other
-Garden Power Tools").
+drawing unless the test's allow-list says they mean the same thing (today five "Other ..."
+refs: the four Tools "Other" categories and Machinery's "Other Pumps & Pump Controllers").
+A category retired by a merge loses its icon with it (December 2026).
 
 **Department tiles** (`components/department-icon.tsx`, drawings in
 `category-icon-sets/departments.tsx`) are drawn in the same style, one object per

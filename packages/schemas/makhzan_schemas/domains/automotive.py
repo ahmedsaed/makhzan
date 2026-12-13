@@ -10,24 +10,11 @@ from __future__ import annotations
 from makhzan_schemas.domains.base import DomainProfile, register_profile
 
 TAXONOMY: list[tuple[str, str, str, str | None]] = [
-    ("vehicle-diagnostics", "Diagnostics", "أجهزة الفحص", None),
-    ("vehicle-service", "Servicing Equipment", "معدات الصيانة", None),
+    ("vehicle-diagnostics", "Workshop & Diagnostics", "معدات الورش والفحص", None),
     ("vehicle-accessories", "Accessories & Consumables", "الملحقات والمستهلكات", None),
-    (
-        "battery-testers",
-        "Battery & Alternator Testers",
-        "أجهزة فحص البطاريات",
-        "vehicle-diagnostics",
-    ),
-    ("electrical-testers", "Electrical Testers", "أجهزة الفحص الكهربائي", "vehicle-diagnostics"),
-    ("alignment", "Alignment Equipment", "أجهزة الضبط", "vehicle-diagnostics"),
-    ("oil-service", "Oil & Fluid Service", "خدمة الزيوت والسوائل", "vehicle-service"),
-    ("body-shop", "Body Shop Equipment", "معدات السمكرة", "vehicle-service"),
-    ("vehicle-cleaning", "Vehicle Cleaning Equipment", "معدات غسيل السيارات", "vehicle-service"),
-    ("booster-cables", "Booster Cables", "كابلات الشحن", "vehicle-accessories"),
-    ("tie-downs", "Tie-Downs", "أحزمة التثبيت", "vehicle-accessories"),
-    ("car-care", "Car Care", "العناية بالسيارة", "vehicle-accessories"),
-    ("belts", "Belts", "السيور", "vehicle-accessories"),
+    ("battery-testers", "Testers & Diagnostics", "أجهزة الفحص والاختبار", "vehicle-diagnostics"),
+    ("oil-service", "Servicing Equipment", "معدات الصيانة", "vehicle-diagnostics"),
+    ("booster-cables", "Car Accessories", "إكسسوارات السيارات", "vehicle-accessories"),
     # A car's service filters: oil, fuel, engine-air and cabin-air. Industrial
     # and heavy-engine filters bought by maker's number (Donaldson, Fleetguard)
     # stay in seals-bearings' filtration.

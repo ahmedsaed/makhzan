@@ -25,7 +25,7 @@ export const CLEANING_ICONS: Record<string, Glyph> = {
   },
   // Equipment
   "cleaning:pressure-washers": {
-    label: "Pressure Washers",
+    label: "Pressure Washers & Foam Machines",
     kind: "category",
     body: (
       <>
@@ -36,37 +36,12 @@ export const CLEANING_ICONS: Record<string, Glyph> = {
     ),
   },
   "cleaning:vacuum-cleaners": {
-    label: "Vacuum Cleaners",
+    label: "Vacuums & Floor Machines",
     kind: "category",
     body: (
       <>
         <rect x="3.5" y="12" width="12" height="7" rx="3.5" />
         <path d="M12 12V8a3.5 3.5 0 0 1 3.5-3.5H17M17 4.5l4 6.5M18.5 11h4" />
-      </>
-    ),
-  },
-  "cleaning:floor-machines": {
-    label: "Floor Machines",
-    kind: "category",
-    body: (
-      <>
-        <rect x="6" y="9" width="9" height="9" rx="2" />
-        <path d="M15 11 20 5M18 4h4" />
-        <ellipse cx="10.5" cy="20.25" rx="7" ry="1.5" />
-      </>
-    ),
-  },
-  "cleaning:foam-machines": {
-    label: "Foam Machines",
-    kind: "category",
-    body: (
-      <>
-        <rect x="7" y="3" width="6" height="8" rx="1.5" />
-        <rect x="4" y="11" width="12" height="4" rx="1" />
-        <path d="M16 13h2" />
-        <circle cx="20" cy="13" r="1.5" />
-        <circle cx="17" cy="18" r="1.75" />
-        <circle cx="12.5" cy="19.5" r="1.5" />
       </>
     ),
   },

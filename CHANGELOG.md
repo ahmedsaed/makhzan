@@ -26,6 +26,14 @@ This file starts at `1.0.0`. Everything before it is in the git history and
 
 ### Changed
 
+- **A tidier category tree.** Categories that held only a handful of products are
+  merged into the neighbour they belong with: hoists and trolleys are one category,
+  industrial sensors another, gate, globe and check valves a third, and so on, 74
+  in all, across fifteen departments. Groups left with a single category are folded
+  into another, so Garden and Lifting & Rigging are now one list each. The
+  catalogue now has 225 categories in 61 groups, from 299 in 75. Electronics, Tools
+  and Computer Hardware are unchanged. An old category's address takes you to the
+  one that holds its products now.
 - **Search reads values however a shop writes them.** "100uF" now finds
   capacitors listed as "100µF", "0.1uF" finds "100nF", "10k ohm" finds "10KΩ",
   "1/4w" finds "0.25W", "2.2ah" finds "2200mAh", and "4s lipo" finds the

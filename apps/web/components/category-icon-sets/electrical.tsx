@@ -60,7 +60,7 @@ export const ELECTRICAL_ICONS: Record<string, Glyph> = {
     ),
   },
   "electrical:automation": {
-    label: "Automation & Control",
+    label: "Automation & Sensors",
     kind: "group",
     body: (
       <>
@@ -68,18 +68,6 @@ export const ELECTRICAL_ICONS: Record<string, Glyph> = {
         <path d="M6.5 7h0M10 7h0M13.5 7h0M17 7h0" />
         <rect x="6" y="10.5" width="7.5" height="6" rx="0.75" />
         <path d="M17 11.5h0M17 15.5h0" />
-      </>
-    ),
-  },
-  "electrical:industrial-sensors": {
-    label: "Industrial Sensors",
-    kind: "group",
-    body: (
-      <>
-        <path d="M4.5 12h-2" />
-        <rect x="4.5" y="8" width="12" height="8" rx="1.5" />
-        <path d="M8 8v8M11.5 8v8" />
-        <path d="M19.5 9.5a3.5 3.5 0 0 1 0 5" />
       </>
     ),
   },
@@ -161,24 +149,13 @@ export const ELECTRICAL_ICONS: Record<string, Glyph> = {
   },
   // Motor control
   "electrical:contactors": {
-    label: "Contactors",
+    label: "Contactors & Motor Starters",
     kind: "category",
     body: (
       <>
         <rect x="4.5" y="6.5" width="15" height="11" rx="1.5" />
         <path d="M8 6.5v-4M12 6.5v-4M16 6.5v-4M8 17.5v4M12 17.5v4M16 17.5v4" />
         <rect x="8.5" y="10.5" width="7" height="3" rx="0.5" />
-      </>
-    ),
-  },
-  "electrical:motor-starters": {
-    label: "Motor Starters",
-    kind: "category",
-    body: (
-      <>
-        <circle cx="12" cy="12" r="7.5" />
-        <path d="M12 0v4.5M12 19.5V24" />
-        <path d="M8.5 15.5v-7l3.5 4 3.5-4v7" />
       </>
     ),
   },
@@ -201,24 +178,13 @@ export const ELECTRICAL_ICONS: Record<string, Glyph> = {
     body: <path d="M0 15h5.5M5.5 15 17 7.5M18.5 15H24" />,
   },
   "electrical:limit-switches": {
-    label: "Limit Switches",
+    label: "Limit, Pressure & Float Switches",
     kind: "category",
     body: (
       <>
         <rect x="3" y="9" width="11" height="12" rx="1.5" />
         <path d="M14 13h5.5V8.5" />
         <circle cx="19.5" cy="6.5" r="2" />
-      </>
-    ),
-  },
-  "electrical:process-switches": {
-    label: "Pressure, Float & Flow Switches",
-    kind: "category",
-    body: (
-      <>
-        <path d="M12 2.5V8" />
-        <ellipse cx="12" cy="12" rx="5" ry="4" />
-        <path d="M3 20q2.25-2.5 4.5 0t4.5 0 4.5 0 4.5 0" />
       </>
     ),
   },
@@ -292,7 +258,7 @@ export const ELECTRICAL_ICONS: Record<string, Glyph> = {
   },
   // Automation
   "electrical:plc": {
-    label: "PLCs",
+    label: "PLCs & Controllers",
     kind: "category",
     body: (
       <>
@@ -303,31 +269,9 @@ export const ELECTRICAL_ICONS: Record<string, Glyph> = {
       </>
     ),
   },
-  "electrical:controllers": {
-    label: "Process Controllers",
-    kind: "category",
-    body: (
-      <>
-        <rect x="3.5" y="3.5" width="17" height="17" rx="1.5" />
-        <rect x="6.5" y="6.5" width="11" height="4.5" rx="0.5" />
-        <path d="M7 16l2-2 2 2M13 14l2 2 2-2" />
-      </>
-    ),
-  },
-  "electrical:signal-conditioning": {
-    label: "Signal Conditioning",
-    kind: "category",
-    body: (
-      <>
-        <rect x="2.5" y="6" width="19" height="12" rx="1.5" />
-        <path d="M5.5 12q1.25-3.5 2.5 0t2.5 0" />
-        <path d="M13.5 14.5v-5H16v5h2.5" />
-      </>
-    ),
-  },
   // Industrial sensors
   "electrical:inductive-sensors": {
-    label: "Inductive & Proximity Sensors",
+    label: "Industrial Sensors",
     kind: "category",
     body: (
       <>
@@ -337,65 +281,9 @@ export const ELECTRICAL_ICONS: Record<string, Glyph> = {
       </>
     ),
   },
-  "electrical:photoelectric-sensors": {
-    label: "Photoelectric Sensors",
-    kind: "category",
-    body: (
-      <>
-        <rect x="2.5" y="8" width="5" height="8" rx="1" />
-        <rect x="16.5" y="8" width="5" height="8" rx="1" />
-        <path d="M10.5 12h0M13.5 12h0" />
-      </>
-    ),
-  },
-  "electrical:capacitive-sensors": {
-    label: "Capacitive Sensors",
-    kind: "category",
-    body: (
-      <>
-        <rect x="2.5" y="9.5" width="6" height="5" rx="1" />
-        <rect x="12" y="3" width="9.5" height="18" rx="1.5" />
-        <path d="M12 12h9.5" />
-      </>
-    ),
-  },
-  "electrical:motion-sensors": {
-    label: "Motion Sensors",
-    kind: "category",
-    body: (
-      <>
-        <path d="M4 19a8 8 0 0 1 16 0z" />
-        <path d="M8 7.5a5.5 5.5 0 0 1 8 0" />
-        <path d="M12 12.5v3" />
-      </>
-    ),
-  },
-  "electrical:process-sensors": {
-    label: "Pressure & Process Sensors",
-    kind: "category",
-    body: (
-      <>
-        <circle cx="12" cy="10" r="7.5" />
-        <path d="M12 10l3.5-3.5" />
-        <rect x="10" y="17.5" width="4" height="4" rx="0.5" />
-      </>
-    ),
-  },
-  "electrical:sensor-accessories": {
-    label: "Sensor Accessories",
-    kind: "category",
-    body: (
-      <>
-        <path d="M2.5 12H9" />
-        <rect x="9" y="7.5" width="5" height="9" rx="1" />
-        <rect x="14" y="9.5" width="4" height="5" rx="0.5" />
-        <path d="M18 11h3.5M18 13h3.5" />
-      </>
-    ),
-  },
   // Wiring & distribution
   "electrical:sockets-plugs": {
-    label: "Sockets & Plugs",
+    label: "Sockets, Plugs & Floor Boxes",
     kind: "category",
     body: (
       <>
@@ -405,20 +293,8 @@ export const ELECTRICAL_ICONS: Record<string, Glyph> = {
       </>
     ),
   },
-  "electrical:terminal-blocks": {
-    label: "Terminal Blocks",
-    kind: "category",
-    body: (
-      <>
-        <rect x="3" y="5.5" width="18" height="11" rx="1.5" />
-        <path d="M9 5.5v11M15 5.5v11" />
-        <path d="M6 10h0M12 10h0M18 10h0" />
-        <path d="M6 16.5v4M12 16.5v4M18 16.5v4" />
-      </>
-    ),
-  },
   "electrical:junctions": {
-    label: "Junctions & Connectors",
+    label: "Terminals, Junctions & Connectors",
     kind: "category",
     body: (
       <>
@@ -438,18 +314,8 @@ export const ELECTRICAL_ICONS: Record<string, Glyph> = {
       </>
     ),
   },
-  "electrical:cable-management": {
-    label: "Cable Management",
-    kind: "category",
-    body: (
-      <>
-        <path d="M3 7.5h18M3 16.5h18" />
-        <path d="M6.5 7.5v9M12 7.5v9M17.5 7.5v9" />
-      </>
-    ),
-  },
   "electrical:cables-wires": {
-    label: "Cables & Wires",
+    label: "Cables, Wires & Cable Management",
     kind: "category",
     body: (
       <>
@@ -468,18 +334,6 @@ export const ELECTRICAL_ICONS: Record<string, Glyph> = {
         <rect x="3.5" y="3.5" width="17" height="17" rx="2.5" />
         <rect x="8" y="8" width="8" height="8" rx="1" />
         <path d="M12 5.75h0M12 18.25h0" />
-      </>
-    ),
-  },
-  "electrical:floor-boxes": {
-    label: "Floor Boxes",
-    kind: "category",
-    body: (
-      <>
-        <path d="M2 17.5h20" />
-        <path d="M5 17.5V12h14v5.5" />
-        <path d="M4 12h16" />
-        <path d="M9 14.75h0M15 14.75h0" />
       </>
     ),
   },
