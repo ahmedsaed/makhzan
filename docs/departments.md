@@ -315,7 +315,7 @@ for per-listing overrides.
 **Other**
 
 - Small DC water and air pumps are `machinery:general-pumps`.
-- DIN-rail terminal blocks are `electrical:terminal-blocks`; PCB terminals and lever
+- DIN-rail terminal blocks are `electrical:junctions`; PCB terminals and lever
   splicing connectors are `electronics:connectors`.
 - A potentiometer is `electronics:potentiometers`, even under a shop's "Resistors" tag; such
   a tag still maps to its majority (resistors).
