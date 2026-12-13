@@ -640,6 +640,17 @@ mapping and waits for per-listing category overrides (issue #44, ROADMAP).
 `ignore` stays for what is not a product type at all: brand tags, sales,
 "new arrivals", whole-catalogue buckets.
 
+**One kind of product, one leaf, at every shop.** Cross-department matching is
+off, so a multimeter in `tools` never groups with the same multimeter in
+`electronics`. Before mapping a category, check where the other shops' same
+products already go and follow them, not the shop's own word or its default
+department. The boundaries that were in doubt (chips vs boards vs modules vs
+sensors, motion hardware vs printer parts, meters vs trade testers, DIN-rail vs
+SMPS supplies, hand tools by product, not by shop, blades vs abrasives, bits
+vs holders, rotary vs linear bearings) are written down in
+`docs/departments.md` §1.7. Measure a change against the catalogue before
+committing it: the same signals that found the misfiling find a new split.
+
 **Re-scoping stays invisible.** If a supplier keeps a name but changes what goes
 under it, the mapping still matches and is now silently wrong. No diff can catch
 that; only a shift in the category's price or title distribution would.
