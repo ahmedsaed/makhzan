@@ -420,7 +420,8 @@ ceiling, not a plan: which pages are worth the budget is not decided yet
 Every vertical-specific decision — category tree, identifier extraction, what
 "same product" means, search ranking — lives in a `DomainProfile`
 (`packages/schemas/makhzan_schemas/domains/`). Electronics is the first profile,
-not the logic; call sites select one via `get_profile(domain)`.
+not the logic; call sites select one via `get_profile(domain)`. Which features
+apply to each department, from crawling to the site, is docs/departments.md.
 
 **Domain is resolved per listing, from its category.** `Supplier.domain` is only a
 fallback for listings that stayed uncategorized. Do not key enrichment off the
