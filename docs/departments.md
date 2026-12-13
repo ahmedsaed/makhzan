@@ -253,7 +253,7 @@ for per-listing overrides.
   `prototyping-supplies`; heat shrink and cable ties are `accessories`; computer and AV
   cables (HDMI, video adapters, hubs) are `computer-hardware:cables-adapters`.
 
-**Bearings (proposed 2026-12-13, owner to confirm)**
+**Bearings (owner, 2026-12-13)**
 
 - A rotary bearing (608ZZ, 6000 series, thrust, flange units) is `seals-bearings:bearings`,
   where the marketplace's bearings are. There its designation is read as an identifier, so
@@ -266,7 +266,8 @@ for per-listing overrides.
 
 - Meters and electrical testers (multimeters, clamp meters, oscilloscopes, insulation and
   earth testers, thermometers and IR thermometers, thermal cameras, environmental, sound,
-  light and vibration meters, tachometers) are `electronics:measurement`, at tool shops too.
+  light and vibration meters, tachometers) are `electronics:measurement`, at tool shops too
+  (owner, 2026-12-13).
 - `tools:test-instruments` keeps detectors and trade testers: wall scanners, voltage-tester
   screwdrivers and pens, gas detectors, moisture meters, pressure and tyre gauges.
 - Laser distance meters are `tools:measurement-other`; laser levels are
@@ -281,10 +282,11 @@ for per-listing overrides.
 
 **Hand tools and soldering**
 
-- Tools made for electronics work (precision screwdrivers, tweezers, fine-wire strippers and
-  flush cutters, PCB tools) are `electronics:hand-tools`. Full-size and trade hand tools
-  (pliers, screwdrivers, hex keys, wrenches) are the `tools` hand-tool leaves. In practice an
-  electronics shop's own tool tags go to the first, a tool shop's to the second.
+- Hand tools are filed by product, not by shop (owner, 2026-12-13). Tools made for
+  electronics work (tweezers, precision screwdrivers, fine-wire strippers and flush cutters,
+  desoldering and PCB tools) are `electronics:hand-tools`. General pliers, screwdrivers, hex
+  keys, wrenches and crimpers are the `tools` hand-tool leaves, at electronics shops too. A
+  shop tag that holds both goes to its majority.
 - Soldering irons, stations, solder and flux are `electronics:soldering` at every shop.
   `tools:welding-tools` keeps pipe-fusion welders; arc, MIG and TIG machines are
   `welding:welding-machines`.

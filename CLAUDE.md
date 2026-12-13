@@ -632,7 +632,7 @@ off, so a multimeter in `tools` never groups with the same multimeter in
 products already go and follow them, not the shop's own word or its default
 department. The boundaries that were in doubt (chips vs boards vs modules vs
 sensors, motion hardware vs printer parts, meters vs trade testers, DIN-rail vs
-SMPS supplies, electronics-bench vs trade hand tools, blades vs abrasives, bits
+SMPS supplies, hand tools by product, not by shop, blades vs abrasives, bits
 vs holders, rotary vs linear bearings) are written down in
 `docs/departments.md` §1.7. Measure a change against the catalogue before
 committing it: the same signals that found the misfiling find a new split.
