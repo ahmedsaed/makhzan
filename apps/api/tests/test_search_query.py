@@ -236,7 +236,27 @@ async def test_a_word_query_searches_every_listings_titles_and_brands(meili):
 
     searched = opts_of(meili)["attributesToSearchOn"]
     assert {"member_titles_en", "member_titles_ar", "member_brands"} <= set(searched)
-    assert searched.index("title_en") < searched.index("member_titles_en")
+    assert searched.index("search_title_en") < searched.index("member_titles_en")
+
+
+def queries_of(meili: FakeClient) -> set[str]:
+    (index,) = meili.indexes.values()
+    return {q for q, _ in index.searches}
+
+
+async def test_a_word_query_is_written_the_way_the_index_writes_quantities(meili):
+    """Spec normalisation: "100uF" searches the words the index appends to a
+    title saying "100µF" (makhzan_schemas.spec_norm), in every query sent."""
+    search_products("100uF 25v capacitor")
+
+    assert queries_of(meili) == {"100u farad 25 volt capacitor"}
+
+
+async def test_a_part_number_is_searched_as_typed(meili):
+    """ "3V3" in a part number is a code, not 3.3 volts."""
+    search_products("TTL-232R-3V3")
+
+    assert queries_of(meili) == {"TTL-232R-3V3"}
 
 
 async def test_hits_retrieve_every_display_field_but_the_member_arrays(meili):

@@ -26,6 +26,11 @@ This file starts at `1.0.0`. Everything before it is in the git history and
 
 ### Changed
 
+- **Search reads values however a shop writes them.** "100uF" now finds
+  capacitors listed as "100µF", "0.1uF" finds "100nF", "10k ohm" finds "10KΩ",
+  "1/4w" finds "0.25W", "2.2ah" finds "2200mAh", and "4s lipo" finds the
+  packs titled "Lithium Polymer 14.8V". Searches for part numbers are
+  unchanged. See [How search ranks results](docs/search.md#6-spec-normalisation).
 - **Links to shops name us by our address.** They now carry
   `ref=makhzan.merope.dev` and `utm_source=makhzan.merope.dev`, so a shop that
   has never heard of makhzan can tell who sent the visitor, plus

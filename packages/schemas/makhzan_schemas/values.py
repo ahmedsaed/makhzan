@@ -28,13 +28,15 @@ import re
 from decimal import Decimal
 
 #: unit spelling -> (dimension, multiplier to the dimension's base unit).
-#: Spellings are lowercase, matched as whole words after a number.
-_UNITS: dict[str, tuple[str, Decimal]] = {}
+#: Spellings are lowercase, matched as whole words after a number. Public because
+#: search's spec normalisation (`makhzan_schemas.spec_norm`) reads the same table;
+#: the grouping depends on it too, so a change here changes both.
+UNITS: dict[str, tuple[str, Decimal]] = {}
 
 
 def _unit(dimension: str, multiplier: str, *spellings: str) -> None:
     for spelling in spellings:
-        _UNITS[spelling] = (dimension, Decimal(multiplier))
+        UNITS[spelling] = (dimension, Decimal(multiplier))
 
 
 _unit("volt", "1", "v", "volt", "volts", "vdc", "vac")
@@ -81,13 +83,13 @@ _unit("quantity", "1", "pcs", "pc", "piece", "pieces", "pack")
 
 #: Bare single-letter units are only read when glued to the number ("90C",
 #: "2P", "10K", "3m"): with a space they are far more often a word or a label.
-_GLUED_ONLY = {"c", "p", "k", "m", "r", "a", "g", "l", '"'}
+GLUED_ONLY = {"c", "p", "k", "m", "r", "a", "g", "l", '"'}
 
 _NUM = r"\d+(?:\.\d+)?"
 _UNIT_ALT = "|".join(
-    re.escape(u) for u in sorted(_UNITS, key=len, reverse=True) if u not in _GLUED_ONLY
+    re.escape(u) for u in sorted(UNITS, key=len, reverse=True) if u not in GLUED_ONLY
 )
-_GLUED_ALT = "|".join(re.escape(u) for u in sorted(_GLUED_ONLY, key=len, reverse=True))
+_GLUED_ALT = "|".join(re.escape(u) for u in sorted(GLUED_ONLY, key=len, reverse=True))
 # A number not glued to a preceding letter or digit (so "MG996R" is not 996 Ω and
 # "AMS1117" is not 1117 of anything), then a unit ending at a word boundary.
 _LEFT = r"(?<![a-z0-9.])"
@@ -122,11 +124,11 @@ def _ranges(text: str, found: dict[str, set] | None = None) -> str:
 
     def take(match: re.Match[str]) -> str:
         lo, first_unit, hi, unit = match.groups()
-        dimension, multiplier = _UNITS[unit.lower()]
-        if first_unit and _UNITS[first_unit.lower()][0] != dimension:
+        dimension, multiplier = UNITS[unit.lower()]
+        if first_unit and UNITS[first_unit.lower()][0] != dimension:
             return match.group(0)
         if found is not None:
-            low = Decimal(lo) * (_UNITS[first_unit.lower()][1] if first_unit else multiplier)
+            low = Decimal(lo) * (UNITS[first_unit.lower()][1] if first_unit else multiplier)
             span = (low.normalize(), (Decimal(hi) * multiplier).normalize())
             found.setdefault(f"range:{dimension}", set()).add(span)
         # "3.2V-35V", each end with its unit, also states its ends as values,
@@ -143,7 +145,7 @@ def value_tokens(title: str | None) -> dict[str, frozenset]:
     text = _ranges((title or "").lower(), found)
     for match in _VALUE.finditer(text):
         number, unit = match.group(1), (match.group(2) or match.group(3)).lower()
-        dimension, multiplier = _UNITS[unit]
+        dimension, multiplier = UNITS[unit]
         found.setdefault(dimension, set()).add((Decimal(number) * multiplier).normalize())
     for pattern, dimension, value in _PHRASES:
         for match in pattern.finditer(text):
@@ -211,7 +213,7 @@ def without_values(title: str | None) -> str:
 
 def is_unit(word: str | None) -> bool:
     """Whether a word is a unit this module reads ("ml", "kg", "pcs")."""
-    return bool(word) and word.lower() in _UNITS
+    return bool(word) and word.lower() in UNITS
 
 
 def is_value(text: str | None) -> bool:

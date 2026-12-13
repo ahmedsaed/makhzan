@@ -11,14 +11,14 @@ ingestion worker) and `apps/api/app/search.py` (the query). The website and the 
 Each product in the Meilisearch index is one document. A search reads these fields, in this
 order of trust:
 
-| Order | Field | What it is |
-|---|---|---|
-| 1 | `part_number` | The product's part number. Read only for part-number queries (below). |
-| 2 | `title_en`, `title_ar` | The product's title. |
-| 3 | `member_titles_en`, `member_titles_ar` | The titles of the other shops' listings grouped into the product. |
-| 4 | `category_name`, `category_name_ar` | The name of the product's category in English and Arabic. |
-| 5 | `brand`, `member_brands` | The brand, the product's and its listings'. |
-| 6 | `member_part_numbers` | The listings' part numbers. Read only for part-number queries. |
+| Order | Field                                  | What it is                                                                  |
+| ----- | -------------------------------------- | --------------------------------------------------------------------------- |
+| 1     | `part_number`                          | The product's part number. Read only for part-number queries (below).       |
+| 2     | `search_title_en`, `search_title_ar`   | The product's title, with its quantities' canonical words appended (§6).    |
+| 3     | `member_titles_en`, `member_titles_ar` | The titles of the other shops' listings grouped into the product, likewise. |
+| 4     | `category_name`, `category_name_ar`    | The name of the product's category in English and Arabic.                   |
+| 5     | `brand`, `member_brands`               | The brand, the product's and its listings'.                                 |
+| 6     | `member_part_numbers`                  | The listings' part numbers. Read only for part-number queries.              |
 
 **Part-number queries and word queries search different fields.** A query shaped like a
 part number (`looks_like_identifier`: "LM358", "6204-2RS") searches every field, part numbers
@@ -73,8 +73,8 @@ and the totals, filters and paging stay exactly those of the normal search.
 Meilisearch two queries in one multi-search request:
 
 - the normal search, exactly as without intent;
-- a counting query: of the products matching **every** word of the query (the *strong
-  matches*, `matchingStrategy: "all"`), how many fall in each category and group?
+- a counting query: of the products matching **every** word of the query (the _strong
+  matches_, `matchingStrategy: "all"`), how many fall in each category and group?
 
 Both come back in one round trip.
 
@@ -128,22 +128,22 @@ filed in another category; the cable stays in the results, lower down.
 
 ### The numbers, and why
 
-| Setting | Value | Why |
-|---|---|---|
-| `INTENT_SHARE` | more than 2/3 | At 1/2 and 0.6, "propeller" read as Motors (64% of its in-stock matches; that category holds both motors and propellers) and put a motor with propellers in its top 3. From 0.65 to 0.7 the scores were the same. |
-| `INTENT_MIN_MATCHES` | 8 | At 3, "flight controller" read as Gamepads: 5 of its 7 strong matches were flight-simulator joysticks, and they passed the Pixhawk. From 8, no other query changed. |
-| `INTENT_BOOST` | 10 | Fewer than 3 would leave "lipo battery"'s cable in the top 3. 10 scored the same top 3 as 5, with fuller first pages. |
-| `INTENT_WINDOW` | 40 | 24, 40 and 80 scored the same; 40 keeps the reordering inside the first pages. |
+| Setting              | Value         | Why                                                                                                                                                                                                               |
+| -------------------- | ------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `INTENT_SHARE`       | more than 2/3 | At 1/2 and 0.6, "propeller" read as Motors (64% of its in-stock matches; that category holds both motors and propellers) and put a motor with propellers in its top 3. From 0.65 to 0.7 the scores were the same. |
+| `INTENT_MIN_MATCHES` | 8             | At 3, "flight controller" read as Gamepads: 5 of its 7 strong matches were flight-simulator joysticks, and they passed the Pixhawk. From 8, no other query changed.                                               |
+| `INTENT_BOOST`       | 10            | Fewer than 3 would leave "lipo battery"'s cable in the top 3. 10 scored the same top 3 as 5, with fuller first pages.                                                                                             |
+| `INTENT_WINDOW`      | 40            | 24, 40 and 80 scored the same; 40 keeps the reordering inside the first pages.                                                                                                                                    |
 
 All four were tuned with `make search-quality` on the 2026-11-26 and 2026-12-09 catalogues.
 Change them the same way (section 5).
 
 ### What it measured (2026-12-09 catalogue, 178 judged queries)
 
-| | Right answer in top 3 | MRR | Queries with a wrong item in top 3 |
-|---|---|---|---|
-| All products | 87.6% → 92.7% | 0.932 → 0.970 | 7 → 5 |
-| In stock (the site's default) | 82.6% → 86.0% | 0.924 → 0.945 | 10 → 8 |
+|                               | Right answer in top 3 | MRR           | Queries with a wrong item in top 3 |
+| ----------------------------- | --------------------- | ------------- | ---------------------------------- |
+| All products                  | 87.6% → 92.7%         | 0.932 → 0.970 | 7 → 5                              |
+| In stock (the site's default) | 82.6% → 86.0%         | 0.924 → 0.945 | 10 → 8                             |
 
 21 queries improved in each view; for example, raspberry pi, arduino, angle grinder, 5mm led,
 relay module and زرادية (pliers) gained a right answer in their top 3. Two got worse:
@@ -185,3 +185,90 @@ Measure every ranking change before shipping it:
 4. Ship when success@3 and MRR go up and no query gets clearly worse, and explain each loss.
 
 CI never runs the harness against production; it tests the scoring and the query file only.
+
+## 6. Spec normalisation
+
+Shops write the same value many ways: "100uF", "100 µF", "100 uF"; "10KΩ", "10k ohm",
+"10000 Ω"; "1/4W" and "0.25W"; "2.2Ah" and "2200mAh". Meilisearch matches words, so each
+spelling only finds itself. `makhzan_schemas/spec_norm.py` rewrites every quantity it reads
+into **canonical words**, by fixed rules, in the index and in the query, so the two meet.
+
+### How it works
+
+**A quantity is two words: its number and its unit.** The number carries the largest
+metric prefix that keeps it a whole number, in SPICE's letters (`g`, `meg`, `k`, none, `m`,
+`u`, `n`, `p`); the unit is its name.
+
+| Written                        | Canonical                                                        |
+| ------------------------------ | ---------------------------------------------------------------- |
+| 10KΩ, 10Kohm, 10K Ohm, 10000 Ω | `10k ohm`                                                        |
+| 100µF, 100uF, 100 uF           | `100u farad`                                                     |
+| 0.1uF, 100nF                   | `100n farad`                                                     |
+| 2.2Ah, 2200mAh                 | `2200m ah`                                                       |
+| 14.8V                          | `14800m volt`                                                    |
+| 1/4W, 0.25W, 250mW             | `250m watt`                                                      |
+| 1,5V (a decimal comma)         | `1500m volt`                                                     |
+| 80cm, 0.8m                     | `800 mm` (lengths stay in millimetres, as the trade writes them) |
+
+There is never a dot in a word: Meilisearch splits words at one ("14.8v" is "14" and "8v").
+The unit table is `values.UNITS`, the one the grouping reads (`spec_norm` adds mW, the
+henry's spellings and a few ohm spellings on top, without changing it).
+
+A few notations are also written one way: AWG either side of the number (`22 awg`), metric
+threads (M8x20 is `m8 20 mm`), motor KV (`1000kv`, one word: rpm per volt takes no prefix
+and is not a kilovolt), sizes (16×2 is `16x2`, 10x4.5 is `10x4p5`), and battery chemistries
+by their standard designation, a closed set (Lithium Polymer and Li-Po are `lipo`; `liion`,
+`lifepo4`, `nimh`).
+
+**In the index** the canonical words are appended to each title (`augment`), into
+`search_title_en`/`search_title_ar` (searched in place of the titles, which are still
+shown as the shops wrote them) and into the member titles. Appended, so no original word
+moves: a query with no quantity in it ranks exactly as before. **In the query** each
+quantity is replaced by its canonical words (`normalize_query`), so "100uf 25v" searches
+"100u farad 25 volt". A part-number query (`looks_like_identifier`) is never rewritten:
+"3V3" in "TTL-232R-3V3" is a code.
+
+### Global, with two rules that need context
+
+Every rule applies to every title in every department; none depends on a category or a
+list of product words. Two rules derive a value the text implies, and only when the text
+says what makes it true:
+
+- **Cell count and voltage.** A battery's series cell count and its nominal voltage imply
+  each other (14.8 V LiPo is `4s`; a 4S LiPo is `14800m volt`), only when the title names a
+  chemistry **and** a capacity. A "4S BMS" or a charger names no capacity, and a power bank's
+  "15V" output is no whole number of cells.
+- **Propeller size and code.** A propeller's size and its four-digit code imply each other
+  (10x4.5 is `1045`, and "Propeller 1045" is `10x4p5`, so a bare "10x4.5" finds it), only
+  when the title says prop or propeller. With "propeller" in the query, "10x4.5" is
+  searched as `1045`.
+
+### What it deliberately doesn't do
+
+- **It never invents a unit.** A bare "10K" is a number with a prefix and stays `10k`: no
+  ohm is added, and a "4K monitor" stays `4k`. Only a code that states its unit by
+  convention gets one: a resistor's RKM code (IEC 60062: 4K7, 2R2, 1M5 are `4700 ohm`,
+  `2200m ohm`, `1500k ohm`) and a voltage written the same way (3V3 is `3300m volt`).
+- **No inches, no horsepower.** A 1/2" drive, a 10" propeller and a 0.96" display are
+  nominal sizes, not measurements to convert.
+- **No ranges of values.** "9-42V" is indexed as its stated ends (`42 volt`; the low end
+  too only when it carries its own unit), not as every voltage between.
+- **No specs, no descriptions.** Only titles. Indexing the listings' specs' values was
+  measured and added noise with no gain, as specs and descriptions did before (§1).
+- **No synonyms.** "Electrolytic" is not "cap"; that is a different problem.
+
+### What it measured (2026-12-09 catalogue, 184 judged queries)
+
+| No filter                 | s@3   | s@10  | MRR   | P@10  |
+| ------------------------- | ----- | ----- | ----- | ----- |
+| Before                    | 0.924 | 0.989 | 0.975 | 0.841 |
+| After                     | 0.935 | 0.995 | 0.981 | 0.844 |
+| Spec queries (31), before | 0.871 | 0.968 | 0.923 | 0.774 |
+| Spec queries (31), after  | 0.935 | 1.000 | 0.956 | 0.790 |
+
+Part-number queries' top 10s are unchanged. "4s lipo" goes from no relevant result in
+the top 10 to the 4S packs second; "3s lipo", "2200mah lipo", "lcd 16x2" and "22awg wire"
+improve. "12v 5a power supply" and "12v relay" lose a place or two in the top 10: "5 amp"
+is two words, so a "5W" power module's `5` now matches too. In stock only, "lipo charger"
+shows one more battery among chargers. The index grows about 12% (434 to 487 MB) and a full reindex
+takes 8 to 10 seconds longer (about 35 s to 44 s); query latency is unchanged within noise (the rewrite takes ~6 µs).

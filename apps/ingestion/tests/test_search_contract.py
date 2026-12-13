@@ -20,6 +20,7 @@ from makhzan_schemas.search import (
     IDENTIFIER_ATTRIBUTES,
     MEMBER_ATTRIBUTES,
     SEARCH_ONLY_ATTRIBUTES,
+    SEARCH_TITLES,
     SEARCHABLE_ATTRIBUTES,
     TEXT_SEARCH_ATTRIBUTES,
     MemberText,
@@ -36,8 +37,8 @@ def test_part_numbers_are_excluded_from_text_search():
         assert attr in SEARCHABLE_ATTRIBUTES
         assert attr not in TEXT_SEARCH_ATTRIBUTES
     assert TEXT_SEARCH_ATTRIBUTES == [
-        "title_en",
-        "title_ar",
+        "search_title_en",
+        "search_title_ar",
         "member_titles_en",
         "member_titles_ar",
         "category_name",
@@ -53,8 +54,8 @@ def test_searchable_attribute_order():
     higher, index-wide."""
     assert SEARCHABLE_ATTRIBUTES == [
         "part_number",
-        "title_en",
-        "title_ar",
+        "search_title_en",
+        "search_title_ar",
         "member_titles_en",
         "member_titles_ar",
         "category_name",
@@ -63,13 +64,14 @@ def test_searchable_attribute_order():
         "member_brands",
         "member_part_numbers",
     ]
-    # The product's own attributes keep the default profile's order.
+    # The product's own attributes keep the default profile's order, its titles
+    # searched through their normalised copies.
     own = [
         a
         for a in SEARCHABLE_ATTRIBUTES
         if a not in MEMBER_ATTRIBUTES and not a.startswith("category_name")
     ]
-    assert own == list(get_profile(DEFAULT_DOMAIN).search_attributes)
+    assert own == [SEARCH_TITLES.get(a, a) for a in get_profile(DEFAULT_DOMAIN).search_attributes]
 
 
 def test_hits_retrieve_every_document_field_but_the_search_only_ones():
@@ -114,7 +116,8 @@ def test_member_fields_are_distinct_and_sorted():
     fields = member_fields(members)
     assert fields == member_fields(reversed(members))
     assert fields == {
-        "member_titles_en": ["Relay Module 5V"],
+        # With its quantities' canonical words (makhzan_schemas.spec_norm).
+        "member_titles_en": ["Relay Module 5V 5 volt"],
         "member_titles_ar": ["ريلاي"],
         "member_brands": ["Songle"],
         "member_part_numbers": ["SRD-05VDC", "SRD05"],

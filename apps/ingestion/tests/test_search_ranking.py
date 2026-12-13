@@ -23,6 +23,7 @@ import pytest
 from makhzan_schemas.enums import StockSignal
 from makhzan_schemas.pricing import summarize_prices
 from makhzan_schemas.search import TEXT_SEARCH_ATTRIBUTES, build_product_document
+from makhzan_schemas.spec_norm import augment
 
 from worker.indexer import TASK_TIMEOUT_MS, ensure_index
 
@@ -39,6 +40,7 @@ def _doc(id_: str, title: str, price: float | None, shops: int = 1, checked: int
     return {
         "id": id_,
         "title_en": title,
+        "search_title_en": augment(title),
         "min_price": price,
         "supplier_count": shops,
         "last_verified_at": checked,
@@ -242,6 +244,7 @@ def _filed(id_: str, title: str, category: str | None, category_ar: str | None) 
     return {
         "id": id_,
         "title_en": title,
+        "search_title_en": augment(title),
         "category_name": category,
         "category_name_ar": category_ar,
         "min_price": 100,

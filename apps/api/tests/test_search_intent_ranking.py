@@ -20,6 +20,7 @@ import meilisearch
 import pytest
 from app import search
 from app.search import search_products
+from makhzan_schemas.spec_norm import augment
 from makhzan_schemas.search import (
     FACET_MAX_VALUES,
     FILTERABLE_ATTRIBUTES,
@@ -48,7 +49,10 @@ def _doc(id_: str, title: str, category: tuple, members: list[str] | None = None
     return {
         "id": id_,
         "title_en": title,
-        "member_titles_en": members or [title],
+        # As build_product_document writes them: searched with their quantities'
+        # canonical words appended (makhzan_schemas.spec_norm).
+        "search_title_en": augment(title),
+        "member_titles_en": [augment(t) for t in members or [title]],
         "category_ref": leaf,
         "category_refs": [leaf, group],
         "category_name": name,

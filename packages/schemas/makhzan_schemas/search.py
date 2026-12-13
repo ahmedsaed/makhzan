@@ -25,6 +25,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
 from makhzan_schemas.domains import DEFAULT_DOMAIN, PROFILES, get_profile
+from makhzan_schemas.spec_norm import augment
 
 if TYPE_CHECKING:
     from makhzan_schemas.models import Product
@@ -44,9 +45,17 @@ MEMBER_ATTRIBUTES = [
     "member_part_numbers",
 ]
 
-#: Searched, never shown: the member arrays, and the category's Arabic name
-#: (its English name, `category_name`, is shown on the result card too).
-SEARCH_ONLY_ATTRIBUTES = [*MEMBER_ATTRIBUTES, "category_name_ar"]
+#: The product's titles as searched: each with the canonical words of its
+#: quantities appended (spec normalisation, `makhzan_schemas.spec_norm`), so
+#: "100µF" and "100uF" find the same capacitors. Searched in place of the titles,
+#: which stay as the shops wrote them for display. The member titles carry the
+#: same words in place: they are only searched.
+SEARCH_TITLES = {"title_en": "search_title_en", "title_ar": "search_title_ar"}
+
+#: Searched, never shown: the member arrays, the searched titles, and the
+#: category's Arabic name (its English name, `category_name`, is shown on the
+#: result card too).
+SEARCH_ONLY_ATTRIBUTES = [*MEMBER_ATTRIBUTES, *SEARCH_TITLES.values(), "category_name_ar"]
 
 #: What a search hit returns (`attributesToRetrieve`): every document field but
 #: `SEARCH_ONLY_ATTRIBUTES`, which exist to be searched, not shown. Listing every
@@ -106,7 +115,7 @@ def _searchable_attributes(own: Iterable[str]) -> list[str]:
     own = list(own)
     order: list[str] = []
     for attr in own:
-        order.append(attr)
+        order.append(SEARCH_TITLES.get(attr, attr))
         if attr == "title_ar" or (attr == "title_en" and "title_ar" not in own):
             order += ["member_titles_en", "member_titles_ar", "category_name", "category_name_ar"]
         elif attr == "brand":
@@ -266,11 +275,12 @@ def _distinct(values: Iterable[str | None]) -> list[str]:
 
 
 def member_fields(members: Iterable[MemberText]) -> dict[str, list[str]]:
-    """The `member_*` arrays of a product's document, from its active listings."""
+    """The `member_*` arrays of a product's document, from its active listings.
+    The titles carry their quantities' canonical words (`spec_norm.augment`)."""
     members = list(members)
     return {
-        "member_titles_en": _distinct(m.title_en for m in members),
-        "member_titles_ar": _distinct(m.title_ar for m in members),
+        "member_titles_en": _distinct(augment(m.title_en) for m in members),
+        "member_titles_ar": _distinct(augment(m.title_ar) for m in members),
         "member_brands": _distinct(m.brand for m in members),
         "member_part_numbers": _distinct(p for m in members for p in m.part_numbers),
     }
@@ -329,7 +339,9 @@ def build_product_document(
     representative included (`member_fields`). Searched, never displayed: the
     API's searches retrieve only `DISPLAYED_ATTRIBUTES`. So is
     `category_name_ar`, the category's Arabic name, which lets an Arabic query
-    ("شنيور") find products whose titles are all English.
+    ("شنيور") find products whose titles are all English, and so are
+    `search_title_en` and `search_title_ar`, the titles as searched
+    (`SEARCH_TITLES`).
     """
     lv = product.last_verified_at
     leaf = category_ref(category_domain or product.domain, category_slug)
@@ -341,6 +353,8 @@ def build_product_document(
         "part_number": product.part_number,
         "title_en": product.title_en,
         "title_ar": product.title_ar,
+        "search_title_en": augment(product.title_en),
+        "search_title_ar": augment(product.title_ar),
         "brand": product.brand,
         "category_slug": category_slug,
         "category_ref": leaf,

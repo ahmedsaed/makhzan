@@ -18,6 +18,7 @@ from makhzan_schemas.search import (
     TEXT_SEARCH_ATTRIBUTES,
     looks_like_identifier,
 )
+from makhzan_schemas.spec_norm import normalize_query
 
 _client: meilisearch.Client | None = None
 
@@ -148,9 +149,15 @@ def search_products(
     # narrow which ones are searched instead. The members' part numbers follow
     # the same rule (IDENTIFIER_ATTRIBUTES); their titles and brands are always
     # searched, so every active listing's wording finds its product.
+    identifier = looks_like_identifier(query)
     opts["attributesToSearchOn"] = (
-        list(SEARCHABLE_ATTRIBUTES) if looks_like_identifier(query) else TEXT_SEARCH_ATTRIBUTES
+        list(SEARCHABLE_ATTRIBUTES) if identifier else TEXT_SEARCH_ATTRIBUTES
     )
+    # Spec normalisation: a word query's quantities are written the way the index
+    # writes them ("100µF" is "100u farad", "10kΩ" is "10k ohm"; see
+    # makhzan_schemas.spec_norm). A part number is searched as typed: "3V3" in
+    # "TTL-232R-3V3" is a code, not a voltage.
+    q = query if identifier else normalize_query(query)
     if filters:
         opts["filter"] = filters
     if facets:
@@ -161,9 +168,10 @@ def search_products(
         opts["sort"] = [sort.replace("price:", "min_price:")]
 
     if intent and offset < INTENT_WINDOW and _intent_applies(query, category, domain, sort):
-        return _search_with_intent(query, opts, offset=offset, limit=limit)
-    result = get_client().index(INDEX_NAME).search(query, opts)
-    result["category_intent"] = None
+        result = _search_with_intent(q, opts, offset=offset, limit=limit)
+    else:
+        result = get_client().index(INDEX_NAME).search(q, opts)
+        result["category_intent"] = None
     return result
 
 

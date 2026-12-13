@@ -434,7 +434,8 @@ async def test_an_inactive_listings_text_is_not_searchable():
 
     doc = (await _reindex())["5V Relay Module"]
 
-    assert doc["member_titles_en"] == ["5V Relay Module"]
+    # With its quantities' canonical words (makhzan_schemas.spec_norm).
+    assert doc["member_titles_en"] == ["5V Relay Module 5 volt"]
     assert doc["member_titles_ar"] == []
     assert doc["member_brands"] == ["Songle"]
     assert doc["member_part_numbers"] == []
@@ -462,7 +463,11 @@ async def test_member_text_does_not_depend_on_the_representative():
 
     for attr in MEMBER_ATTRIBUTES:
         assert after[attr] == before[attr]
-    assert before["member_titles_en"] == ["12V Fan 80mm", "Cooling fan 8cm 12 volt"]
+    # With their quantities' canonical words (makhzan_schemas.spec_norm).
+    assert before["member_titles_en"] == [
+        "12V Fan 80mm 12 volt 80 mm",
+        "Cooling fan 8cm 12 volt 80 mm",
+    ]
 
 
 async def test_a_single_listing_product_is_its_old_document_plus_the_member_fields():
