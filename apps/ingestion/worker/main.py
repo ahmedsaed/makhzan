@@ -39,6 +39,7 @@ from sqlalchemy.dialects.postgresql import insert
 from worker.admin_jobs import admin_job, close_interrupted_jobs
 from worker.indexer import get_client, reindex_all
 from worker.pause import paused_reason, paused_sources
+from worker import holds
 from worker import pipeline as _pipeline
 from worker.pipeline import run_partition as _run_partition
 from worker.pipeline import run_source as _run_source
@@ -107,6 +108,9 @@ async def startup(ctx: dict) -> None:
         # environment: `./makhzan crawl off` recreates this container alone.
         await crawl.record_crawl_enabled(session, CRAWL_ENABLED)
         await publish_crawl_addresses(session)
+        # The holds shops asked of the previous process (worker/holds.py), so
+        # the admin dashboard's probe honours them too, not only the next run.
+        await holds.restore(session)
 
 
 async def publish_crawl_addresses(session) -> None:

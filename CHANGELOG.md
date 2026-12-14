@@ -61,6 +61,18 @@ This file starts at `1.0.0`. Everything before it is in the git history and
   department, or another sort; the website and the MCP server's
   `search_products` both get it.
 
+### Fixed
+
+- **One page a shop refuses no longer stops that shop being checked.** When a
+  shop answered the same catalogue page with an error night after night, and
+  asked us to wait a day each time, we asked for that page first every night
+  and read nothing else of the shop. Now a page that fails three checks in a row
+  is passed over and the rest of the shop is read once its wait is over. A
+  check that passed a page over takes nothing off the site for being unseen. A
+  shop's request to wait is now remembered when the crawler restarts, so we
+  never come back before the time it asked for.
+  See [A page that keeps failing](docs/crawler-scheduling.md#a-page-that-keeps-failing).
+
 ## [1.1.0] — 2026-12-09
 
 **One filter panel on every list, a price sort that really sorts, and a Drones & RC category.**

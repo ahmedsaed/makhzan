@@ -230,6 +230,23 @@ async def collect_sweep_progress(session, source_filter: str | None) -> dict:
                     for r in rows
                     if not r.exhausted and r.next_page > 1
                 ],
+                # A page the shop answered with an error run after run, where
+                # the partition still waits on it (pipeline._note_failed_page).
+                "stuck": [
+                    (r.partition_key, r.failed_page, r.failed_runs)
+                    for r in rows
+                    if r.failed_page is not None
+                    and r.failed_runs > 1
+                    and not r.exhausted
+                    and r.next_page == r.failed_page
+                ],
+                # Pages passed over this cycle; the cycle archives nothing.
+                "skipped": [
+                    (r.partition_key, entry)
+                    for r in rows
+                    for entry in (r.skipped_pages or [])
+                    if isinstance(entry, dict)
+                ],
             }
         )
     return {"declared": declared, "sources": out, "crawl_pause": await crawl.crawl_pause(session)}
@@ -316,6 +333,28 @@ async def sweep_progress(session, source_filter: str | None) -> None:
             print(f"  {DIM}{'':22s} {NO_AI_TEXT}{RESET}")
         for partition, page in entry["pending"][:5]:
             print(f"  {DIM}{'':22s} resumes at {partition} page {page}{RESET}")
+        for line in stuck_lines(entry):
+            print(f"  {YELLOW}{'':22s} {line}{RESET}")
+
+
+def stuck_lines(entry: dict) -> list[str]:
+    """What `make status` says of a sweep held by one page, or that passed one over."""
+    from worker.pipeline import STUCK_PAGE_RUNS
+
+    lines = []
+    for partition, page, runs in entry.get("stuck", []):
+        lines.append(
+            f"stuck on {partition or 'default'} page {page}: the shop answered it with an"
+            f" error {runs} runs in a row (passed over after {STUCK_PAGE_RUNS})"
+        )
+    for partition, skipped in entry.get("skipped", []):
+        how = "ended the partition at" if skipped.get("ended") else "passed over"
+        lines.append(
+            f"{how} {partition or 'default'} page {skipped.get('page')} after"
+            f" {skipped.get('runs')} failed runs ({skipped.get('status')});"
+            " this cycle archives nothing"
+        )
+    return lines
 
 
 # --------------------------------------------------------------------------- #

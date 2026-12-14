@@ -158,6 +158,21 @@ RETRY_AFTER_CAP = 600.0
 _NOT_BEFORE: dict[str, float] = {}
 
 
+def held_for(host: str) -> float:
+    """Seconds the host's `Retry-After` still holds it, or 0."""
+    return max(0.0, _NOT_BEFORE.get(host, 0.0) - time.monotonic())
+
+
+def restore_hold(host: str, seconds: float) -> None:
+    """Hold `host` for `seconds` more, unless it is already held longer.
+
+    For a hold an earlier process received (worker/holds.py): `_NOT_BEFORE` is
+    this process's memory, and a restart must not forget what a shop asked.
+    """
+    if seconds > 0:
+        _NOT_BEFORE[host] = max(_NOT_BEFORE.get(host, 0.0), time.monotonic() + seconds)
+
+
 #: When a request goes out, for the request log. Looked up at call time.
 _now: Callable[[], float] = time.monotonic
 

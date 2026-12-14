@@ -249,7 +249,7 @@ configuration and no adapter code.
 | No fetcher running, or it cannot reach the broker | Requests wait 120 s unleased, are withdrawn; the run stops at its first request, cursors kept. FETCHERS shows the fetcher red and the site "no fetcher". |
 | Fetcher dies mid-request | That request fails as a timeout (`RelayLost`) after up to 240 s; the next one is unleased and stops the run. |
 | Home connection down or slow | Connect errors and timeouts come back as such: the host is slowed (`note_trouble`), pages fail and are retried next run as usual. |
-| Shop answers 403/429 | An answer like any other: `Retry-After` binds, the run's own handling applies. Never re-routed. |
+| Shop answers 403/429/503 | An answer like any other (`kind: response`, with the shop's own status and headers): `Retry-After` binds, the run's own handling applies. Never re-routed. Neither the broker nor the fetcher ever makes up a status or a `Retry-After`. A relay failure is `FetcherUnavailable`, `RelayLost` or `RelayError`: never a hold, and never counted toward passing a page over (crawler-scheduling.md, "A page that keeps failing"). |
 | Broker restarts | Long-polls drop; the fetcher retries with backoff. A request popped while its fetcher's poll was closing goes back to the head of the queue unsent (`relay.unlease`); one popped and lost in a broker crash fails as `RelayLost`. |
 | Redis restarts | Queued envelopes are lost; their workers time out and withdraw (LREM finds nothing, so they wait for an answer that never comes: `RelayLost`). Nothing is sent twice. |
 | Broker key differs from the worker's, or is missing | `sign_failed`, nothing sent, the run stops. Fix `.env.prod`. |

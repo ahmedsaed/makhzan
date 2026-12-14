@@ -27,6 +27,7 @@ from contextvars import ContextVar
 from datetime import datetime, timedelta, timezone
 from decimal import Decimal
 
+import httpx
 from makhzan_schemas.contracts import NormalizedListing
 from makhzan_schemas.db import SessionLocal
 from makhzan_schemas.domains.crosswalks import fold_names, normalize_category_name
@@ -49,7 +50,7 @@ from makhzan_schemas.models import (
 from sqlalchemy import Integer, func, insert, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from worker import categories_seen
+from worker import categories_seen, holds
 from worker.categorize import category_slug_for, seed_categories
 from worker.details import apply_details, carry_details, run_details
 from worker.http import (
@@ -80,6 +81,19 @@ JOB_TIMEOUT = int(os.getenv("REFRESH_TIMEOUT_SECONDS", str(6 * 3600)))
 #: kept, stats written) instead of being cancelled mid-page by arq. This is
 #: the bound on the slowdown multiplier: it can stretch a run, never past this.
 RUN_TIME_SHARE = 0.85
+
+#: Runs in a row a partition's page may fail, the shop answering it with an
+#: error each time, before the sweep moves past it (`_note_failed_page`). A
+#: partition stops at its failing page and the next run starts there, so a page
+#: the shop always refuses held the rest of the shop forever; with a 24 h
+#: `Retry-After` on the refusal, nothing else of the shop was read either.
+#: Three runs are about two days of asking it once a day.
+STUCK_PAGE_RUNS = 3
+
+#: Pages one partition may pass over in a cycle. The next page that fails as
+#: long ends the partition there instead (`"ended"`): a host refusing every
+#: page must not be walked through one page every few days.
+MAX_SKIPPED_PAGES = 1
 
 #: Monotonic clock for the run's time budget (patched in tests).
 _clock = time.monotonic
@@ -164,6 +178,52 @@ def _relay_stop(reason: str) -> bool:
     from worker.relay import RELAY_STOP
 
     return reason.startswith(RELAY_STOP)
+
+
+def _note_failed_page(cursor: SourceCursor, page: int, exc: httpx.HTTPStatusError) -> str | None:
+    """Count one more run whose `page` the shop answered with an error; maybe move past it.
+
+    Only an answer counts: a page refused before sending (robots.txt, a host
+    still held), a relay that sent nothing, a timeout or a connection error
+    say nothing about the page. After `STUCK_PAGE_RUNS` runs in a row on the
+    same page the cursor moves to the next page, or past the partition's end
+    once it has passed over `MAX_SKIPPED_PAGES`, and the cycle will archive
+    nothing. Nothing is sent here: the run still stops as it would have, and
+    the next run starts after the page, once the host's `Retry-After` is over.
+    Returns the line for `stats.errors` when it moved, else None.
+    """
+    if cursor.failed_page == page:
+        cursor.failed_runs = (cursor.failed_runs or 0) + 1
+    else:
+        cursor.failed_page, cursor.failed_runs = page, 1
+    if cursor.failed_runs < STUCK_PAGE_RUNS:
+        return None
+    response = exc.response
+    entry: dict = {
+        "page": page,
+        "status": response.status_code,
+        "runs": cursor.failed_runs,
+        "at": datetime.now(timezone.utc).isoformat(),
+    }
+    if retry_after := response.headers.get("Retry-After"):
+        entry["retry_after"] = retry_after[:40]
+    skipped = list(cursor.skipped_pages or [])
+    partition = cursor.partition_key or "default"
+    said = (
+        f"{partition} p{page}: failed {cursor.failed_runs} runs in a row ({response.status_code})"
+    )
+    if len(skipped) >= MAX_SKIPPED_PAGES:
+        entry["ended"] = True
+        cursor.exhausted = True
+        cursor.next_page = 1
+        said += "; the partition ends here this cycle, and the cycle archives nothing"
+    else:
+        cursor.next_page = page + 1
+        said += (
+            f"; passed over, the next run resumes at p{page + 1}, and the cycle archives nothing"
+        )
+    cursor.skipped_pages = [*skipped, entry]
+    return said
 
 
 def _refused_unsent(exc: Exception, log: RequestLog | None, before: int | None) -> bool:
@@ -892,10 +952,26 @@ async def _sweep_partition(
             errors.append(f"{partition or 'default'} p{page}: {type(exc).__name__}: {exc}")
             if halt is not None and _refused_by_own_host(exc, adapter):
                 halt.append(str(exc))
+            if (
+                cursor is not None
+                and isinstance(exc, httpx.HTTPStatusError)
+                and exc.response.status_code != 429
+            ):
+                # The shop answered this page with an error: counted, so a page
+                # it always refuses cannot hold the partition for ever. Not a
+                # 429, which is about how often we ask, never about the page.
+                if moved := _note_failed_page(cursor, page, exc):
+                    errors.append(moved)
+                if checkpoint is not None:
+                    checkpoint()
+                await session.commit()
             return True
         if tally is not None:
             tally["pages"] += 1
         pages_this_run += 1
+        if cursor is not None and cursor.failed_page == page:
+            # Read at last: whatever was wrong with it is over.
+            cursor.failed_page, cursor.failed_runs = None, 0
 
         if result.out_of_stock_ids:
             marked = await _mark_out_of_stock(
@@ -1420,6 +1496,9 @@ async def _finish_cycle_if_swept(
 
     starts = [c.cycle_started_at for c in cursors if c.cycle_started_at is not None]
     cycle_started = min(starts) if starts else datetime.now(timezone.utc)
+    # Pages passed over after failing run after run (`_note_failed_page`): what
+    # they list was not seen, so nothing may be archived for being unseen.
+    skipped = {c.partition_key or "default": c.skipped_pages for c in cursors if c.skipped_pages}
 
     vanished = [
         Listing.supplier_id == supplier_id,
@@ -1428,7 +1507,9 @@ async def _finish_cycle_if_swept(
         # re-priced, but the shop still says it sells it.
         Listing.last_seen_at < cycle_started,
     ]
-    if confirm is not None:
+    if skipped:
+        archived = 0
+    elif confirm is not None:
         candidates = (
             (
                 await session.execute(
@@ -1472,6 +1553,7 @@ async def _finish_cycle_if_swept(
         cursor.exhausted = False
         cursor.next_page = 1
         cursor.cycle_started_at = None
+        cursor.skipped_pages = []
 
     # Completing a cycle resets the cursors, which erases the only evidence it
     # happened. Stamp the run so cycle health stays inspectable afterwards —
@@ -1495,6 +1577,9 @@ async def _finish_cycle_if_swept(
             session, adapter.source_id, cycle_started, exclude=run.id if run else None
         ),
     }
+    if skipped:
+        # Complete with errors: swept but for these, and archived nothing.
+        cycle["skipped_pages"] = skipped
     return archived, cycle
 
 
@@ -1807,6 +1892,9 @@ async def _logged_run(
     paused: list[str] = []
 
     async with SessionLocal() as session:
+        # A shop's Retry-After an earlier process received (a deploy restarted
+        # the worker since) binds this run's first request too.
+        await holds.restore(session)
         run = IngestionRun(source=source_id, source_type=adapter.source_type)
         session.add(run)
         supplier_id = await _get_or_create_supplier(session, adapter.supplier, adapter.source_type)
@@ -2187,6 +2275,10 @@ async def _logged_run(
             else IngestionStatus.SUCCESS
         )
         run.finished_at = datetime.now(timezone.utc)
+        # Kept for the next process: a restart before the hold is over must
+        # not ask the shop early (worker/holds.py).
+        hosts = set(log.times) | ({host_of(adapter.base_url)} if adapter.base_url else set())
+        await holds.remember(session, hosts)
         await session.commit()
         return run
 
