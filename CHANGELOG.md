@@ -26,6 +26,12 @@ This file starts at `1.0.0`. Everything before it is in the git history and
 
 ### Changed
 
+- **Products a shop files under the wrong heading land in the right category.**
+  When a shop's category holds more than one kind of product, such as development
+  boards and radio modules listed under its "Sensors", the products that are not
+  that category's main kind are now filed by their title, within that one shop
+  category only. About 1,200 products in 21 shop categories move to where the
+  same products from other shops already are, on each shop's next crawl.
 - **A tidier category tree.** Categories that held only a handful of products are
   merged into the neighbour they belong with: hoists and trolleys are one category,
   industrial sensors another, gate, globe and check valves a third, and so on, 74

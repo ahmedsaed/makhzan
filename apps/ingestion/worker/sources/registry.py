@@ -160,7 +160,17 @@ def build_adapter(source: Source) -> SourceAdapter:
         raise ValueError(f"max_requests_per_run must be a positive integer, got {max_requests!r}")
     if crosswalk is not None:
         loaded = load_crosswalk(crosswalk)
-        check_crosswalk_targets(crosswalk, loaded.categories)
+        check_crosswalk_targets(
+            crosswalk,
+            {
+                **loaded.categories,
+                **{
+                    f"{name} (title rule {i})": rule.target
+                    for name, rules in loaded.title_rules.items()
+                    for i, rule in enumerate(rules, 1)
+                },
+            },
+        )
         options["categories"] = loaded.categories
         if loaded.partitions:
             options["partition_keys"] = loaded.partitions
@@ -181,6 +191,11 @@ def build_adapter(source: Source) -> SourceAdapter:
     if crosswalk is not None and loaded.prefer and adapter.records_categories_seen:
         # Read by `categories_seen.choose`, never by the adapter itself.
         adapter.preferred_categories = loaded.prefer
+    if crosswalk is not None and loaded.title_rules:
+        # Read by the pipeline (`refine_by_title`), never by the adapter itself.
+        adapter.title_rules = {
+            normalize_category_name(name): rules for name, rules in loaded.title_rules.items()
+        }
     if crosswalk is not None and loaded.ignore:
         # Read only by the drift check, so set here rather than passed in:
         # every adapter has it, a bespoke one kept elsewhere included.

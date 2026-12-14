@@ -104,6 +104,15 @@ The order is fixed in `apps/ingestion/worker/pipeline.py` (the item step, around
    category name to a `domain:slug` ref (`domains/crosswalks/__init__.py`, `Crosswalk`), so
    the crosswalk decides the **department** as well as the category. Names are matched after
    `normalize_category_name` folds dashes, quotes, `×`, whitespace and case.
+   **Then the crosswalk's title rules, if the category has any** (`title_rules`,
+   `SourceAdapter.refine_by_title`). A shop category that holds more than its majority
+   kind keeps its majority mapping, and its rules send the rest to their own leaf by
+   title: an ordered list of `{ to = "domain:slug", match = [keywords] }`, the first
+   match winning, in the profiles' keyword grammar (`domains/base.py`,
+   `compile_keywords`). They read only listings the crosswalk filed under that category
+   (any of the listing's names that maps to the chosen category and carries rules), so
+   a rule is a fact about one shop category, not a guess across the catalogue. A title
+   no rule matches keeps the mapping. Rules can point into any department.
 2. **On a miss, an authoritative source stops.** A source browsed by category (Odoo,
    OpenCart, the marketplace) leaves the listing's category as it is, or uncategorized. It
    never guesses (CLAUDE.md, "On an authoritative source, only a mapped category knows").
@@ -126,8 +135,9 @@ Other rules that apply everywhere:
   gets one").
 - **A mixed category is mapped, not ignored** (owner, 2026-12-09; CLAUDE.md). A shop category
   holding several kinds of product is mapped to the makhzan category most of them belong to.
-  The minority waits for per-listing category overrides (issue #44). That rule is applied in
-  the crosswalks, so it holds in every department.
+  The minority is sent to its own leaf by that category's title rules (step 1, issue #44,
+  2026-12-14); what no rule catches waits for per-listing category overrides. That rule is
+  applied in the crosswalks, so it holds in every department.
 - **No AI categorization.** AI matching only decides whether two listings are the same
   product; categories come from crosswalks and rules alone (`docs/DOMAIN_GENERALIZATION.md`,
   non-goals).
@@ -229,8 +239,8 @@ crosswalk therefore sends **one kind of product to one leaf**, whatever the shop
 whichever department the shop mostly sells. These are the boundaries that were in doubt
 (consistency pass of 2026-12-13, issue #44). Each is where most shops already filed the kind,
 so a crosswalk author follows the majority rather than the shop's own word. A shop category
-that holds several kinds is still mapped to its majority kind (section 1.3); the rest waits
-for per-listing overrides.
+that holds several kinds is still mapped to its majority kind (section 1.3); its title rules
+send the rest to the leaves below, and what they miss waits for per-listing overrides.
 
 **Boards, chips and modules (electronics)**
 

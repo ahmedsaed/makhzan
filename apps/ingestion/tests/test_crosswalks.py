@@ -261,11 +261,18 @@ def test_every_crosswalk_target_is_a_real_taxonomy_leaf(name):
     """A typo silently uncategorizes a whole supplier category.
 
     Checked against the taxonomy of *its own* domain, since a crosswalk spans
-    verticals — a tools slug is not a valid electronics leaf.
+    verticals — a tools slug is not a valid electronics leaf. A title rule's
+    target likewise.
     """
     leaves: dict[str, set[str]] = {}
     unknown = {}
-    for source_name, (domain, leaf) in load_crosswalk(name).categories.items():
+    crosswalk = load_crosswalk(name)
+    targets = list(crosswalk.categories.items()) + [
+        (f"{source_name} (title rule)", rule.target)
+        for source_name, rules in crosswalk.title_rules.items()
+        for rule in rules
+    ]
+    for source_name, (domain, leaf) in targets:
         if domain not in leaves:
             leaves[domain] = {
                 slug for slug, _en, _ar, parent in get_profile(domain).taxonomy if parent
