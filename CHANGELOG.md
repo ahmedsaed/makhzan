@@ -71,6 +71,16 @@ This file starts at `1.0.0`. Everything before it is in the git history and
 
 ### Fixed
 
+- **One page a shop refuses no longer stops that shop being checked.** When a
+  shop answered the same catalogue page with an error night after night, and
+  asked us to wait a day each time, we asked for that page first every night
+  and read nothing else of the shop. Now a page that fails three checks in a row
+  is passed over and the rest of the shop is read once its wait is over. A
+  check that passed a page over takes nothing off the site for being unseen. A
+  shop's request to wait is now remembered when the crawler restarts, so we
+  never come back before the time it asked for.
+  See [A page that keeps failing](docs/crawler-scheduling.md#a-page-that-keeps-failing).
+
 - **Shops are no longer dropped from a nightly crawl by our own pauses.** The
   product rebuild and the AI candidate job, which run several times during the
   nightly crawl, used to freeze every crawl in progress for two to three

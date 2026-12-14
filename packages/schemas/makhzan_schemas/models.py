@@ -724,6 +724,20 @@ class SourceCursor(Base):
     #: When the current sweep of this partition began (None between cycles).
     cycle_started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
+    #: The page whose request the shop last answered with an error, and in how
+    #: many runs in a row (`pipeline._note_failed_page`). Cleared when that page
+    #: is read; kept across a cycle's end, so a page still broken next cycle is
+    #: passed over at its first failure instead of after N more runs.
+    failed_page: Mapped[int | None] = mapped_column()
+    failed_runs: Mapped[int] = mapped_column(default=0, server_default="0", nullable=False)
+    #: Pages passed over in the current cycle after failing too many runs in a
+    #: row, as `{"page", "status", "runs", "at"}` (with `"ended": true` when the
+    #: partition was ended there instead). Any entry keeps the cycle from
+    #: archiving anything when it closes; cleared when it does.
+    skipped_pages: Mapped[list] = mapped_column(
+        JSONB, default=list, server_default="[]", nullable=False
+    )
+
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), onupdate=func.now(), nullable=False
     )
