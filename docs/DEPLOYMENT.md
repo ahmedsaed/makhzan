@@ -35,7 +35,10 @@ Tailscale only ───────▶ │  broker (AI broker, BROKER_BIND → 
   job per enabled supplier, each with its own timeout, and every supplier job
   queues a shared regroup-and-reindex when it ends; the first of those each day
   also retires product redirects unused for a year. After each rebuild it queues
-  the AI candidate producers (`ai_candidates`).
+  the AI candidate producers (`ai_candidates`). The rebuild and the producers each
+  run in a child process of the worker (`python -m worker.heavy_job`), so the
+  crawls keep running while they work. A line `event loop held for N s` in the
+  worker's log means something still paused every crawl.
 - **broker** is the AI broker (`app.broker.main:app`, from the api image), the
   only thing AI workers talk to. It is published on `BROKER_BIND`, the server's
   Tailscale address and port (default loopback), and runs no model:
