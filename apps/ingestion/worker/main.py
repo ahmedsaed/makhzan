@@ -14,11 +14,13 @@ not kept from visitors' reports. Run the worker:  arq worker.main.WorkerSettings
 """
 
 import asyncio
-import ctypes
-import gc
+import contextlib
+import json
 import logging
 import os
-from collections.abc import Awaitable, Callable
+import sys
+from collections.abc import Awaitable, Callable, Sequence
+from pathlib import Path
 from datetime import date, datetime, timedelta, timezone
 
 from arq import cron
@@ -111,6 +113,17 @@ async def startup(ctx: dict) -> None:
         # The holds shops asked of the previous process (worker/holds.py), so
         # the admin dashboard's probe honours them too, not only the next run.
         await holds.restore(session)
+
+
+async def worker_startup(ctx: dict) -> None:
+    """The worker's `on_startup`: `startup`, then the loop's watch (`watch_event_loop`)."""
+    await startup(ctx)
+    ctx["loop_watch"] = asyncio.create_task(watch_event_loop())
+
+
+async def worker_shutdown(ctx: dict) -> None:
+    if (watch := ctx.get("loop_watch")) is not None:
+        watch.cancel()
 
 
 async def publish_crawl_addresses(session) -> None:
@@ -352,20 +365,51 @@ async def request_ai_candidates(ctx: dict) -> None:
         log.exception("could not queue the AI candidates job")
 
 
-def _release_freed_memory() -> None:
-    """Hand memory the last heavy job freed back to the system.
+#: The ingestion app's directory, where `python -m worker.heavy_job` is run from.
+_APP_DIR = Path(__file__).resolve().parent.parent
 
-    A rebuild peaks near 1 GB (every listing and product loaded at once), and
-    Python and glibc keep that heap after the job returns: the worker sat at
-    ~850 MB while idle. `malloc_trim` returns what isn't fragmented, about half
-    (measured: 735 MB -> 380 MB after two rebuild rounds), for ~30 ms. A no-op
-    where glibc isn't there.
+
+async def run_in_own_process(argv: Sequence[str]) -> object:
+    """Run `argv` (a `worker.heavy_job` command) to its end; what it printed last, as JSON.
+
+    Its log goes where the worker's does (stderr is shared). A non-zero exit
+    fails the job like the exception it was. Cancelled (the job's timeout, the
+    worker stopping), the process is killed with it: a rebuild it was in the
+    middle of rolls back, as a cancelled coroutine's did.
     """
-    gc.collect()
+    proc = await asyncio.create_subprocess_exec(*argv, stdout=asyncio.subprocess.PIPE, cwd=_APP_DIR)
     try:
-        ctypes.CDLL("libc.so.6").malloc_trim(0)
-    except (OSError, AttributeError):
-        pass
+        out, _ = await proc.communicate()
+    except BaseException:
+        with contextlib.suppress(ProcessLookupError):
+            proc.kill()
+        await asyncio.shield(proc.wait())
+        raise
+    if proc.returncode != 0:
+        raise RuntimeError(f"{' '.join(argv[1:])} exited with {proc.returncode}; its log says why")
+    lines = out.decode(errors="replace").strip().splitlines()
+    return json.loads(lines[-1])["result"] if lines else None
+
+
+async def run_heavy(job: str) -> object:
+    """A heavy job (`worker.heavy_job.JOBS`) in a process of its own.
+
+    The rebuild and the AI producers each spend minutes on every listing and
+    product: loading them, grouping, building ~100k search documents, waiting
+    on Meilisearch through its synchronous client. Run here, in the event loop
+    every crawl shares, each froze all of them for minutes at a time, several
+    times a sweep. A request in flight then outlived its 30 s timeout without
+    the shop being slow (a ConnectTimeout, typically), and failed its page; the
+    pacing gaps showed the same minutes-long pauses on every host at once. In
+    their own process they no longer hold the loop, and use another core.
+    Tests swap this for `run_here`.
+    """
+    return await run_in_own_process((sys.executable, "-m", "worker.heavy_job", job))
+
+
+async def run_here(job: str) -> object:
+    """A heavy job in this process: what `worker.heavy_job` runs, and the tests."""
+    return await HEAVY_JOBS[job]()
 
 
 async def ai_candidates(ctx: dict) -> list[dict]:
@@ -374,21 +418,23 @@ async def ai_candidates(ctx: dict) -> list[dict]:
     New or changed electronics listings' candidates into `match`, re-scores of
     standing decisions whose text or judge changed, and the rules-merged audit.
     Runs whatever the AI mode: scoring goes on while it is off (P4). Production
-    runs no model; this only queues pairs for the broker's workers.
+    runs no model; this only queues pairs for the broker's workers. In a process
+    of its own (`run_heavy`).
     """
-    try:
-        # The per-field maps (D30) first, in their own short committed transaction: the
-        # producers then hold one transaction for minutes, and map rows written inside it
-        # would make the broker's decisions wait on the same keys.
-        async with SessionLocal() as session:
-            fields_step = await ai_producers.record_current_fields(session)
-            await session.commit()
-        async with SessionLocal() as session:
-            summary = [{"trigger": "content fields", **fields_step}]
-            summary += await ai_producers.daily(session)
-            await session.commit()
-    finally:
-        _release_freed_memory()
+    return await run_heavy("ai_candidates")
+
+
+async def ai_candidates_here() -> list[dict]:
+    # The per-field maps (D30) first, in their own short committed transaction: the
+    # producers then hold one transaction for minutes, and map rows written inside it
+    # would make the broker's decisions wait on the same keys.
+    async with SessionLocal() as session:
+        fields_step = await ai_producers.record_current_fields(session)
+        await session.commit()
+    async with SessionLocal() as session:
+        summary = [{"trigger": "content fields", **fields_step}]
+        summary += await ai_producers.daily(session)
+        await session.commit()
     for line in summary:
         log.info("ai_candidates: %s", line)
     return summary
@@ -400,31 +446,59 @@ async def rebuild_and_reindex(ctx: dict) -> str:
 
     Without it the crawl updates the database but search goes stale. Afterwards
     it queues `ai_candidates`, which reads the groups this rebuild committed.
+    The work is done in a process of its own (`run_heavy`); the lock is held
+    here, so two rebuilds of this worker still never overlap.
     """
-    try:
-        return await _rebuild_and_reindex(ctx)
-    finally:
-        _release_freed_memory()
-
-
-async def _rebuild_and_reindex(ctx: dict) -> str:
     async with _REBUILD_LOCK:
-        async with SessionLocal() as session:
-            await rebuild_products(session, reidentify=True)
-            await reindex_all(session, get_client())
-            await request_ai_candidates(ctx)
-            try:
-                retired = await retire_redirects_daily(session, datetime.now(timezone.utc).date())
-            except Exception:  # noqa: BLE001 — search is rebuilt; retirement retries tomorrow
-                log.exception("retiring unused redirects failed")
-                await session.rollback()
-                return "rebuilt; retiring redirects failed"
+        result = await run_heavy("rebuild")
+        await request_ai_candidates(ctx)
+    return result
+
+
+async def rebuild_here() -> str:
+    async with SessionLocal() as session:
+        await rebuild_products(session, reidentify=True)
+        await reindex_all(session, get_client())
+        try:
+            retired = await retire_redirects_daily(session, datetime.now(timezone.utc).date())
+        except Exception:  # noqa: BLE001 — search is rebuilt; retirement retries tomorrow
+            log.exception("retiring unused redirects failed")
+            await session.rollback()
+            return "rebuilt; retiring redirects failed"
     if retired is None:
         return "rebuilt"
     return (
         f"rebuilt; retired {retired['merged_products']} merged product ids and "
         f"{retired['product_redirects']} older redirects"
     )
+
+
+#: The jobs `worker.heavy_job` runs, by name.
+HEAVY_JOBS: dict[str, Callable[[], Awaitable[object]]] = {
+    "rebuild": rebuild_here,
+    "ai_candidates": ai_candidates_here,
+}
+
+
+#: A loop held this long is logged: every request in flight then had that much
+#: less of its timeout, without the shop being slow.
+LOOP_HELD_WARN_S = 5.0
+
+
+async def watch_event_loop(interval: float = 1.0, warn_after: float = LOOP_HELD_WARN_S) -> None:
+    """Log each time the worker's event loop was held, and for how long.
+
+    Every crawl shares the loop, so anything synchronous that runs long in it
+    pauses all of them, and the requests in flight then can time out at once
+    (`run_heavy`). Asleep for `interval`, it notices how late it woke.
+    """
+    loop = asyncio.get_running_loop()
+    while True:
+        started = loop.time()
+        await asyncio.sleep(interval)
+        held = loop.time() - started - interval
+        if held >= warn_after:
+            log.warning("event loop held for %.1f s: every crawl paused that long", held)
 
 
 async def refresh_all(ctx: dict) -> list[dict]:
@@ -520,5 +594,6 @@ class WorkerSettings:
     # can run while they do. arq does not reserve the slot: with more enabled
     # sources than that, the extra ones and the rebuild queue for a free slot.
     max_jobs = MAX_CONCURRENT_SOURCES + 1
-    on_startup = startup
+    on_startup = worker_startup
+    on_shutdown = worker_shutdown
     redis_settings = RedisSettings.from_dsn(os.getenv("REDIS_URL", "redis://localhost:6379"))

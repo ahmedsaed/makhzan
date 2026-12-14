@@ -10,6 +10,8 @@ rebuild that sources finishing close together share.
 from __future__ import annotations
 
 import asyncio
+import sys
+import time
 from datetime import UTC, datetime
 from types import SimpleNamespace
 
@@ -213,6 +215,7 @@ async def test_rebuilds_never_interleave(monkeypatch):
     monkeypatch.setattr(main, "retire_redirects_daily", retire)
     monkeypatch.setattr(main, "get_client", lambda: None)
     monkeypatch.setattr(main, "_REBUILD_LOCK", asyncio.Lock())
+    monkeypatch.setattr(main, "run_heavy", main.run_here)
 
     await asyncio.gather(main.rebuild_and_reindex({}), main.rebuild_and_reindex({}))
     assert events == ["rebuild start", "rebuild end", "reindex", "retire"] * 2
@@ -263,6 +266,7 @@ async def test_a_rebuild_queues_the_ai_producers_once_per_window(monkeypatch):
     monkeypatch.setattr(main, "retire_redirects_daily", nothing)
     monkeypatch.setattr(main, "get_client", lambda: None)
     monkeypatch.setattr(main, "_REBUILD_LOCK", asyncio.Lock())
+    monkeypatch.setattr(main, "run_heavy", main.run_here)
     redis = FakeRedis()
     await main.rebuild_and_reindex({"redis": redis})
     await main.rebuild_and_reindex({"redis": redis})
@@ -298,18 +302,68 @@ async def test_a_daily_run_finding_its_source_busy_comes_back_later(worker):
     assert len(redis.named("rebuild_and_reindex")) == 1
 
 
-async def test_the_heavy_jobs_hand_freed_memory_back_even_when_they_fail(monkeypatch):
-    calls = []
-    monkeypatch.setattr(main, "_release_freed_memory", lambda: calls.append("trim"))
+async def test_a_heavy_job_does_not_hold_the_loop_the_crawls_share():
+    """The rebuild's minutes of work once froze every crawl at once (`run_heavy`):
+    run in its own process, a job that blocks for a second leaves the loop free."""
+    ticks: list[float] = []
 
-    async def boom(ctx):
-        raise RuntimeError("rebuild failed")
+    async def crawl():
+        while True:
+            ticks.append(asyncio.get_running_loop().time())
+            await asyncio.sleep(0.05)
 
-    monkeypatch.setattr(main, "_rebuild_and_reindex", boom)
-    with pytest.raises(RuntimeError):
-        await main.rebuild_and_reindex({})
-    assert calls == ["trim"]
+    ticking = asyncio.create_task(crawl())
+    blocking = "import time, json; time.sleep(1); print(json.dumps({'result': 'done'}))"
+    try:
+        assert await main.run_in_own_process((sys.executable, "-c", blocking)) == "done"
+    finally:
+        ticking.cancel()
+    assert len(ticks) >= 10
+    assert max(b - a for a, b in zip(ticks, ticks[1:])) < 0.5
 
 
-def test_releasing_freed_memory_never_raises():
-    main._release_freed_memory()
+async def test_a_heavy_job_returns_what_it_printed_last():
+    script = 'print(\'a line of its own\'); print(\'{"result": [{"trigger": "x"}]}\')'
+    assert await main.run_in_own_process((sys.executable, "-c", script)) == [{"trigger": "x"}]
+
+
+async def test_a_heavy_job_that_fails_fails_its_job():
+    with pytest.raises(RuntimeError, match="exited with 3"):
+        await main.run_in_own_process((sys.executable, "-c", "raise SystemExit(3)"))
+
+
+async def test_the_heavy_job_module_starts_and_refuses_an_unknown_job():
+    """`python -m worker.heavy_job` imports in a process of its own, from the app's directory."""
+    with pytest.raises(RuntimeError, match="exited with 2"):
+        await main.run_in_own_process((sys.executable, "-m", "worker.heavy_job", "nope"))
+    assert set(main.HEAVY_JOBS) == {"rebuild", "ai_candidates"}
+
+
+async def test_a_cancelled_heavy_job_kills_its_process(monkeypatch):
+    """The job's timeout (or the worker stopping) must not leave a rebuild running."""
+    started = []
+    spawn = asyncio.create_subprocess_exec
+
+    async def spawn_and_keep(*args, **kwargs):
+        started.append(proc := await spawn(*args, **kwargs))
+        return proc
+
+    monkeypatch.setattr(asyncio, "create_subprocess_exec", spawn_and_keep)
+    job = asyncio.create_task(
+        main.run_in_own_process((sys.executable, "-c", "import time; time.sleep(60)"))
+    )
+    while not started:
+        await asyncio.sleep(0.01)
+    job.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await job
+    assert started[0].returncode is not None
+
+
+async def test_a_held_loop_is_logged(caplog):
+    watch = asyncio.create_task(main.watch_event_loop(interval=0.05, warn_after=0.2))
+    await asyncio.sleep(0.1)
+    time.sleep(0.4)  # something synchronous in the loop
+    await asyncio.sleep(0.1)
+    watch.cancel()
+    assert any("event loop held for" in r.getMessage() for r in caplog.records)

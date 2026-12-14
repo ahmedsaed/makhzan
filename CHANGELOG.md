@@ -20,6 +20,14 @@ This file starts at `1.0.0`. Everything before it is in the git history and
 
 ### Added
 
+- **A WooCommerce shop that closes its API can still be listed, from its catalogue pages.**
+  A new `woocommerce_html` adapter reads the shop's own product listing pages, the
+  pages its robots.txt welcomes, when the shop no longer allows its REST API. Its
+  listings keep their product ids, prices, stock and categories, and what the API
+  gave beyond the card (description, specs, brand, photos) is kept and refreshed
+  from product pages a few a day. A shop that hides sold-out products shows them as
+  out of stock for one more sweep, then no longer: the listing comes back when the
+  shop restocks it.
 - **makhzan is in Claude's and ChatGPT's directories.** Add it from its
   listing in either app and ask about a part; no address to paste. [For AI assistants](https://makhzan.merope.dev/for-ai-assistants)
   has the steps.
@@ -72,6 +80,16 @@ This file starts at `1.0.0`. Everything before it is in the git history and
   shop's request to wait is now remembered when the crawler restarts, so we
   never come back before the time it asked for.
   See [A page that keeps failing](docs/crawler-scheduling.md#a-page-that-keeps-failing).
+
+- **Shops are no longer dropped from a nightly crawl by our own pauses.** The
+  product rebuild and the AI candidate job, which run several times during the
+  nightly crawl, used to freeze every crawl in progress for two to three
+  minutes at a time. A request caught in a freeze timed out though the shop had
+  answered nothing late. One timed-out request can fail a shop's whole run, and
+  for shops whose run must read every collection in one go, that meant no
+  update at all on most nights. Both jobs now run in a process of their own,
+  so the crawls keep going while they work. The worker also logs any pause
+  longer than 5 seconds.
 
 ## [1.1.0] — 2026-12-09
 

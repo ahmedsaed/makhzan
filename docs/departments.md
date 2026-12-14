@@ -70,6 +70,7 @@ The features below therefore apply to a department only through the shops that s
 | Adapter kind | How it partitions | Categories are… | Product-page details | Short-page stop |
 |---|---|---|---|---|
 | WooCommerce (`worker/sources/woocommerce.py`) | by stock status | a tag cloud (not authoritative) | no | yes |
+| WooCommerce, HTML (`woocommerce_html.py`) | the shop archive, one partition | a tag cloud (not authoritative) | yes | yes |
 | Shopify (`shopify.py`) | one feed | `product_type`, optionally collections and tags (tag cloud) | no | yes |
 | Odoo (`odoo.py`) | by leaf category, plus a whole-shop pass | authoritative when browsed by category | yes | yes |
 | Wix Stores (`wix.py`) | by gallery page, plus a sitemap check | a tag cloud (`authoritative_categories = False`) | yes | no |
