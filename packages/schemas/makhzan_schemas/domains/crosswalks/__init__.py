@@ -36,10 +36,11 @@ import html
 import re
 import tomllib
 import unicodedata
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 
 from makhzan_schemas.config import crosswalk_dir
+from makhzan_schemas.domains.base import compile_keywords, keywords_match
 
 #: Characters a CMS or an editor's keyboard swaps in without meaning to change
 #: anything: dash variants, smart quotes, and the multiplication sign that Word
@@ -114,6 +115,40 @@ def fold_names(names) -> set[str]:
 
 
 @dataclass(frozen=True)
+class TitleRule:
+    """One line of a crosswalk's `title_rules`: titles it matches go to `target`.
+
+    `keywords` use the profiles' keyword grammar (`domains.base.CategoryRule`):
+    a keyword matches at a left word boundary, "!word" vetoes, "a ... b" lets
+    up to four words stand between, a trailing "\\b" closes the right side.
+    """
+
+    #: (domain, taxonomy leaf slug), as a crosswalk mapping is.
+    target: tuple[str, str]
+    keywords: tuple[str, ...]
+    _compiled: tuple = field(default=(), compare=False, repr=False)
+
+    def __post_init__(self) -> None:
+        where = f"title rule to {self.target[0]}:{self.target[1]}"
+        object.__setattr__(self, "_compiled", compile_keywords(list(self.keywords), where))
+
+    def matches(self, title: str) -> bool:
+        return keywords_match(self._compiled, title)
+
+
+def title_rule_target(
+    rules: tuple[TitleRule, ...] | list[TitleRule], title: str | None
+) -> tuple[str, str] | None:
+    """The target of the first rule the title matches, or None."""
+    if not title:
+        return None
+    for rule in rules:
+        if rule.matches(title):
+            return rule.target
+    return None
+
+
+@dataclass(frozen=True)
 class Crosswalk:
     """One supplier's category table, as loaded from `<name>.toml`.
 
@@ -147,6 +182,62 @@ class Crosswalk:
     #: as new on every sweep. Optional: a crosswalk without the key ignores
     #: nothing. A crosswalk that uses it needs an image that reads it.
     ignore: tuple[str, ...] = ()
+    #: Per source category, title rules for the products it holds that are not
+    #: its majority kind (a shop's "Sensors" that also sells dev boards). Only a
+    #: listing filed under that category is read, tried in order; the first
+    #: rule its title matches decides, and a title no rule matches keeps the
+    #: category's own mapping. Every name must also be mapped:
+    #:
+    #:     [title_rules]
+    #:     "Sensors" = [
+    #:       { to = "electronics:dev-boards", match = ["shield", "nodemcu"] },
+    #:     ]
+    #:
+    #: Optional: a crosswalk without the key has none. A crosswalk that uses
+    #: it needs an image that reads it.
+    title_rules: dict[str, tuple[TitleRule, ...]] = field(default_factory=dict)
+
+
+def _parse_ref(path: Path, what: str, ref) -> tuple[str, str]:
+    domain, sep, slug = ref.partition(":") if isinstance(ref, str) else ("", "", "")
+    if not (sep and domain and slug) or ":" in slug:
+        raise ValueError(f"{path}: {what} must map to 'domain:slug', got {ref!r}")
+    return domain, slug
+
+
+def _parse_title_rules(path: Path, data, mapped: set[str]) -> dict[str, tuple[TitleRule, ...]]:
+    """`[title_rules]`, validated: each name mapped, each rule `{to, match}`."""
+    if not isinstance(data, dict):
+        raise ValueError(f"{path}: title_rules must be a table of category names")
+    out: dict[str, tuple[TitleRule, ...]] = {}
+    seen: set[str] = set()
+    for name, rules in data.items():
+        key = normalize_category_name(name)
+        if key not in mapped:
+            # Rules for a name the crosswalk does not map can never fire.
+            raise ValueError(f"{path}: title_rules names a category that is not mapped: {name!r}")
+        if key in seen:
+            raise ValueError(f"{path}: title_rules lists {name!r} twice")
+        seen.add(key)
+        if not isinstance(rules, list) or not rules:
+            raise ValueError(f"{path}: title_rules for {name!r} must be a non-empty list")
+        parsed = []
+        for rule in rules:
+            if not isinstance(rule, dict) or set(rule) != {"to", "match"}:
+                raise ValueError(
+                    f"{path}: each title rule for {name!r} must be {{ to = ..., match = [...] }},"
+                    f" got {rule!r}"
+                )
+            match = rule["match"]
+            if not isinstance(match, list) or not all(isinstance(k, str) for k in match):
+                raise ValueError(f"{path}: title rule match for {name!r} must be a list of strings")
+            target = _parse_ref(path, f"title rule for {name!r}", rule["to"])
+            try:
+                parsed.append(TitleRule(target=target, keywords=tuple(match)))
+            except ValueError as exc:
+                raise ValueError(f"{path}: {name!r}: {exc}") from None
+        out[name] = tuple(parsed)
+    return out
 
 
 def load_crosswalk(name: str, directory: Path | None = None) -> Crosswalk:
@@ -161,16 +252,13 @@ def load_crosswalk(name: str, directory: Path | None = None) -> Crosswalk:
     with path.open("rb") as f:
         data = tomllib.load(f)
 
-    unknown = set(data) - {"categories", "partitions", "prefer", "ignore"}
+    unknown = set(data) - {"categories", "partitions", "prefer", "ignore", "title_rules"}
     if unknown:
         raise ValueError(f"{path}: unknown keys {sorted(unknown)}")
 
     categories: dict[str, tuple[str, str]] = {}
     for source_name, ref in data.get("categories", {}).items():
-        domain, sep, slug = ref.partition(":") if isinstance(ref, str) else ("", "", "")
-        if not (sep and domain and slug) or ":" in slug:
-            raise ValueError(f"{path}: {source_name!r} must map to 'domain:slug', got {ref!r}")
-        categories[source_name] = (domain, slug)
+        categories[source_name] = _parse_ref(path, repr(source_name), ref)
 
     ignore = data.get("ignore", [])
     if not isinstance(ignore, list) or not all(isinstance(n, str) for n in ignore):
@@ -196,12 +284,14 @@ def load_crosswalk(name: str, directory: Path | None = None) -> Crosswalk:
         raise ValueError(f"{path}: prefer names categories that are not mapped: {unmapped}")
     if len(set(folded_prefer)) != len(folded_prefer):
         raise ValueError(f"{path}: prefer lists a category twice")
+    title_rules = _parse_title_rules(path, data.get("title_rules", {}), mapped)
     return Crosswalk(
         name=name,
         categories=categories,
         partitions=tuple(partitions),
         prefer=tuple(prefer),
         ignore=tuple(ignore),
+        title_rules=title_rules,
     )
 
 

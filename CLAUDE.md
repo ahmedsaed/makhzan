@@ -635,10 +635,21 @@ publish the code before a crosswalk that uses it.
 category holds more than one kind of product, map it to the makhzan category
 most of its products belong to; do not move it to `ignore` so that titles
 decide. The crosswalk is a fact about the shop, a title rule a guess across
-every shop. The minority it misfiles is written down in a comment beside the
-mapping and waits for per-listing category overrides (issue #44, ROADMAP).
-`ignore` stays for what is not a product type at all: brand tags, sales,
-"new arrivals", whole-catalogue buckets.
+every shop. The minority it misfiles goes to its own leaf by the crosswalk's
+`[title_rules]` for that one category (2026-12-14, issue #44): an ordered list of
+`{ to = "domain:slug", match = [...] }` in the profiles' keyword grammar, first
+match wins, a title none matches keeps the mapping. They read only listings
+filed under that category (`SourceAdapter.refine_by_title`, applied to
+`category_for`'s answer and to `categories_seen.choose`'s), so they stay a fact
+about the shop rather than a guess across every shop; a rule for a name not
+mapped is refused at load, and a target the taxonomy lacks fails the sync, as a
+mapping's does. What the rules miss waits for per-listing category overrides.
+Write the rules from the titles actually under the category and measure them
+before committing: read every title they move, and check them on listings held
+out while writing (2026-12-14: 96% precise on held-out titles before the misses
+were folded in). An image older than the key rejects it outright, so publish
+the code before a crosswalk that uses it. `ignore` stays for what is not a
+product type at all: brand tags, sales, "new arrivals", whole-catalogue buckets.
 
 **One kind of product, one leaf, at every shop.** Cross-department matching is
 off, so a multimeter in `tools` never groups with the same multimeter in

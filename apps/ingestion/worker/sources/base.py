@@ -30,7 +30,12 @@ from typing import TYPE_CHECKING
 from makhzan_schemas.contact import email_address, https_url, map_url, phone_number
 from makhzan_schemas.contracts import NormalizedListing, RawItem
 from makhzan_schemas.domains.base import DEFAULT_DOMAIN
-from makhzan_schemas.domains.crosswalks import fold_crosswalk, normalize_category_name
+from makhzan_schemas.domains.crosswalks import (
+    TitleRule,
+    fold_crosswalk,
+    normalize_category_name,
+    title_rule_target,
+)
 from makhzan_schemas.enums import SourceType
 
 from worker.http import POLITE_DELAY, CycleFetcher
@@ -553,6 +558,12 @@ class SourceAdapter(ABC):
     #: tag-cloud source takes `prefer` as a constructor argument instead).
     preferred_categories: tuple[str, ...] = ()
 
+    #: The crosswalk's `title_rules`, keyed by normalized category name: for a
+    #: category that holds more than its majority kind, title rules that send
+    #: the rest to their own leaf (`refine_by_title`). Set by the registry, so
+    #: any adapter takes it, a bespoke one kept elsewhere included.
+    title_rules: dict[str, tuple[TitleRule, ...]] = {}
+
     #: Who the crawler says it is to this shop: "browser" (the default, what
     #: every source has always sent) or "makhzanbot" (an honest User-Agent,
     #: signed with Web Bot Auth when a key is configured). See
@@ -619,6 +630,28 @@ class SourceAdapter(ABC):
         if folded is None:
             folded = self._folded_for_name = fold_crosswalk(self.categories)
         return folded.get(normalize_category_name(name))
+
+    def refine_by_title(
+        self, mapped: tuple[str, str] | None, names: list[str], title: str | None
+    ) -> tuple[str, str] | None:
+        """The category once the crosswalk's title rules have had their say.
+
+        `mapped` is what the crosswalk chose from the listing's category
+        `names`. Every one of those names that maps to that same category and
+        carries title rules is tried, in the order given, its rules in theirs;
+        the first rule the title matches decides. Otherwise, and for a listing
+        the crosswalk filed under a category with no rules (another of its
+        names won, through `prefer` or the alphabet), `mapped` stands.
+        """
+        if mapped is None or not self.title_rules or not title:
+            return mapped
+        for name in names:
+            rules = self.title_rules.get(normalize_category_name(name))
+            if rules and self.category_for_name(name) == mapped:
+                target = title_rule_target(rules, title)
+                if target is not None:
+                    return target
+        return mapped
 
     def category_parent(self, name: str) -> str | None:
         """The shop's own parent of one of its category names, if the adapter knows it.

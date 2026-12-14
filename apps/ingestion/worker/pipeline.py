@@ -479,7 +479,10 @@ async def _ingest_item(
     ):
         # Stock the owner chose not to list from this shop (used, open box).
         return "filed under a skipped category"
-    mapped = adapter.category_for(raw)
+    # A category holding more than its majority kind may carry title rules for
+    # the rest (the crosswalk's `title_rules`): a fact about the shop, refined
+    # by the title only within that one category.
+    mapped = adapter.refine_by_title(adapter.category_for(raw), source_categories, raw.title)
     domain = mapped[0] if mapped else default_domain
     slug = mapped[1] if mapped else None
     norm = adapter.normalize(raw, domain)
@@ -539,9 +542,8 @@ async def _ingest_item(
         # partition's names count even on a run that records nothing. Before
         # the miss rule below: an unmapped partition still leaves the category
         # alone when nothing it was seen under maps.
-        mapped = categories_seen.choose(
-            adapter, [*categories_seen.names_seen(listing.attributes), *source_categories]
-        )
+        names = [*categories_seen.names_seen(listing.attributes), *source_categories]
+        mapped = adapter.refine_by_title(categories_seen.choose(adapter, names), names, raw.title)
         domain = mapped[0] if mapped else default_domain
         slug = mapped[1] if mapped else None
     if knows and mapped is None and adapter.authoritative_categories:

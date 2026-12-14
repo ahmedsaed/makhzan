@@ -165,31 +165,50 @@ def _compiled_rules(
 ) -> list[tuple[str, re.Pattern[str], re.Pattern[str] | None]]:
     cached = _RULE_CACHE.get(profile.slug)
     if cached is None:
-        cached = []
-        for slug, kws in profile.category_rules:
-            wanted = [kw for kw in kws if not kw.startswith("!")]
-            vetoes = [kw[1:] for kw in kws if kw.startswith("!")]
-            if any(not kw.strip() for kw in wanted + vetoes):
-                # "" or a bare "!" is an empty pattern: as a keyword it matches
-                # every text, as a veto it refuses every one.
-                raise ValueError(f"{profile.slug} rule for {slug!r} has an empty keyword")
-            if not wanted:
-                # An empty pattern matches every text: the rule would take the
-                # whole catalogue.
-                raise ValueError(
-                    f"{profile.slug} rule for {slug!r} has no keyword to match, only vetoes"
-                    if vetoes
-                    else f"{profile.slug} rule for {slug!r} has no keywords"
-                )
-            cached.append(
-                (
-                    slug,
-                    re.compile("|".join(_keyword_pattern(kw) for kw in wanted)),
-                    re.compile("|".join(_keyword_pattern(kw) for kw in vetoes)) if vetoes else None,
-                )
-            )
+        cached = [
+            (slug, *compile_keywords(kws, f"{profile.slug} rule for {slug!r}"))
+            for slug, kws in profile.category_rules
+        ]
         _RULE_CACHE[profile.slug] = cached
     return cached
+
+
+def compile_keywords(
+    keywords: list[str] | tuple[str, ...], where: str
+) -> tuple[re.Pattern[str], re.Pattern[str] | None]:
+    """One rule's keywords as (pattern, veto), the grammar `CategoryRule` describes.
+
+    Shared by the profiles' rules and a crosswalk's per-category title rules
+    (`crosswalks.TitleRule`), so both read a keyword the same way. `where`
+    names the rule in the error a malformed one raises.
+    """
+    wanted = [kw for kw in keywords if not kw.startswith("!")]
+    vetoes = [kw[1:] for kw in keywords if kw.startswith("!")]
+    if any(not kw.strip() for kw in wanted + vetoes):
+        # "" or a bare "!" is an empty pattern: as a keyword it matches
+        # every text, as a veto it refuses every one.
+        raise ValueError(f"{where} has an empty keyword")
+    if not wanted:
+        # An empty pattern matches every text: the rule would take the
+        # whole catalogue.
+        raise ValueError(
+            f"{where} has no keyword to match, only vetoes"
+            if vetoes
+            else f"{where} has no keywords"
+        )
+    return (
+        re.compile("|".join(_keyword_pattern(kw) for kw in wanted)),
+        re.compile("|".join(_keyword_pattern(kw) for kw in vetoes)) if vetoes else None,
+    )
+
+
+def keywords_match(compiled: tuple[re.Pattern[str], re.Pattern[str] | None], text: str) -> bool:
+    """Whether a text (a title, say) fires a rule `compile_keywords` built.
+
+    Normalized as the profiles' rules see a title: HTML-unescaped, whitespace
+    collapsed, lowercased.
+    """
+    return _fires(*compiled, _normalize(text))
 
 
 #: How many words a "a ... b" keyword lets stand between its parts.
