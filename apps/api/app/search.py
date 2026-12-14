@@ -11,6 +11,7 @@ import os
 import meilisearch
 from makhzan_schemas.freshness import fresh_since
 from makhzan_schemas.search import (
+    condition_filter,
     DISPLAYED_ATTRIBUTES,
     FACET_ATTRIBUTES,
     INDEX_NAME,
@@ -80,6 +81,7 @@ def search_products(
     domain: str | None = None,
     in_stock: bool = False,
     fresh: bool = False,
+    condition: str | None = None,
     min_price: float | None = None,
     max_price: float | None = None,
     min_suppliers: int | None = None,
@@ -113,6 +115,11 @@ def search_products(
         filters.append(f"domain = {_quoted(domain)}")
     if in_stock:
         filters.append("in_stock = true")
+    # "new" shows new products only, so a used offer's price never reads as a
+    # new product's (makhzan_schemas.condition): the endpoint's and the MCP
+    # tool's default. Unset, or "all", filters nothing.
+    if condition is not None and (by_condition := condition_filter(condition)) is not None:
+        filters.append(by_condition)
     if fresh:
         # Hides stale products (rule C2b): a product is fresh when any of its
         # offers was checked within STALE_AFTER_DAYS, and the document's

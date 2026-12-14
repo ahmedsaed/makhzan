@@ -27,6 +27,7 @@ from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
 from typing import TYPE_CHECKING
 
+from makhzan_schemas.condition import DEFAULT_RULES, Condition, ConditionRules
 from makhzan_schemas.contact import email_address, https_url, map_url, phone_number
 from makhzan_schemas.contracts import NormalizedListing, RawItem
 from makhzan_schemas.domains.base import DEFAULT_DOMAIN
@@ -564,6 +565,12 @@ class SourceAdapter(ABC):
     #: any adapter takes it, a bespoke one kept elsewhere included.
     title_rules: dict[str, tuple[TitleRule, ...]] = {}
 
+    #: How this shop's listings get their condition (new, used, refurbished,
+    #: open box): the crosswalk's `[condition]` table, else new unless the
+    #: title says otherwise (`makhzan_schemas.condition`). Set by the registry,
+    #: read by the pipeline (`condition_of`), so any adapter takes it.
+    condition_rules: ConditionRules = DEFAULT_RULES
+
     #: Who the crawler says it is to this shop: "browser" (the default, what
     #: every source has always sent) or "makhzanbot" (an honest User-Agent,
     #: signed with Web Bot Auth when a key is configured). See
@@ -652,6 +659,38 @@ class SourceAdapter(ABC):
                 if target is not None:
                     return target
         return mapped
+
+    def product_attributes(self, raw: RawItem) -> dict[str, list[str]]:
+        """The product's attributes as the shop states them, each name with its
+        values, for a condition the shop sets as one ("Condition: Pre-Owned").
+
+        Read off the card's spec sheet (`specs`, values joined by " / ") and
+        variant options (`options`), which the WooCommerce and Shopify
+        adapters fill from the page they already fetched. An adapter whose
+        card carries neither has none; its shops' conditions come from their
+        categories and titles.
+        """
+        data = raw.raw or {}
+        out: dict[str, list[str]] = {}
+        specs = data.get("specs")
+        if isinstance(specs, dict):
+            for name, value in specs.items():
+                if isinstance(value, str):
+                    out.setdefault(str(name), []).extend(v.strip() for v in value.split(" / "))
+        options = data.get("options")
+        if isinstance(options, dict):
+            for name, values in options.items():
+                if isinstance(values, list):
+                    out.setdefault(str(name), []).extend(str(v) for v in values)
+        return out
+
+    def condition_of(self, raw: RawItem, categories: list[str]) -> tuple[Condition, str]:
+        """The listing's condition, and what decided it ("attribute",
+        "category", "title" or "default"): `condition_rules` over its
+        attributes, the shop's category names given and its title."""
+        return self.condition_rules.resolve(
+            title=raw.title, categories=categories, attributes=self.product_attributes(raw)
+        )
 
     def category_parent(self, name: str) -> str | None:
         """The shop's own parent of one of its category names, if the adapter knows it.

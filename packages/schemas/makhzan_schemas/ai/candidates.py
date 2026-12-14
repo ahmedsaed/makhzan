@@ -334,6 +334,11 @@ def filter_pairs(
         if overrides.kind(a.id, b.id) is not None:
             counts["override"] += 1
             continue
+        if (a.condition or "new") != (b.condition or "new"):
+            # New and used are never one product (grouping), so no judge is
+            # asked about such a pair.
+            counts["condition"] += 1
+            continue
         if rules_merged(a, b):
             counts["rules_merged"] += 1
             continue

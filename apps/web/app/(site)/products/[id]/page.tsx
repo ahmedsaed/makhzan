@@ -4,6 +4,7 @@ import { notFound, permanentRedirect } from "next/navigation";
 import { preconnect } from "react-dom";
 
 import { Breadcrumb, type Crumb } from "@/components/breadcrumb";
+import { ConditionBadge } from "@/components/condition-badge";
 import { ContactButtons, ShopContactList } from "@/components/contact-links";
 import { Freshness, StaleNote } from "@/components/freshness";
 import { Link } from "@/components/link";
@@ -397,6 +398,9 @@ export default async function ProductPage({
                   />
                 </div>
               </div>
+              {/* Not new: said under the title, before any price. A product's
+                  offers share one condition (lib/condition.ts). */}
+              <ConditionBadge item={product} />
               <PartNumberLines partNumber={product.part_number} offers={product.offers} />
               {brand && (
                 <p data-brand className="text-[13px] text-ink-2 lg:text-sm">
@@ -551,6 +555,7 @@ function NoLongerListed({
           <h1 dir="auto" className="text-xl leading-tight lg:text-[26px]">
             {title}
           </h1>
+          <ConditionBadge item={product} />
           {product.part_number && (
             <p className="text-[13px] text-ink-2 lg:text-sm">
               Part number{" "}

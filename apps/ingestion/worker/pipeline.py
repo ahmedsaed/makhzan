@@ -587,6 +587,10 @@ async def _ingest_item(
     stored_category = listing.category_id
 
     knows = adapter.knows_category(raw)
+    # Whether this pass names the item's categories at all, before the miss
+    # rule below narrows `knows`: what the condition reads (further down).
+    carries_categories = knows
+    condition_names = source_categories
     if seen_in_cycle and knows and source_categories:
         # Before the crosswalk has its say: unmapped and ignored names are
         # recorded too, for the report. A pass that carries no category
@@ -603,6 +607,7 @@ async def _ingest_item(
         # the miss rule below: an unmapped partition still leaves the category
         # alone when nothing it was seen under maps.
         names = [*categories_seen.names_seen(listing.attributes), *source_categories]
+        condition_names = names
         mapped = adapter.refine_by_title(categories_seen.choose(adapter, names), names, raw.title)
         domain = mapped[0] if mapped else default_domain
         slug = mapped[1] if mapped else None
@@ -641,6 +646,20 @@ async def _ingest_item(
         listing.domain = default_domain
     # Otherwise this pass carries no category signal — leave the existing one
     # alone rather than erasing what a category partition established.
+
+    # New, used, refurbished or open box (makhzan_schemas.condition): the
+    # shop's attribute, its used categories, the title, else its default. A
+    # pass that names no category cannot see a "used" category, so on a shop
+    # whose categories can decide it leaves the stored condition alone unless
+    # the listing's own attribute or title decided, as it does the category.
+    condition, decided_by = adapter.condition_of(raw, condition_names)
+    if (
+        created
+        or carries_categories
+        or decided_by in ("attribute", "title")
+        or not adapter.condition_rules.reads_categories
+    ):
+        listing.condition = condition.value
     if categories is not None and not created:
         _count_category_change(categories, stored_category, listing.category_id)
     if created:

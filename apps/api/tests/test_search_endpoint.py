@@ -44,6 +44,7 @@ async def test_returns_hits_in_a_paging_envelope(client, backend):
 
     assert body == {
         "query": "LM358",
+        "condition": "new",
         "identifier_query": True,
         "category_intent": None,
         "total": 137,
@@ -90,6 +91,7 @@ async def test_filters_are_forwarded_verbatim(client, backend):
         "domain": "tools",
         "in_stock": True,
         "fresh": True,
+        "condition": "new",
         "min_price": 50.0,
         "max_price": 500.0,
         "min_suppliers": None,
@@ -114,6 +116,9 @@ async def test_defaults_when_nothing_is_supplied(client, backend):
         # Everything, like in_stock: the API is a plain filter, and the site
         # sends fresh=true itself for its hidden-by-default stale products.
         "fresh": False,
+        # Unlike them, new only: a used price must not read as a new
+        # product's (makhzan_schemas.condition); condition=all lifts it.
+        "condition": "new",
         "min_price": None,
         "max_price": None,
         "min_suppliers": None,
@@ -274,3 +279,16 @@ async def test_a_shop_that_is_not_a_slug_is_rejected(client, backend, shop):
 
     assert response.status_code == 422
     assert backend.calls == []
+
+
+@pytest.mark.parametrize("condition", ["new", "used", "refurbished", "open_box", "all"])
+async def test_a_condition_is_forwarded_and_reported(client, backend, condition):
+    body = (await client.get(f"/search?condition={condition}")).json()
+
+    assert backend.call["condition"] == condition
+    assert body["condition"] == condition
+
+
+@pytest.mark.parametrize("condition", ["second-hand", "NEW", "new,used", ""])
+async def test_an_unknown_condition_is_refused(client, backend, condition):
+    assert (await client.get(f"/search?condition={condition}")).status_code == 422

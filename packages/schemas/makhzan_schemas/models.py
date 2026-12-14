@@ -38,6 +38,7 @@ from sqlalchemy import (
 from sqlalchemy.dialects.postgresql import ARRAY, JSONB, UUID
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 
+from makhzan_schemas.condition import CONDITIONS, Condition
 from makhzan_schemas.domains.base import DEFAULT_DOMAIN
 from makhzan_schemas.enums import (
     DEFAULT_CURRENCY,
@@ -173,6 +174,16 @@ class Category(TimestampMixin, Base):
     parent: Mapped[Category | None] = relationship(remote_side="Category.id", backref="children")
 
 
+#: The columns' fixed vocabulary (makhzan_schemas.condition).
+_CONDITION_CHECK = "condition IN ({})".format(", ".join(f"'{c}'" for c in CONDITIONS))
+
+
+def _condition_column() -> Mapped[str]:
+    return mapped_column(
+        String(16), default=Condition.NEW.value, server_default=Condition.NEW.value, nullable=False
+    )
+
+
 class Listing(TimestampMixin, Base):
     """The atom: one supplier's offering of one product.
 
@@ -209,6 +220,7 @@ class Listing(TimestampMixin, Base):
             "matched_ai_decision_id IS NULL OR matched_via = 'ai'",
             name="ck_listing_matched_ai_decision",
         ),
+        CheckConstraint(_CONDITION_CHECK, name="ck_listing_condition"),
     )
 
     id: Mapped[uuid.UUID] = _uuid_pk()
@@ -251,6 +263,10 @@ class Listing(TimestampMixin, Base):
     currency: Mapped[str] = mapped_column(String(3), default=DEFAULT_CURRENCY, nullable=False)
     unit: Mapped[str | None] = mapped_column(String(40))  # piece, meter, ...
     stock_signal: Mapped[StockSignal] = mapped_column(default=StockSignal.UNKNOWN, nullable=False)
+    #: New, used, refurbished or open box (makhzan_schemas.condition), as the
+    #: shop's configuration and the title say; set by every sweep. Listings of
+    #: different conditions never share a product (docs/decisions/0007).
+    condition: Mapped[str] = _condition_column()
 
     images: Mapped[list[str]] = mapped_column(JSONB, default=list, nullable=False)
     # Flexible specs (voltage, package, tolerance...) — schema-less on purpose.
@@ -364,6 +380,7 @@ class Product(TimestampMixin, Base):
     __tablename__ = "products"
     __table_args__ = (
         CheckConstraint("merged_into IS NULL OR merged_into <> id", name="ck_product_not_self"),
+        CheckConstraint(_CONDITION_CHECK, name="ck_product_condition"),
     )
 
     id: Mapped[uuid.UUID] = _uuid_pk()
@@ -441,6 +458,9 @@ class Product(TimestampMixin, Base):
     on_request_count: Mapped[int] = mapped_column(default=0, server_default="0", nullable=False)
     currency: Mapped[str] = mapped_column(String(3), default=DEFAULT_CURRENCY, nullable=False)
     in_stock: Mapped[bool] = mapped_column(default=False, nullable=False)
+    #: Its offers' condition: one, since listings of different conditions never
+    #: share a product (grouping). Copied from the representative by the regroup.
+    condition: Mapped[str] = _condition_column()
     last_verified_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     # When what a reader sees last changed: title, price range, stock, how many
     # offers and shops, the photo. The sitemap's lastmod. Not bumped by a

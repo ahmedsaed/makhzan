@@ -197,6 +197,9 @@ def build_adapter(source: Source) -> SourceAdapter:
         adapter.title_rules = {
             normalize_category_name(name): rules for name, rules in loaded.title_rules.items()
         }
+    if crosswalk is not None and loaded.condition is not None:
+        # Read by the pipeline (`condition_of`), never by the adapter itself.
+        adapter.condition_rules = loaded.condition
     if crosswalk is not None and loaded.ignore:
         # Read only by the drift check, so set here rather than passed in:
         # every adapter has it, a bespoke one kept elsewhere included.

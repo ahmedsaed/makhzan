@@ -8,11 +8,13 @@ import type { Category, SearchResponse } from "@/lib/api";
 import {
   FILTERS_ID,
   IN_STOCK_ON,
+  NEW_ONLY_ON,
   SEARCH_FORM_ID,
   filtersInForce,
   placeOf,
   type OwnPlace,
 } from "@/lib/filters";
+import { ALL_CONDITIONS, CONDITION_LABELS } from "@/lib/condition";
 import { STALE_AFTER_DAYS } from "@/lib/freshness";
 import { placeTree } from "@/lib/place-tree";
 import {
@@ -45,7 +47,9 @@ const TITLE_ID = "filters-title";
  * the funnel button at the end of the header's search field and, on a phone,
  * by the floating "{place} · Filters" pill: "Searching in" (the shop, when
  * the search is narrowed to one; unticking widens), Availability (In stock,
- * Checked recently), Shops (2+ shops), Price, and the category tree
+ * Checked recently), Condition (New only, or the one condition the URL asks
+ * for; unticking shows every condition), Shops (2+ shops), Price, and the
+ * category tree
  * (components/place-tree.tsx), the same on every page that lists products.
  * Nothing applies until Show results, or until the panel is closed with
  * something changed (components/filters-popover.tsx).
@@ -150,6 +154,19 @@ export function FiltersPanel({
                 Checked recently
               </CheckRow>
               <input type="hidden" form={SEARCH_FORM_ID} name="stale" value={SHOW_STALE} />
+            </Section>
+
+            <Section legend="Condition" data-filter-section="condition">
+              {query.condition === "new" || query.condition === ALL_CONDITIONS ? (
+                <CheckRow name="condition" value={NEW_ONLY_ON} checked={query.condition === "new"}>
+                  New only
+                </CheckRow>
+              ) : (
+                <CheckRow name="condition" value={query.condition} checked>
+                  {CONDITION_LABELS[query.condition]} only
+                </CheckRow>
+              )}
+              <input type="hidden" form={SEARCH_FORM_ID} name="condition" value={ALL_CONDITIONS} />
             </Section>
 
             <Section legend="Shops" data-filter-section="shops">

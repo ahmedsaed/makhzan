@@ -99,6 +99,7 @@ async def make_listing(
     attributes: dict | None = None,
     source_url: str | None = "https://example.test/p/1",
     last_verified_at: datetime = BASE_TIME,
+    condition: str = "new",
 ) -> Listing:
     listing = Listing(
         supplier_id=supplier.id,
@@ -122,6 +123,7 @@ async def make_listing(
         images=images if images is not None else [],
         attributes=attributes if attributes is not None else {},
         last_verified_at=last_verified_at,
+        condition=condition,
     )
     session.add(listing)
     await session.commit()
@@ -154,6 +156,7 @@ async def make_product(
     in_stock: bool = True,
     last_verified_at: datetime | None = BASE_TIME,
     content_changed_at: datetime = BASE_TIME,
+    condition: str = "new",
 ) -> Product:
     product = Product(
         group_key=group_key or f"single:test:{next(_seq)}",
@@ -179,6 +182,7 @@ async def make_product(
         in_stock=in_stock,
         last_verified_at=last_verified_at,
         content_changed_at=content_changed_at,
+        condition=condition,
     )
     session.add(product)
     await session.commit()

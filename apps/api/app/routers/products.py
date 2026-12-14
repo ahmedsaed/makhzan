@@ -264,7 +264,14 @@ async def similar_products(
         (
             await session.execute(
                 select(Product)
-                .where(scope, Product.id != product_id, Product.is_listed())
+                # Of the same condition: a new product's page does not point at a
+                # used one as an alternative near its price, nor the reverse.
+                .where(
+                    scope,
+                    Product.id != product_id,
+                    Product.is_listed(),
+                    Product.condition == product.condition,
+                )
                 .options(
                     selectinload(Product.category),
                     selectinload(Product.image_supplier),

@@ -91,6 +91,9 @@ The general features, all per shop (CLAUDE.md, "How ingestion works"):
   **`ai_matching = false`** (keep a shop out of AI matching) are per shop.
 - **What is not stored:** services and placeholders (`normalize.not_a_product`), and
   `skip_categories` (Shopify and WooCommerce only).
+- **Condition:** the crosswalk's `[condition]` marks used, refurbished and open-box
+  stock, which is listed as its own products and hidden from search by default
+  (decision 0007). Any department.
 - **What is not a price:** `placeholder_prices` stores an amount a shop shows instead of a
   price as no price.
 - **Price breaks and fits:** WooCommerce's `price_breaks` reads quantity-break prices, and

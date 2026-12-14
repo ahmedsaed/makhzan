@@ -20,6 +20,7 @@ from datetime import UTC, datetime
 from typing import Any, Literal
 from urllib.parse import parse_qsl, quote, urlencode, urlsplit, urlunsplit
 
+from makhzan_schemas.condition import LABELS as CONDITION_LABELS
 from makhzan_schemas.contracts import OfferRead, ProductRead
 from makhzan_schemas.freshness import STALE_AFTER_DAYS, fresh_since
 from pydantic import BaseModel, Field
@@ -50,6 +51,10 @@ MAX_COMPATIBLE = 8
 MAX_BRANCHES = 5
 
 StockState = Literal["in_stock", "low_stock", "out_of_stock", "made_to_order", "unknown"]
+#: makhzan_schemas.condition's vocabulary. A product's offers share one.
+ConditionState = Literal["new", "used", "refurbished", "open_box"]
+#: What search_products' `condition` takes: one condition, or "all".
+ConditionFilter = Literal["new", "used", "refurbished", "open_box", "all"]
 
 
 # --- product addresses, as apps/web/lib/routes.ts builds them -----------------
@@ -126,6 +131,14 @@ class Filters(BaseModel):
     fresh: bool
 
 
+class SearchFilters(Filters):
+    """A search's filters: stock, freshness and the condition shown."""
+
+    condition: ConditionFilter = Field(
+        "new", description="new unless asked; a product's offers share one condition"
+    )
+
+
 def parse_time(value: Any) -> datetime | None:
     """A check time, from the index's epoch seconds or the API's datetime."""
     if value is None:
@@ -178,6 +191,9 @@ class SearchHit(BaseModel):
     cheapest_shop: str | None = None
     shops: int = Field(0, description="How many shops sell it")
     in_stock: bool | None = None
+    condition: ConditionState = Field(
+        "new", description="new, used, refurbished or open_box; never mixed in one product"
+    )
     last_verified_at: datetime | None = Field(
         None, description="When a shop's offer was last checked"
     )
@@ -189,7 +205,7 @@ class SearchResult(BaseModel):
     identifier_query: bool = Field(
         description="True when the query looked like a part number, which ranks part numbers first"
     )
-    filters: Filters
+    filters: SearchFilters
     total: int | None = None
     offset: int
     limit: int
@@ -220,6 +236,7 @@ def search_hit(hit: dict, links: Links) -> SearchHit:
         cheapest_shop=shop.get("name") if isinstance(shop, dict) else None,
         shops=hit.get("supplier_count") or 0,
         in_stock=hit.get("in_stock"),
+        condition=hit.get("condition") or "new",
         last_verified_at=parse_time(hit.get("last_verified_at")),
         url=links.product(
             hit["id"], hit.get("title_en") or hit.get("title_ar") or hit.get("part_number")
@@ -275,6 +292,7 @@ class Offer(BaseModel):
     currency: str = "EGP"
     price_note: str | None = None
     stock: StockState
+    condition: ConditionState = "new"
     last_verified_at: datetime
     stale: bool = Field(description=f"Last checked over {STALE_AFTER_DAYS} days ago")
     shop_url: str | None = Field(None, description="The product on the shop's own site")
@@ -306,6 +324,9 @@ class Product(BaseModel):
     cheapest_shop: str | None = None
     shops: int = 0
     in_stock: bool | None = None
+    condition: ConditionState = Field(
+        "new", description="new, used, refurbished or open_box: every offer's"
+    )
     last_verified_at: datetime | None = None
     url: str
     filters: Filters
@@ -363,6 +384,7 @@ def offer(read: OfferRead, links: Links, *, details: bool, now: datetime | None 
             min_quantity=max(read.min_quantity or 0, read.multiple_of or 0) or None,
         ),
         stock=read.stock_signal.value,
+        condition=read.condition.value,
         last_verified_at=read.last_verified_at,
         stale=not is_fresh(read.last_verified_at, now),
         shop_url=shop_link(read.source_url),
@@ -425,6 +447,9 @@ def product(
         )
     if read.status == "delisted":
         notes.append("No shop lists this product any more; prices are the last seen.")
+    if read.condition != "new":
+        label = CONDITION_LABELS[read.condition][0].lower()
+        notes.append(f"Sold {label}, not new: say so when quoting its price.")
     title_en, title_ar = read.title_en, read.title_ar
     category = read.category
     return Product(
@@ -451,6 +476,7 @@ def product(
         cheapest_shop=read.min_price_shop.name if read.min_price_shop else None,
         shops=read.supplier_count,
         in_stock=read.in_stock,
+        condition=read.condition.value,
         last_verified_at=read.last_verified_at,
         url=links.product(read.id, read.title_en or read.title_ar or read.part_number),
         filters=Filters(in_stock=not include_out_of_stock, fresh=not include_stale),

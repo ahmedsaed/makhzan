@@ -5,10 +5,14 @@ from __future__ import annotations
 from app.search import search_products
 from fastapi import APIRouter, Query
 from fastapi.concurrency import run_in_threadpool
+from makhzan_schemas.condition import ALL, CONDITIONS
 from makhzan_schemas.freshness import STALE_AFTER_DAYS
 from makhzan_schemas.search import looks_like_identifier
 
 router = APIRouter(tags=["search"])
+
+#: `condition`'s values: one condition, or every one.
+CONDITION_PATTERN = "^({})$".format("|".join([*CONDITIONS, ALL]))
 
 
 @router.get("/search")
@@ -26,6 +30,14 @@ async def search(
         description=(
             f"Only products with an offer checked within the last {STALE_AFTER_DAYS} days. "
             "Off by default, like in_stock: the site asks for it explicitly"
+        ),
+    ),
+    condition: str = Query(
+        "new",
+        pattern=CONDITION_PATTERN,
+        description=(
+            "new (the default): new products only; all: every condition; or one of used, "
+            "refurbished, open_box. A product's offers share one condition"
         ),
     ),
     min_price: float | None = Query(None, ge=0),
@@ -57,6 +69,7 @@ async def search(
         domain=domain,
         in_stock=in_stock,
         fresh=fresh,
+        condition=condition,
         min_price=min_price,
         max_price=max_price,
         min_suppliers=min_suppliers,
@@ -68,6 +81,8 @@ async def search(
     )
     body = {
         "query": q,
+        # Which conditions the results hold: "new" unless the caller asked.
+        "condition": condition,
         # Why the ordering changed. The reader narrows attributesToSearchOn for
         # identifier-shaped queries, and a UI that cannot say so leaves the user
         # guessing. Reported from the shared contract rather than re-derived by
