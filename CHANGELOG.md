@@ -61,6 +61,18 @@ This file starts at `1.0.0`. Everything before it is in the git history and
   department, or another sort; the website and the MCP server's
   `search_products` both get it.
 
+### Fixed
+
+- **Shops are no longer dropped from a nightly crawl by our own pauses.** The
+  product rebuild and the AI candidate job, which run several times during the
+  nightly crawl, used to freeze every crawl in progress for two to three
+  minutes at a time. A request caught in a freeze timed out though the shop had
+  answered nothing late. One timed-out request can fail a shop's whole run, and
+  for shops whose run must read every collection in one go, that meant no
+  update at all on most nights. Both jobs now run in a process of their own,
+  so the crawls keep going while they work. The worker also logs any pause
+  longer than 5 seconds.
+
 ## [1.1.0] — 2026-12-09
 
 **One filter panel on every list, a price sort that really sorts, and a Drones & RC category.**
