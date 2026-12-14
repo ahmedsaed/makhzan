@@ -175,42 +175,19 @@ def _spec_key(name: str) -> str:
     return re.sub(r"[^a-z#]", "", name.lower())
 
 
-class WooCommerceAdapter(SourceAdapter):
-    source_type = SourceType.SCRAPED
-    #: Every product carries its categories, whichever stock partition read it.
-    categories_on_every_pass = True
+class TagCloudCategories:
+    """A WooCommerce product's categories, read off the product itself.
 
-    def __init__(
-        self,
-        source_id: str,
-        base_url: str,
-        supplier: SupplierInfo,
-        *,
-        enabled: bool = True,
-        polite_delay: float | None = None,
-        max_pages_per_run: int | None = None,
-        max_partitions_per_run: int | None = None,
-        categories: dict[str, tuple[str, str]] | None = None,
-        prefer: tuple[str, ...] | list[str] = (),
-        variations: bool = True,
-        category_tree: bool = True,
-        contact: bool = True,
-        price_breaks: bool = False,
-        hides_out_of_stock: bool = False,
-        strip_description_sections: tuple[str, ...] | list[str] = (),
-        compatibility_from_titles: bool = False,
-        stock_from_purchase_limit: bool = False,
-        end_on_short_page: str = SHADOW,
+    Shared by the Store API adapter and the HTML one (worker/sources/
+    woocommerce_html.py): both see every category a product is filed under,
+    in the shop's alphabetical order, and map them through one crosswalk.
+    """
+
+    categories: dict[str, tuple[str, str]]
+
+    def _init_categories(
+        self, categories: dict[str, tuple[str, str]] | None, prefer: tuple[str, ...] | list[str]
     ) -> None:
-        self.source_id = source_id
-        #: End a Store API partition on a page of fewer than `PER_PAGE`
-        #: products (or one `X-WP-TotalPages` calls the last), instead of
-        #: asking for the empty page after it. Shadow until proven: see
-        #: worker/sources/short_page.py.
-        self.short_page = ShortPageEnd(end_on_short_page)
-        self.base_url = base_url.rstrip("/")
-        self.supplier = supplier
-        self.enabled = enabled
         #: Optional crosswalk from this shop's own category names to
         #: (domain, taxonomy leaf). WooCommerce shops tag a product with several
         #: categories at once, so this is consulted per tag rather than per item.
@@ -220,39 +197,6 @@ class WooCommerceAdapter(SourceAdapter):
         self._folded_categories = fold_crosswalk(self.categories)
         #: Normalized tag name -> rank, for the tags that win a conflict.
         self._preference = {normalize_category_name(name): i for i, name in enumerate(prefer)}
-        if polite_delay is not None:
-            self.polite_delay = polite_delay
-        if max_pages_per_run is not None:
-            self.max_pages_per_run = max_pages_per_run
-        if max_partitions_per_run is not None:
-            self.max_partitions_per_run = max_partitions_per_run
-
-        # Once-a-cycle reference data, each a few requests a cycle (see module doc).
-        self.variations = variations
-        self.category_tree = category_tree
-        self.contact = contact
-        #: Off by default: a full pass over the WordPress route, so it costs as
-        #: many pages as the catalogue has hundreds of products. Worth it only on
-        #: a shop that runs the Tiered Pricing plugin.
-        self.price_breaks = price_breaks
-        #: For a shop whose Store API omits out-of-stock products whatever is
-        #: asked. Adds a partition over the WordPress route, which still lists
-        #: them, so they stay listed as out of stock instead of being archived.
-        self.hides_out_of_stock = hides_out_of_stock
-        #: Headings of boilerplate sections the shop appends to every description.
-        self.strip_description_sections = tuple(strip_description_sections)
-        #: Read "for <printer>" from titles into `compatible_with`: for a
-        #: spare-parts shop, whose titles say what a part fits.
-        self.compatibility_from_titles = compatibility_from_titles
-        #: Read the stock count from the purchase limit (`add_to_cart.maximum`).
-        #: Off by default: `stock_quantity` is only for a count the shop shows the
-        #: public, and a shop can manage stock without ever printing the number.
-        self.stock_from_purchase_limit = stock_from_purchase_limit
-
-        self._variants: dict[str, list[dict]] = {}
-        self._category_parents: dict[str, list] = {}
-        self._tiers: dict[str, dict] = {}
-        self._variants_checked_at: str | None = None
 
     def source_categories(self, raw: RawItem) -> list[str]:
         return [html.unescape(n).strip() for n in (raw.raw or {}).get("categories") or []]
@@ -290,6 +234,78 @@ class WooCommerceAdapter(SourceAdapter):
             if best is None or rank < best[0]:
                 best = (rank, mapped)
         return best[1] if best else None
+
+
+class WooCommerceAdapter(TagCloudCategories, SourceAdapter):
+    source_type = SourceType.SCRAPED
+    #: Every product carries its categories, whichever stock partition read it.
+    categories_on_every_pass = True
+
+    def __init__(
+        self,
+        source_id: str,
+        base_url: str,
+        supplier: SupplierInfo,
+        *,
+        enabled: bool = True,
+        polite_delay: float | None = None,
+        max_pages_per_run: int | None = None,
+        max_partitions_per_run: int | None = None,
+        categories: dict[str, tuple[str, str]] | None = None,
+        prefer: tuple[str, ...] | list[str] = (),
+        variations: bool = True,
+        category_tree: bool = True,
+        contact: bool = True,
+        price_breaks: bool = False,
+        hides_out_of_stock: bool = False,
+        strip_description_sections: tuple[str, ...] | list[str] = (),
+        compatibility_from_titles: bool = False,
+        stock_from_purchase_limit: bool = False,
+        end_on_short_page: str = SHADOW,
+    ) -> None:
+        self.source_id = source_id
+        #: End a Store API partition on a page of fewer than `PER_PAGE`
+        #: products (or one `X-WP-TotalPages` calls the last), instead of
+        #: asking for the empty page after it. Shadow until proven: see
+        #: worker/sources/short_page.py.
+        self.short_page = ShortPageEnd(end_on_short_page)
+        self.base_url = base_url.rstrip("/")
+        self.supplier = supplier
+        self.enabled = enabled
+        self._init_categories(categories, prefer)
+        if polite_delay is not None:
+            self.polite_delay = polite_delay
+        if max_pages_per_run is not None:
+            self.max_pages_per_run = max_pages_per_run
+        if max_partitions_per_run is not None:
+            self.max_partitions_per_run = max_partitions_per_run
+
+        # Once-a-cycle reference data, each a few requests a cycle (see module doc).
+        self.variations = variations
+        self.category_tree = category_tree
+        self.contact = contact
+        #: Off by default: a full pass over the WordPress route, so it costs as
+        #: many pages as the catalogue has hundreds of products. Worth it only on
+        #: a shop that runs the Tiered Pricing plugin.
+        self.price_breaks = price_breaks
+        #: For a shop whose Store API omits out-of-stock products whatever is
+        #: asked. Adds a partition over the WordPress route, which still lists
+        #: them, so they stay listed as out of stock instead of being archived.
+        self.hides_out_of_stock = hides_out_of_stock
+        #: Headings of boilerplate sections the shop appends to every description.
+        self.strip_description_sections = tuple(strip_description_sections)
+        #: Read "for <printer>" from titles into `compatible_with`: for a
+        #: spare-parts shop, whose titles say what a part fits.
+        self.compatibility_from_titles = compatibility_from_titles
+        #: Read the stock count from the purchase limit (`add_to_cart.maximum`).
+        #: Off by default: `stock_quantity` is only for a count the shop shows the
+        #: public, and a shop can manage stock without ever printing the number.
+        self.stock_from_purchase_limit = stock_from_purchase_limit
+
+        self._variants: dict[str, list[dict]] = {}
+        self._category_parents: dict[str, list] = {}
+        self._tiers: dict[str, dict] = {}
+        self._variants_checked_at: str | None = None
 
     def partitions(self) -> list[str]:
         # One partition per stock status: the default feed hides out-of-stock on

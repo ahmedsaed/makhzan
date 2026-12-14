@@ -120,6 +120,25 @@ stage reads the product page by id (`card_hash` token: Journal shows no
 last-modified stamp); the page's Model/MPN/EAN lines are kept as plain
 attributes, never an identifier, as one shop copies them between products.
 No shop uses it yet.
+A WooCommerce shop whose robots.txt closes `/wp-json/` is read from its HTML
+catalogue instead (`worker/sources/woocommerce_html.py`, `woocommerce_html`):
+one partition, the shop archive (`shop_path`, `/shop/` by default) paged as
+`/shop/page/N/`, 404 past the last page. Each card's classes carry the Store
+API's product id (`post-<id>`, so a switched source keeps its listings and
+products), its stock (`instock`/`outofstock`/`onbackorder`) and every category
+as `product_cat-<slug>`; the page's own category list (the Product Categories
+widget, or a `product_cat[]` filter form) names the slugs, and a slug it does
+not name keeps the stored category (`knows_category`). No description, specs,
+brand or gallery on a card: those are the details stage's (product page by URL,
+no change token, so new listings first, then by age). A shop that hides
+out-of-stock products from its catalogue never shows them on a card, so its
+archive candidates last read in stock get their product page read
+(`confirm_pages` a run, kept as out of stock or archived on a 404), and those
+already out of stock archive without a request; they come back, same listing
+and product, when restocked. Before switching a source from `woocommerce`, run
+`python -m worker.details_seed <source> --apply` once: it moves what each
+listing shows (description, specs, brand, gallery) under `attributes.details`,
+dated by `last_verified_at`, or the first sweep would erase it.
 Adapters implement `partitions()` and `fetch_page(partition, page) -> Page`.
 
 **Suppliers are data, not code.** The worker builds its adapters from the

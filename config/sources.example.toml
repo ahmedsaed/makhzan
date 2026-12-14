@@ -6,7 +6,8 @@
 #
 #   id         Stable source id. Stored on every listing, run and cursor, so
 #              renaming one orphans its history — treat it as permanent.
-#   adapter    A built-in type (woocommerce, shopify, odoo, wix, fixture) or an
+#   adapter    A built-in type (woocommerce, woocommerce_html, shopify, odoo,
+#              opencart, wix, fixture) or an
 #              import path, "package.module:Class", for an adapter kept in
 #              another package.
 #   base_url   The shop's origin. Omit only for sources with no host.
