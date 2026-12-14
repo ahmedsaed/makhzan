@@ -20,6 +20,14 @@ This file starts at `1.0.0`. Everything before it is in the git history and
 
 ### Added
 
+- **A WooCommerce shop that closes its API can still be listed, from its catalogue pages.**
+  A new `woocommerce_html` adapter reads the shop's own product listing pages, the
+  pages its robots.txt welcomes, when the shop no longer allows its REST API. Its
+  listings keep their product ids, prices, stock and categories, and what the API
+  gave beyond the card (description, specs, brand, photos) is kept and refreshed
+  from product pages a few a day. A shop that hides sold-out products shows them as
+  out of stock for one more sweep, then no longer: the listing comes back when the
+  shop restocks it.
 - **makhzan is in Claude's and ChatGPT's directories.** Add it from its
   listing in either app and ask about a part; no address to paste. [For AI assistants](https://makhzan.merope.dev/for-ai-assistants)
   has the steps.

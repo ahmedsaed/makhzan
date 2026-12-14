@@ -40,6 +40,7 @@ BUILTIN_ADAPTERS = {
     "shopify": "worker.sources.shopify:ShopifyAdapter",
     "wix": "worker.sources.wix:WixStoresAdapter",
     "woocommerce": "worker.sources.woocommerce:WooCommerceAdapter",
+    "woocommerce_html": "worker.sources.woocommerce_html:WooCommerceHtmlAdapter",
 }
 
 _REGISTRY: dict[str, SourceAdapter] = {}
