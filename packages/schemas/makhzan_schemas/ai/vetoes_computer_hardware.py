@@ -96,10 +96,17 @@ _CODE_WHITE = re.compile(
     re.I,
 )
 
-#: Leaves where a listing naming no colour would be unknown rather than black. Empty: the
-#: owner's ruling 1 holds in every leaf. Laptops and desktops, whose shops often leave the colour
-#: out, are an open question (docs/ai/departments.md).
-SILENT_COLOUR_UNKNOWN: frozenset[str] = frozenset()
+#: A colour edition named by a word that is not a colour (owner, 2026-12-15: keep it short
+#: and certain). "Ice Lake" is an Intel generation, not an edition.
+_EDITION_WHITE = re.compile(
+    r"\b(?:snow|ice)\b(?!\s*lake)|\bfrost(?:ed)?\s+(?:edition|white)\b|\barctic\s+white\b",
+    re.I,
+)
+
+#: Leaves where a listing naming no colour is unknown rather than black (owner, 2026-12-15):
+#: shops leave a laptop's or a pre-built desktop's colour out far more often than they sell two
+#: colours of one SKU. Everywhere else ruling 1 holds: no colour named is black.
+SILENT_COLOUR_UNKNOWN: frozenset[str] = frozenset({"laptops", "desktops"})
 
 # --- values ------------------------------------------------------------------------------------
 
@@ -244,6 +251,9 @@ class Facts:
     versions: frozenset[str] = frozenset()
     models: Mapping[str, frozenset[str]] = field(default_factory=dict)
     gpu_fans: frozenset[int] = frozenset()
+    #: Processor and graphics chip model numbers ("12400", "7900", "4070"), suffix left out.
+    cpus: frozenset[str] = frozenset()
+    gpus: frozenset[str] = frozenset()
     bundle: bool = False
     plugs: frozenset[str] = frozenset()
     codes: frozenset[str] = frozenset()
@@ -333,6 +343,8 @@ def _models(text: str) -> dict[str, frozenset[str]]:
 
     The suffix is the letters glued to the number, plus the next word when it is one that
     makes a separate model (Ti, SUPER, XT, Pro...) or a single letter written apart ("B650 E").
+    A suffix word written just before a bare model ("Pro K530") is read both ways, as its
+    suffix and as none; two models differ only when no reading is shared.
     A number followed by a unit is a value, not a model."""
     words = re.findall(r"[a-z0-9]+", text)
     out: dict[str, set[str]] = {}
@@ -344,8 +356,13 @@ def _models(text: str) -> dict[str, frozenset[str]]:
         after = words[i + 1] if i + 1 < len(words) else ""
         if rest in _UNIT_SUFFIX or (not rest and after in _UNIT_SUFFIX):
             continue
+        before = words[i - 1] if i else ""
         if after in _SUFFIX_WORDS or (not rest and len(after) == 1 and after in _SUFFIX_LETTERS):
             rest += after
+        elif not rest and before in _SUFFIX_WORDS:
+            # a suffix word written before the model ("Pro K530") may be its suffix or the
+            # line's name ("PRO B650-P"): either reading is the model
+            out.setdefault(digits, set()).add(before)
         out.setdefault(digits, set()).add(rest)
     return {k: frozenset(v) for k, v in out.items()}
 
@@ -360,6 +377,8 @@ def _facts(title: str, sku: str, multi_offer: bool, codes_key: tuple) -> Facts:
     plain = _NOT_COLOUR.sub(" ", text)
     colours = {_COLOURS[w.lower()] for w in _COLOUR.findall(plain)}
     if _CODE_WHITE.search(text) or re.search(r"-(?:wh|wht)$", sku, re.I):
+        colours.add("white")
+    if _EDITION_WHITE.search(text):
         colours.add("white")
 
     # capacities: a kit's sticks first, then the totals
@@ -429,6 +448,8 @@ def _facts(title: str, sku: str, multi_offer: bool, codes_key: tuple) -> Facts:
         versions=frozenset(versions),
         models=_models(text),
         gpu_fans=frozenset(gpu_fans),
+        cpus=frozenset(a or b for a, b in _CPU.findall(text)),
+        gpus=frozenset(_GPU.findall(text)),
         bundle=bool(_BUNDLE.search(text)),
         plugs=frozenset(plugs),
         codes=frozenset(codes),
@@ -547,9 +568,44 @@ def model_suffix(a: Any, b: Any, leaves: Mapping) -> bool:
     return any(not (ma[k] & mb[k]) for k in ma.keys() & mb.keys())
 
 
-def variant_marker(a: Any, b: Any, leaves: Mapping) -> bool:
-    """ARGB vs RGB, with vs without a heatsink, V2 vs V3, a graphics card's 2X vs 3X."""
+#: A processor's model number: Intel's "i5-12400F", "Core Ultra 5 225", AMD's "Ryzen 7 5700X3D".
+_CPU = re.compile(
+    r"\b(?:i[3579]|ultra\s*[3579])[\s-]*(\d{3,5})[a-z]{0,3}\b"
+    r"|\bryzen\s*(?:[3579]\s*)?(?:pro\s*)?(\d{4})[a-z0-9]{0,3}\b",
+    re.I,
+)
+#: A graphics chip's model number: "RTX 4070", "GTX1650", "RX 7900", "Arc B580".
+_GPU = re.compile(r"\b(?:rtx|gtx|rx|arc\s*[ab]?)\s*-?\s*(\d{3,4})\b", re.I)
+_CHIP_LEAVES = {
+    "cpus": frozenset({"processors", "laptops", "desktops"}),
+    "gpus": frozenset({"graphics-cards", "laptops", "desktops"}),
+}
+
+
+def chip(a: Any, b: Any, leaves: Mapping) -> bool:
+    """Different processor or graphics chip models (12400 vs 12600, RTX 4060 vs 4070), where
+    the chip is the product or defines it (processors, graphics cards, laptops, desktops).
+    The suffix is `model_suffix`'s."""
+    here = {_leaf(a, leaves), _leaf(b, leaves)}
     fa, fb = facts(a), facts(b)
+    return any(
+        here & _CHIP_LEAVES[kind] and _apart(getattr(fa, kind), getattr(fb, kind))
+        for kind in ("cpus", "gpus")
+    )
+
+
+#: Words naming a cooler's own variant, sold apart from the plain model: an AIO with a VRM fan.
+_COOLER_VARIANT = re.compile(r"\bvrm\b", re.I)
+
+
+def variant_marker(a: Any, b: Any, leaves: Mapping) -> bool:
+    """ARGB vs RGB, with vs without a heatsink, V2 vs V3, a graphics card's 2X vs 3X, a
+    cooler with vs without its VRM fan."""
+    fa, fb = facts(a), facts(b)
+    if "cpu-coolers" in (_leaf(a, leaves), _leaf(b, leaves)):
+        ta, tb = (bool(_COOLER_VARIANT.search(x.title_en or x.title_ar or "")) for x in (a, b))
+        if ta != tb:
+            return True
     if _apart(fa.lighting, fb.lighting) or _apart(fa.heatsink, fb.heatsink):
         return True
     if _apart(fa.versions, fb.versions):
@@ -568,13 +624,39 @@ def plug(a: Any, b: Any, leaves: Mapping) -> bool:
 
 
 _LAPTOP_CODE = re.compile(r"^(?=.*\d.*\d)(?=.*[A-Z].*[A-Z])[A-Z0-9]{7,}$")
+#: A processor's model, which a laptop's title also carries: "I31005G1", "I713700H", "R75800H".
+_CPU_CODE = re.compile(
+    r"^(?:CORE)?(?:I[3579]|R[3579]|RYZEN[3579]?|ULTRA[3579])\d{3,5}[A-Z]{0,3}\d?$"
+)
+
+
+#: Title words glued into a "code" ("DDR5-512GB", "165Hz-Gunmetal"): a spec inside it means it
+#: is not a SKU. A maker's name glued in front ("ASUS X1504VA-BQ4615W") is dropped.
+_NOT_SKU = re.compile(r"HZ|GB|TB|DDR|RTX|GTX|INCH|SSD|NVME|CORE|LAPTOP|GAMING")
+_MAKER_PREFIX = re.compile(
+    r"^(?:GIGABYTE|LENOVO|ASUS|ACER|DELL|MSI|HP|APPLE|SAMSUNG|HUAWEI|DYNABOOK|TOSHIBA)"
+)
 
 
 def _laptop_codes(listing: Any) -> set[str]:
-    return {c for c in facts(listing).codes if _LAPTOP_CODE.match(c) and not _SPECISH.match(c)}
+    out = set()
+    for c in facts(listing).codes:
+        c = _MAKER_PREFIX.sub("", c)
+        if (
+            _LAPTOP_CODE.match(c)
+            and not _SPECISH.match(c)
+            and not _CPU_CODE.match(c)
+            and not _NOT_SKU.search(c)
+        ):
+            out.add(c)
+    return out
 
 
-def _matched(code: str, others: set[str]) -> bool:
+def _matched(code: str, others: set[str], other_title: str = "") -> bool:
+    """The code is one of the other listing's codes (or one holds the other), or the other's
+    title spells it out ("HP 250 G7" for a model field's HP250G7)."""
+    if len(code) >= 6 and code in other_title:
+        return True
     return any(
         code == o or (min(len(code), len(o)) >= 8 and (code in o or o in code)) for o in others
     )
@@ -588,7 +670,8 @@ def laptop_sku(a: Any, b: Any, leaves: Mapping) -> bool:
     ca, cb = _laptop_codes(a), _laptop_codes(b)
     if not ca or not cb:
         return False
-    return any(not _matched(c, cb) for c in ca) and any(not _matched(c, ca) for c in cb)
+    ta, tb = (_norm(x.title_en or x.title_ar or "") for x in (a, b))
+    return any(not _matched(c, cb, tb) for c in ca) and any(not _matched(c, ca, ta) for c in cb)
 
 
 #: Below this a stated price is taken for a placeholder or a stale amount, not evidence.
@@ -630,6 +713,7 @@ VETOES = VetoSet(
         ("size_mm", size_mm),
         ("ddr", ddr),
         ("model_suffix", model_suffix),
+        ("chip", chip),
         ("variant_marker", variant_marker),
         ("bundle", bundle),
         ("plug", plug),
@@ -639,4 +723,5 @@ VETOES = VetoSet(
     excluded=excluded,
     same_leaf=True,
     codes=codes,
+    neighbours_after_vetoes=True,
 )

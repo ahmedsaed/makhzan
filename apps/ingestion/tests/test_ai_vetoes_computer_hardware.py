@@ -22,7 +22,8 @@ LEAVES = {
     leaf: leaf
     for leaf in (
         "processors", "memory", "graphics-cards", "ssds", "laptops", "monitors", "pc-cases",
-        "power-supplies", "keyboards", "motherboards", "mice",
+        "power-supplies", "keyboards", "motherboards", "mice", "desktops", "cpu-coolers",
+        "mini-pcs",
     )
 }  # fmt: skip
 
@@ -94,14 +95,31 @@ def test_a_model_codes_white_suffix_is_white():
     )
 
 
-def test_a_laptops_unnamed_colour_is_black_too(monkeypatch):
+def test_a_laptops_or_desktops_unnamed_colour_is_unknown():
+    # owner, 2026-12-15: silence is unknown for laptops and pre-built desktops only
     silver = item('Acme Book 15 i7-13700H 16GB 512GB 15.6" Silver Laptop', "laptops")
     plain = item('Acme Book 15 i7-13700H 16GB 512GB 15.6" Laptop', "laptops")
-    assert fires("colour", silver, plain)
-    # the open question: were a laptop's silence unknown, only two named colours would differ
-    monkeypatch.setattr(ch, "SILENT_COLOUR_UNKNOWN", frozenset({"laptops"}))
     assert not fires("colour", silver, plain)
     assert fires("colour", silver, item("Acme Book 15 i7-13700H Grey Laptop", "laptops"))
+    tower = item("Acme Tower R5 RTX 5060 White Gaming PC", "desktops")
+    assert not fires("colour", tower, item("Acme Tower R5 RTX 5060 Gaming PC", "desktops"))
+    # everywhere else no colour named is still black
+    case = item("Acme Wave 500 White Mid Tower Case", "pc-cases")
+    assert fires("colour", case, item("Acme Wave 500 Mid Tower Case", "pc-cases"))
+
+
+def test_a_white_edition_named_by_a_word_is_white():
+    ice = item("Acme Elite P1000W 80+ Platinum ICE Fully Modular", "power-supplies")
+    plain = item("Acme Elite P1000W 80+ Platinum Fully Modular", "power-supplies")
+    assert fires("colour", ice, plain)
+    snow = item("Acme Ripper 3 Snow Wireless Mouse", "mice")
+    assert fires("colour", snow, item("Acme Ripper 3 Wireless Mouse", "mice"))
+    assert not fires("colour", ice, item("Acme Elite P1000W White Platinum", "power-supplies"))
+    # an Intel generation is not an edition; "Frost" alone may be a model's name
+    lake = item("Acme NUC Core i5 Ice Lake Mini PC", "mini-pcs")
+    assert not fires("colour", lake, item("Acme NUC Core i5 Mini PC", "mini-pcs"))
+    frost = item("Acme Frost 240 Liquid Cooler", "cpu-coolers")
+    assert not fires("colour", frost, item("Acme Frost 240 Liquid Cooler Black", "cpu-coolers"))
 
 
 def test_one_colour_named_in_more_words_on_one_side_is_one_colour():
@@ -186,6 +204,22 @@ def test_two_laptop_skus_with_the_same_specifications_are_two_products():
     assert not fires("laptop_sku", a, silent)  # no maker code on one side: unknown
     assert not fires("laptop_sku", item("Acme 15-fa1039ne Laptop", "laptops"),
                      item("Acme Victus 15 FA1039NE i7", "laptops"))  # fmt: skip
+
+
+def test_a_cpu_model_or_a_series_the_other_title_spells_is_not_a_laptop_sku():
+    a = item("Acme 250 G7 197R2EA Intel Core i3-1005G1 4GB 1TB 15.6 Laptop", "laptops")
+    b = item("Acme 250 G7 i3 4GB 1TB Laptop", "laptops", model="ACME 250 G7")
+    assert "I31005G1" not in ch._laptop_codes(a)
+    assert not fires("laptop_sku", a, b)
+    c = item("Acme 250 G7 6MQ82EA i3-1005G1 4GB 1TB Laptop", "laptops")
+    assert fires("laptop_sku", a, c)  # two maker SKUs of one series
+    # title words glued into a code are not a SKU; a maker's name glued in front is dropped
+    glued = item("Acme G6X 9KG Laptop (16GB DDR5-4800, 16-inch 165Hz-Gunmetal Gray)", "laptops")
+    assert not {c for c in ch._laptop_codes(glued) if "HZ" in c or "DDR" in c}
+    asus = item("ASUS X1504VA-BQ4615W Core 5 Laptop", "laptops", model="ASUS X1504VA-BQ4615W")
+    assert "X1504VABQ4615W" in ch._laptop_codes(asus)
+    other = item("Asus Vivobook 15 X1504VA-NJ067W i7", "laptops")
+    assert fires("laptop_sku", asus, other)
 
 
 # --- plugs (ruling 6) --------------------------------------------------------------------------
@@ -318,6 +352,33 @@ def test_the_model_numbers_suffix():
     assert not fires(
         "model_suffix", item("Acme 3200MHz 16GB", "memory"), item("Acme 3200 MHz", "memory")
     )
+    # a suffix word before the model reads either way
+    pre = item("Acme Draconic Pro K530 RGB Wireless Keyboard", "keyboards")
+    assert not fires("model_suffix", pre, item("Acme K530 Pro Draconic RGB Keyboard", "keyboards"))
+    assert not fires(
+        "model_suffix",
+        item("Acme PRO B650-P WIFI", "motherboards"),
+        item("Acme B650-P WIFI", "motherboards"),
+    )
+    assert fires("model_suffix", pre, item("Acme K530 Max Keyboard", "keyboards"))
+
+
+def test_a_different_processor_or_graphics_chip():
+    assert fires("chip", item("Intel Core i5-12400F Processor", "processors"),
+                 item("Intel Core i5-12600 3.3 GHz LGA 1700", "processors"))  # fmt: skip
+    assert not fires("chip", item("Intel Core i5 12400F Tray", "processors"),
+                     item("Intel Core i5-12400F 6 Cores", "processors"))  # fmt: skip
+    assert fires(
+        "chip",
+        item("Acme RTX 4060 Ti 8GB", "graphics-cards"),
+        item("Acme RTX 4070 12GB", "graphics-cards"),
+    )
+    laptop = item("Acme Book i7-13700H RTX 4060 16GB", "laptops")
+    assert fires("chip", laptop, item("Acme Book i7-13700H RTX 4050 16GB", "laptops"))
+    assert fires("chip", laptop, item("Acme Book i5-13500H RTX 4060 16GB", "laptops"))
+    # a motherboard names the chips it supports, not its own
+    assert not fires("chip", item("Acme B760M for i5 12400", "motherboards"),
+                     item("Acme B760M for i7 14700", "motherboards"))  # fmt: skip
 
 
 def test_variant_markers():
@@ -346,6 +407,13 @@ def test_variant_markers():
         item("Acme GC2 Case 4x RGB Fans", "pc-cases"),
         item("Acme GC2 Case 3x Fans", "pc-cases"),
     )
+    # a cooler sold with its VRM fan is not the plain one
+    vrm = item("Acme Atmos II VRM 360mm ARGB AIO Liquid Cooler", "cpu-coolers")
+    assert fires(
+        "variant_marker", vrm, item("Acme Atmos II 360mm ARGB AIO Liquid Cooler", "cpu-coolers")
+    )
+    assert not fires("variant_marker", item("Acme B850 14+2 VRM Motherboard", "motherboards"),
+                     item("Acme B850 Motherboard", "motherboards"))  # fmt: skip
 
 
 def test_prices_are_compared_only_when_both_look_real():

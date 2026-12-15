@@ -164,11 +164,37 @@ def test_computer_hardware_candidates_stay_in_one_category_and_department():
     assert near == {same_leaf.id}
 
 
-def test_a_listing_with_no_category_yet_may_pair_with_any_category():
+def test_its_nearest_titles_are_chosen_among_pairs_no_veto_refuses():
+    q = _mem("Acme Core i7-14700K Desktop Processor", "shop-a", leaf="memory")
+    variants = [
+        _mem(f"Acme Core i7-14700KF Desktop Processor {n}", f"shop-{n}", leaf="memory")
+        for n in range(candidates.K)
+    ]
+    far = _mem("Acme i7 14700K CPU 20 cores 5.6GHz LGA1700 boxed retail", "shop-z", leaf="memory")
+    cat = _catalogue(q, *variants, far)
+    near = {cat.listings[j].id for j, _ in cat.top_k(0)}
+    # the ten KF variants are nearer by title but refused; the plain K is kept
+    assert far.id in near and not near & {v.id for v in variants}
+
+
+def test_electronics_nearest_titles_are_still_the_plain_k_nearest():
+    q = _mem("Example capacitor 10uF 50V", "shop-a", domain="electronics", leaf=None)
+    vetoed = [
+        _mem(f"Example capacitor 22uF 50V lot{n}", f"shop-{n}", domain="electronics", leaf=None)
+        for n in range(candidates.K)
+    ]
+    cat = _catalogue(q, *vetoed)
+    assert len(cat.top_k(0)) == candidates.K  # refused by the value veto, still neighbours
+
+
+def test_a_listing_with_no_category_yet_looks_in_every_category():
     q = _mem("Acme Fury 32GB DDR5 6000MHz", "shop-a")
     unfiled = _mem("Acme Fury 32GB DDR5 6000MHz kit", "shop-b", leaf=None)
     cat = _catalogue(q, unfiled)
-    assert {cat.listings[j].id for j, _ in cat.top_k(0)} == {unfiled.id}
+    # a filed listing keeps to its category; the unfiled one's own query finds the pair
+    assert cat.top_k(0) == []
+    assert {cat.listings[j].id for j, _ in cat.top_k(1)} == {q.id}
+    assert candidates.find_pairs(cat, range(2)) == {(0, 1)}
 
 
 def test_a_listing_selling_several_options_is_nobodys_candidate():

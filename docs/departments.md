@@ -487,8 +487,10 @@ with title inference at scale, form checks and AI matching.
   same parts (CLAUDE.md, "Current state"). **AI matching: built, not served**
   (`docs/ai/departments.md`): its own prompt (`ai/prompt_computer_hardware.py`), vetoes
   (`ai/vetoes_computer_hardware.py`: colour, CPU packaging, capacity, kit, speed, wattage,
-  model suffix, bundle, plug, laptop SKU and more), candidates within one category plus shared
-  maker codes and EANs, and a listing selling several options kept out. It waits for
+  model suffix, CPU and graphics chip, bundle, plug, laptop SKU and more; a laptop's or
+  desktop's unnamed colour is unknown), candidates within one category chosen among the pairs
+  no veto refuses, plus shared maker codes and EANs, and a listing selling several options
+  kept out. It waits for
   `policy.DOMAINS`, the owner's approval and its backlog's scoring.
 - **Search.** 6 judged queries. The department is **live-only**: the local catalogue built
   from a dump lacks its shops, so local runs pass `--skip-department computer-hardware`

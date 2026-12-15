@@ -54,8 +54,13 @@ This file starts at `1.0.0`. Everything before it is in the git history and
   CPU packaging, capacity, memory kits and speeds, wattage, model suffixes,
   bundles, plugs, laptop SKUs, listings selling several options) are built and
   measured, with its judges reading electronics' prompt under their own version;
-  on labelled pairs they kept every wrong merge out. It is not yet served: that
-  waits for the owner's approval and its backlog's scoring. [AI matching per department](docs/ai/departments.md).
+  on labelled pairs they kept every wrong merge out. A second round chooses a
+  listing's nearest titles among the pairs no check refuses, treats a laptop's or
+  desktop's unnamed colour as unknown (the owner's decision), refuses a different
+  CPU or graphics chip and colour editions named by a word, and reads model
+  suffixes and laptop SKUs more carefully: on 198 fresh labelled pairs it merged
+  63 right and none wrong, against 60 right and 1 wrong before. It is not yet
+  served: that waits for the owner's approval and its backlog's scoring. [AI matching per department](docs/ai/departments.md).
 - **Products a shop files under the wrong heading land in the right category.**
   When a shop's category holds more than one kind of product, such as development
   boards and radio modules listed under its "Sensors", the products that are not
