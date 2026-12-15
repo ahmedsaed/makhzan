@@ -112,7 +112,7 @@ function sectionsFor(departments: readonly string[]): ArticleSection[] {
             ]),
         p(
           { strong: "Two judges." },
-          " Each remaining pair is read by two small AI models in turn. The first gives a score for how likely the two listings are the same product. Below its threshold, the answer is “not the same” and the pair stops there. Above it, the second model reads the pair and must clear a stricter threshold. Only a pair both models pass is recorded as “the same”. Each model reads every pair twice, with the two listings swapped, and the lower of its two scores is the one that counts: a model that is only confident when it reads the listings in one order is not confident.",
+          " Each remaining pair is read by two small AI models in turn. The first gives a score for how likely the two listings are the same product. Below its threshold, the answer is “not the same” and the pair stops there. Above it, the second model reads the pair and must clear a stricter threshold. Only a pair both models pass is recorded as “the same”. Each model reads a pair twice, with the two listings swapped, and the lower of its two scores is the one that counts: a model that is only confident when it reads the listings in one order is not confident. When the first reading already falls short, the second is skipped, since it could not change the answer.",
         ),
         p(
           { strong: "The rebuild, where AI goes last." },

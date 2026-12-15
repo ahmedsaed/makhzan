@@ -33,8 +33,9 @@ that electronics did not move, and what was built and measured for computer hard
   Computer hardware's are `computer-hardware/K2-150@<hash>` and `computer-hardware/K1-full@<hash>`;
   a change to its rules or renderer moves only its own versions.
 - **Pipelines** (`ai/pipelines.py`). `match` and `audit` stay electronics'. Each other department
-  with a prompt gets `match:<department>` and `audit:<department>`, the same models, policy and
-  thresholds (p2), in `DEFINED`. `PIPELINES`, what the producers, the broker and the regroup
+  with a prompt gets `match:<department>` and `audit:<department>`, the same models and policy,
+  in `DEFINED`; its deciding stages name their own threshold keys (`h2o:<department>`,
+  `pplx:<department>`), so a department's pass marks can differ (policy p3, section 5.7). `PIPELINES`, what the producers, the broker and the regroup
   read, holds only the departments in `policy.DOMAINS`.
 - **A decision acts only inside its own department.** `load_ai_same` admits a decision while
   both listings are in its pipeline's department, and in `DOMAINS`; the re-score trigger skips
@@ -137,7 +138,8 @@ that day and its 80 chained pairs. The labelled pairs were split, before any res
 at, into 160 for development and 160 held out, stratified by category and label; the prompts
 and vetoes were changed on the development pairs only, and the held-out pairs were scored once.
 End to end, a pair merges when it is a candidate, no veto refuses it, neither listing is
-excluded, and both judges pass the p2 thresholds in both reading orders.
+excluded, and both judges pass the p2 thresholds in both reading orders (sections 4 and 5;
+computer hardware's own marks since p3 are in 5.7).
 
 **Labels follow the owner's rulings.** Where a label contradicted a ruling, the ruling won,
 decided from the titles alone, before scoring: 12 pairs labelled "same" with a named colour on
@@ -309,6 +311,40 @@ minutes, against about 4 for the plain ten nearest; since the exact speed-ups of
 (per-category postings, each listing's facts read once, a heap instead of a sort) it takes
 about 50 seconds (electronics' pass: 17 seconds, from 69), with byte-identical candidates. The
 daily run queries only new and changed listings.
+
+### 5.7 Its own pass marks: policy p3 (owner, 2026-12-15)
+
+The owner approved computer hardware's own pass marks: **H2O 0.578 (unchanged), pplx 0.92**
+(electronics stays at 0.95). Policy `p3` is `p2` plus `h2o:computer-hardware` and
+`pplx:computer-hardware`, and `ACTIVE` is p3; p1 and p2 are never edited.
+
+- **How they were chosen.** On the stored scores, no GPU: tuned on the development pairs, then
+  read on the held, chained and fresh sets. A first rule (the most right merges with none wrong
+  on dev) went to (0.26, 0.84) and made 3 wrong merges on held: rejected. A short list of
+  conservative points was then read on every set, so **held, chained and fresh are not
+  independent for the chosen point.** 0.92 is the largest step that added no wrong merge on any
+  set; 0.90 adds one on chained.
+
+  | Set (right / wrong merges) | p2 (pplx 0.95) | p3 (pplx 0.92) |
+  |---|---|---|
+  | development | 58 / 0 | 61 / 0 |
+  | held out | 56 / 1 | 61 / 1 |
+  | chained | 37 / 0 | 41 / 0 |
+  | fresh | 63 / 0 | 67 / 0 |
+
+  On the uniform sample of 2,000 backlog pairs (round 2's vetoes, before the colour words of
+  2026-12-15), "same" goes from 97 to 112: about 10,600 to 12,200 of the 218,281 pairs.
+- **Electronics is unchanged.** Its stages keep the keys `h2o` and `pplx`, equal in p2 and p3;
+  every standing electronics decision with H2O scores (28,172 on the 2026-12-15 backup)
+  replays identically under both, with and without the one-order skip.
+- **The one-order skip** reads the stage's own key: computer hardware's pplx stops below 0.92,
+  its H2O below the shared H2O floor (0.19, `JUDGE_FLOORS` is per model, not per department).
+- **Moving `ACTIVE` re-scores and re-decides nothing:** the re-score producer reads model and
+  prompt versions and listing texts, never the policy. A standing decision keeps the
+  `policy_version` it was written under (p1 or p2) until it is written again for another
+  reason, when it takes p3 in place. `./makhzan ai redecide --dry-run` shows what p3 would change
+  on stored scores (for electronics, nothing).
+- **The import** names the policy a run was approved under: `--policy p3` now (the default).
 
 ## 6. Before computer hardware is served
 

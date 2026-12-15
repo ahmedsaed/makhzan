@@ -27,6 +27,7 @@ marked where they stand, and later decisions are added at the end with their dat
 | Priorities | a text-changed "same" 100, the next stage of a scored pair 80, new pairs 60, a text-changed "not same" 55 (D30), the backlog 40, a judge-changed "same" 35 and "not same" 30, the rules-merged audit 10 (`triggers.py`); the judge switch's "same" re-scores were drained on the desktop (2026-11-28), the "not same" ones trickle through the home server | P8 as amended, D29 |
 | Over-long requests | descriptions cut to fit the context, recorded in `extra.truncated` | "Over-long requests" |
 | Re-score skips | a standing "not same" whose text only gained information since (every field and spec key it showed is still shown with the same value) is not re-scored; per-field fingerprints in `ai_content_fields`; decisions whose judged text was never fingerprinted are re-scored as before | D30 |
+| D31 | Thresholds | Per-department pass marks: a department's deciding stages name their own threshold keys (`h2o:computer-hardware`, `pplx:computer-hardware`). Policy p3 = p2 plus computer hardware's H2O 0.578 and pplx 0.92 (tuned on its dev set; held, chained and fresh read more than once, so not independent); ACTIVE moved to p3; p2 never edited; electronics' decisions identical. Floors stay per model. Owner, 2026-12-15 (see "Per-department pass marks" below; departments.md 5.7) | Owner | policy, pipelines, import | settled |
 | Quantisation | only variants accepted on the agreement rule, or on the label test with the owner's sign-off | D20 as amended |
 
 ## Labelling rules in force (summary)
@@ -745,3 +746,19 @@ with P8 ("GPU and CPU are the same version, device and dtype recorded on each ro
   such unexpected skips against the 5% bound). The 55 queue went from 10,790 to 2,613, and
   `./makhzan ai status` showed 6,444 decisions kept by rule; the producer run that followed
   re-queued none of them. The scripts and per-job lists are kept with the investigation's files.
+
+## Per-department pass marks, 2026-12-15 (D31)
+
+The owner approved computer hardware's own pass marks, H2O 0.578 and pplx 0.92, as policy
+**p3** = p2 plus `h2o:computer-hardware` and `pplx:computer-hardware`; `ACTIVE` is p3. P7 holds:
+p1 and p2 stay, never edited, as the record of what decisions were made under.
+
+- Electronics' stages still name `h2o` and `pplx`, whose values p3 copies from p2: its 28,172
+  standing decisions with H2O scores replay identically under p2 and p3, with and without the
+  one-order skip (P11 as amended), on the 2026-12-15 backup.
+- The skip mark (`refuses_alone`) reads the stage's own key and the model's floor: computer
+  hardware's pplx stops below 0.92, H2O below 0.19 in both departments.
+- P8 is unaffected: a policy change is not a model or prompt version change, and the re-score
+  producer never reads the policy. Standing decisions keep their `policy_version` (p1, p2) until
+  written again, when it becomes p3 in place; `redecide --dry-run` recomputes from stored scores.
+- The measurements and how the point was chosen are in departments.md, section 5.7.

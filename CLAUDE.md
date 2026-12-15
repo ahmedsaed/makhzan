@@ -1014,9 +1014,10 @@ ARGS=--ai` previews standing decisions while off, which is how the backlog's
 groupings are reviewed on a local copy before production.
 Pipelines, models and prompts are data (`ai/pipelines.py`, `ai/policy.py`,
 `ai/prompt.py`): a new one is a registry entry, not a migration. Policies are
-never edited: a new threshold set is a new policy made `ACTIVE` (p2 since
-2026-11-27: H2O-Lightning ≥ 0.578 on its raw scale, then pplx ≥ 0.95; p1 was Kev
-≥ 0.80). A stage that leaves the registry is not an error: the sweep re-offers its
+never edited: a new threshold set is a new policy made `ACTIVE` (p3 since
+2026-12-15: p2 plus computer hardware's own keys, H2O ≥ 0.578 and pplx ≥ 0.92;
+p2, from 2026-11-27: H2O-Lightning ≥ 0.578 on its raw scale, then pplx ≥ 0.95;
+p1 was Kev ≥ 0.80). A stage that leaves the registry is not an error: the sweep re-offers its
 queued jobs to the pipeline, and decisions carrying its score are re-scored.
 
 **Workers talk only to the broker** (`app.broker.main:app`, its own service

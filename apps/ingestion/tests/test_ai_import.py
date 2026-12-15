@@ -163,7 +163,7 @@ async def test_import_stores_scores_and_decides_through_the_pipeline(tmp_path):
         "same",
         "pplx",
         "standing",
-        "p2",
+        "p3",
     )
     assert same.scores["h2o"]["min"] == 0.85 and same.scores["pplx"]["min"] == 0.96
     # The evidence carries both orders' request hashes, as the broker writes them.

@@ -369,3 +369,41 @@ def test_status_prints_each_departments_audit_once_there_are_two():
     assert f"{CH_AUDIT} h2o: 3 scored; below 0.578: 1, below 0.19: 0" in text
     del data["audit"]["by_pipeline"][CH_AUDIT]
     assert CH_AUDIT not in status.format_text(data)
+
+
+async def test_each_department_is_judged_by_its_own_pass_marks(serve_computer_hardware):
+    """p3 (owner, 2026-12-15): computer hardware's pplx passes at 0.92, electronics' at 0.95; a
+    lease tells the worker each stage's own mark to stop below."""
+    a, b = await _shop("marks-shop-a"), await _shop("marks-shop-b")
+    async with SessionLocal() as session:
+        await producers.run(session, producers.CandidatesTrigger())
+        await session.commit()
+    e1 = await _listing(a, "carbon film resistor 10k ohm", "electronics")
+    e2 = await _listing(b, "carbon film resistor 10k ohm quarter watt", "electronics")
+    h1 = await _listing(a, "Acme Fury 32GB DDR5 6000MHz desktop memory", CH)
+    h2 = await _listing(b, "Acme Fury 32GB DDR5 6000MHz memory kit", CH)
+    async with SessionLocal() as session:
+        await producers.backlog(session)
+        await session.commit()
+
+    first = await _score_through_the_broker("h2o", 0.9)
+    second = await _score_through_the_broker("pplx", 0.93)
+    pipeline_of = {j.id: j.pipeline for j in await _jobs()}
+    # below min(0.578, the H2O floor 0.19) one order settles a pair, in both departments
+    assert {pipeline_of[j["job_id"]]: j["stop_below"] for j in first} == {
+        "match": 0.19,
+        CH_MATCH: 0.19,
+    }
+    assert {pipeline_of[j["job_id"]]: j["stop_below"] for j in second} == {
+        "match": 0.95,
+        CH_MATCH: 0.92,
+    }
+
+    async with SessionLocal() as session:
+        decisions = {
+            (d.listing_a, d.listing_b): d for d in await session.scalars(select(AiDecision))
+        }
+    electronics, hardware = decisions[pair(e1, e2)], decisions[pair(h1, h2)]
+    assert (electronics.outcome, electronics.decided_by) == ("not_same", "pplx")
+    assert (hardware.outcome, hardware.decided_by) == ("same", "pplx")
+    assert electronics.policy_version == hardware.policy_version == "p3"

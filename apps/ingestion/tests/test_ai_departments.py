@@ -99,7 +99,11 @@ def test_computer_hardware_pipelines_are_defined_but_not_registered():
         "computer-hardware/K2-150",
         "computer-hardware/K1-full",
     ]
-    assert [s.threshold for s in match.stages] == ["h2o", "pplx"]  # same models, same policy
+    # same models, its own pass marks (p3)
+    assert [s.threshold for s in match.stages] == [
+        "h2o:computer-hardware",
+        "pplx:computer-hardware",
+    ]
     assert pipelines.DEFINED[pipelines.audit_for(CH)].decides is False
     with pytest.raises(ValueError):
         pipelines.match_for("tools")

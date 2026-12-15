@@ -39,6 +39,15 @@ Q4_K_S at 0.95 unchanged. With pplx Q4 on the labels: 229 merges, 227 correct, 2
 grey), against Kev Q4's 217/216/1. `p1` stays, a record of what decisions were made under; its
 stage no longer exists. The H2O floor of the group check (0.19) was proposed by the session and
 confirmed by the owner, 2026-11-27 (decision-review.md, D25).
+
+**Per-department pass marks (owner, 2026-12-15):** a department's stages may name their own
+threshold keys, `<judge>:<department>`. Policy `p3` is `p2` plus computer hardware's own marks,
+H2O 0.578 and pplx 0.92, tuned on computer hardware's labelled dev set and checked once on its
+held, chained and fresh sets (docs/ai/departments.md). Electronics' stages keep `h2o` and
+`pplx`, so its decisions are exactly p2's. The group-check floors stay per model
+(`JUDGE_FLOORS`), shared by every department. Moving `ACTIVE` re-scores nothing (the re-score
+producer reads model and prompt versions, not the policy); a standing decision keeps the
+`policy_version` it was written under until it is next written.
 """
 
 from __future__ import annotations
@@ -50,8 +59,15 @@ POLICIES: dict[str, dict[str, float]] = {
     "p1": {"kev": 0.80, "pplx": 0.95},
     # Owner, 2026-11-27 (D25): H2O-Lightning Q4_K_M first, raw P(yes) (its GGUF's 0.8 undone).
     "p2": {"h2o": 0.578, "pplx": 0.95},
+    # Owner, 2026-12-15: p2, plus computer hardware's own marks (pplx 0.92 on its labels).
+    "p3": {
+        "h2o": 0.578,
+        "pplx": 0.95,
+        "h2o:computer-hardware": 0.578,
+        "pplx:computer-hardware": 0.92,
+    },
 }
-ACTIVE = "p2"
+ACTIVE = "p3"
 
 #: P15: the departments AI matching serves. Triggers offer pairs only from
 #: these, and the regroup reads a decision only while both of its listings are

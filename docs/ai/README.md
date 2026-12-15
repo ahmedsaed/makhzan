@@ -9,7 +9,7 @@ How it fits together: after each rebuild the producers queue candidate pairs
 (`packages/schemas/makhzan_schemas/ai/`); the broker (`apps/api/app/broker`, Tailscale only)
 leases them to workers; a worker (`ml/makhzan_ml/worker`) scores each pair on a llama.cpp server,
 first with H2O-Lightning-4B, then, where it passes, with pplx-decider; the broker writes the
-decision under the active policy (p2); the regroup reads standing "same" decisions; `./makhzan ai
+decision under the active policy (p3: p2, plus computer hardware's own pass marks); the regroup reads standing "same" decisions; `./makhzan ai
 status` shows all of it.
 
 **The public explanation is `/how-we-use-ai`** (`apps/web/lib/content/ai.ts`): the models, the
