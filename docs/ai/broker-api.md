@@ -628,12 +628,15 @@ both listings are in electronics; `decisions.load_ai_same`).
   leased one finishes and decides nothing the guard refuses. One-directional; `./makhzan ai candidates
   --mutual` also takes listings whose own top K now holds a changed one. **The
   first run on a database with no `ai_listing_state` records a baseline and
-  queues nothing**: the existing catalogue is the backlog's.
+  queues nothing**: the existing catalogue is the backlog's. So does the first
+  run after a department joins `policy.DOMAINS`, for that department alone
+  (none of its listings has state yet); the others are offered as usual.
 - **backlog** (`match`, priority 40): `./makhzan ai backlog`, every
   listing's top K. With every listing a query, the union already holds both
   directions, so it is mutual (P1) with or without `--mutual`.
-- **audit** (`audit`, priority 10, P12): every pair of listings from two
-  shops in one product by the rules (neither joined by AI) never audited;
+- **audit** (`audit`, `audit:<department>`, priority 10, P12): every pair of
+  listings from two shops in one product by the rules (neither joined by AI)
+  never audited in its department's audit pipeline;
   recorded, nothing decided. Status counts those below 0.8 and below 0.05.
 - **rescore**: above.
 
@@ -650,9 +653,15 @@ call; "batch" means jobs per lease, never batched inference.
 
 ## 6.1 Importing a locally scored backlog
 
-`./makhzan ai import DIR [--dry-run | --verify]`
+`./makhzan ai import DIR [--dry-run | --verify] [--pipeline NAME]`
 (`python -m worker.ai_import`; `make ai ARGS="import DIR"` locally) stores a
 backlog run's `scores-*.jsonl` and writes the decisions they make.
+
+- One import is one deciding pipeline: `--pipeline match` (electronics, the
+  default) or another served department's (`match:computer-hardware`). A
+  pipeline that is not registered (its department is not in `policy.DOMAINS`)
+  or decides nothing is refused before anything is read, and a line whose
+  stage is another pipeline's is refused, naming the `--pipeline` it needs.
 
 - DIR is a folder on the machine the command is typed on, resolved against
   the operator's directory. From a laptop the files are copied to a fresh

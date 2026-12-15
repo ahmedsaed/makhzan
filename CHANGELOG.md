@@ -61,6 +61,15 @@ This file starts at `1.0.0`. Everything before it is in the git history and
   suffixes and laptop SKUs more carefully: on 198 fresh labelled pairs it merged
   63 right and none wrong, against 60 right and 1 wrong before. It is not yet
   served: that waits for the owner's approval and its backlog's scoring. [AI matching per department](docs/ai/departments.md).
+- **Computer hardware can be switched on for AI matching in one change.** Everything
+  that assumed one department now follows the served departments: the backlog import
+  takes `--pipeline` (`match`, electronics, stays the default), the first daily run
+  after a department is added records its baseline instead of offering its whole
+  catalogue, the audit no longer offers a department's checked pairs again, and
+  status and the admin page show decisions and audits per department. The
+  /how-we-use-ai page has its computer-hardware text written, shown only while the
+  department is served: a test holds the page's departments to the pipeline's, so
+  the page cannot claim it early. Nothing is served yet. [The enable-day runbook](docs/ai/departments.md#7-enable-day-runbook-computer-hardware).
 - **Products a shop files under the wrong heading land in the right category.**
   When a shop's category holds more than one kind of product, such as development
   boards and radio modules listed under its "Sensors", the products that are not

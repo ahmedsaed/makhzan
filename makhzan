@@ -19,7 +19,7 @@
 #   ./makhzan overrides [list|add A B --kind never|must --note ..|remove ID..]  # grouping rulings
 #   ./makhzan categories-seen [--source ID] [--conflicts-only]  # products in several shop categories
 #   ./makhzan ai [status|worker add|list|revoke|admin-token|mode|redecide|revoke|backlog|jobs|flags]
-#   ./makhzan ai import DIR [--dry-run|--verify]   # DIR where you typed it; copied to the worker
+#   ./makhzan ai import DIR [--dry-run|--verify] [--pipeline NAME]   # DIR where you typed it; copied to the worker
 #                            # AI matching (worker/ai.py, docs/ai/broker-api.md)
 #
 # Run it on the server, or from a laptop: without a .env.prod here it re-runs

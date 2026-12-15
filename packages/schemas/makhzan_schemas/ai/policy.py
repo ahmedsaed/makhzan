@@ -56,7 +56,10 @@ ACTIVE = "p2"
 #: P15: the departments AI matching serves. Triggers offer pairs only from
 #: these, and the regroup reads a decision only while both of its listings are
 #: still in one of them (owner, 2026-11-17): a listing that moves out takes
-#: the AI merge apart at the next regroup.
+#: the AI merge apart at the next regroup. `AI_DEPARTMENTS` in apps/web/lib/content/ai.ts
+#: (/how-we-use-ai) must name the same departments: a web test reads this line and holds the
+#: two equal, so the page and the pipeline change in one pull request (docs/ai/departments.md
+#: §7, the enable-day runbook).
 DOMAINS: tuple[str, ...] = ("electronics",)
 
 #: P14: per first-stage model, the score below which its "confident no" blocks an AI-dependent

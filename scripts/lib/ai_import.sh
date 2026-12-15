@@ -32,7 +32,7 @@ ai_import_files() {
   fi
 }
 
-AI_IMPORT_USAGE="usage: ./makhzan ai import DIR [--dry-run|--verify] [--policy NAME]"
+AI_IMPORT_USAGE="usage: ./makhzan ai import DIR [--dry-run|--verify] [--policy NAME] [--pipeline NAME]"
 
 # A failing command in an EXIT trap replaces the script's exit code, so every
 # clean-up warns instead of failing: the import's own code is what is returned.

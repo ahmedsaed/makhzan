@@ -44,7 +44,11 @@ withdrawn by a person). Each pair is offered to its department's pipeline
 
 The first run on a database with no `ai_listing_state` records a baseline and
 offers nothing: the existing catalogue is the backlog's (`./makhzan ai
-backlog`), scored on the owner's machines (P4), not the daily trigger's.
+backlog`), scored on the owner's machines (P4), not the daily trigger's. The
+same holds per department: the first daily run after a department joins
+`policy.DOMAINS` (none of its listings in `ai_listing_state` yet) records its
+baseline and offers none of its pairs, while the departments already served
+are offered as before. Its catalogue is the backlog's too.
 
 **backlog**: the same over every listing of the served departments, at a lower priority.
 With every listing a query, each listing's top K already includes both
@@ -234,7 +238,9 @@ def _excluded(listing: Listing, leaves: dict) -> bool:
     return rule is not None and rule(listing, leaves)
 
 
-async def load_catalogue(session: AsyncSession, domains: Iterable[str] = DOMAINS) -> Catalogue:
+async def load_catalogue(session: AsyncSession, domains: Iterable[str] | None = None) -> Catalogue:
+    """Every public listing of `domains` (the served departments by default, read when called)."""
+    domains = DOMAINS if domains is None else domains
     leaves = dict((await session.execute(select(Category.id, Category.slug))).all())
     rows = await session.execute(
         select(Listing, Category.name_en)
@@ -579,6 +585,15 @@ class CandidatesTrigger(_MatchTrigger):
     async def produce(self, session: AsyncSession) -> list[triggers.PairRequest]:
         now = await session.scalar(select(func.now()))
         first_run = (await session.scalar(select(func.count()).select_from(AiListingState))) == 0
+        # Departments with a recorded listing, read before this run records any: one without
+        # is new to AI matching (just added to `policy.DOMAINS`), and its first run is a baseline.
+        recorded = set(
+            await session.scalars(
+                select(Listing.domain)
+                .join(AiListingState, AiListingState.listing_id == Listing.id)
+                .distinct()
+            )
+        )
         catalogue = await load_catalogue(session)
         states = await record_hashes(session, catalogue, now)
         if self.everything:
@@ -590,12 +605,25 @@ class CandidatesTrigger(_MatchTrigger):
                 if states[x.id].candidates_sha256 != states[x.id].content_sha256
             ]
         self.counts = Counter(listings=len(catalogue.listings), queries=len(queries))
+        new_departments: set[str] = set()
+        if BASELINE_FIRST_RUN and not self.everything:
+            new_departments = {x.domain for x in catalogue.listings} - recorded
         if first_run and BASELINE_FIRST_RUN and not self.everything:
             log.info("AI candidates: first run, baseline recorded, nothing offered")
             self.counts["baseline"] = len(queries)
             requests = []
         else:
-            found = find_pairs(catalogue, queries, mutual=self.mutual)
+            offered = queries
+            if new_departments:
+                offered = [
+                    i for i in queries if catalogue.listings[i].domain not in new_departments
+                ]
+                self.counts["baseline"] = len(queries) - len(offered)
+                log.info(
+                    "AI candidates: first run for %s, baseline recorded, none of its pairs offered",
+                    ", ".join(sorted(new_departments)),
+                )
+            found = find_pairs(catalogue, offered, mutual=self.mutual)
             decided = await _decided_in_departments(session, catalogue)
             filtered = filter_pairs(catalogue, found, await load_overrides(session), decided.skip)
             self.counts.update(filtered.counts)
@@ -650,11 +678,13 @@ class AuditTrigger:
         for listing in listings:
             if listing.matched_via != "ai":
                 by_product[listing.product_id].append(listing)
+        # Audited in its own department's audit pipeline (`audit`, `audit:<department>`).
+        recording = [p.name for p in PIPELINES.values() if not p.decides]
         audited = {
-            (a, b)
-            for a, b in await session.execute(
-                select(AiJob.listing_a, AiJob.listing_b).where(
-                    AiJob.pipeline == AUDIT, AiJob.status != "cancelled"
+            (name, a, b)
+            for name, a, b in await session.execute(
+                select(AiJob.pipeline, AiJob.listing_a, AiJob.listing_b).where(
+                    AiJob.pipeline.in_(recording), AiJob.status != "cancelled"
                 )
             )
         }
@@ -669,7 +699,7 @@ class AuditTrigger:
                         continue
                     key = pair(a.id, b.id)
                     self.counts["pairs"] += 1
-                    if key in audited:
+                    if (audit_for(a.domain), *key) in audited:
                         self.counts["audited"] += 1
                         continue
                     if overrides.kind(*key) is not None:

@@ -14,7 +14,7 @@
     python -m worker.ai jobs retry ID [ID ...]
     python -m worker.ai flags list [--all]
     python -m worker.ai flags dismiss ID [ID ...] --note "why" [--by NAME]
-    python -m worker.ai import DIR [--dry-run | --verify]   # a locally scored backlog
+    python -m worker.ai import DIR [--dry-run | --verify] [--pipeline NAME]  # a scored backlog
 
 `./makhzan ai ...` runs this in the production worker (for `admin-token` it
 also writes the hash into .env.prod and recreates the broker), and `make ai

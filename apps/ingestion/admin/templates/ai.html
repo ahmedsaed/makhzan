@@ -41,6 +41,7 @@
       <div><span>Same</span><b>{{ a.totals.same|num }}</b></div><div><span>Not same</span><b>{{ a.totals.not_same|num }}</b></div>
       <div><span>Stale</span><b>{{ a.totals.stale|num }}</b></div><div><span>Revoked</span><b>{{ a.totals.revoked|num }}</b></div>
     </div>
+    {% if (s.decisions or {})|length > 1 %}{% for name, d in s.decisions|dictsort %}<p class="muted small" style="margin:6px 0 0"><span class="mono">{{ name }}</span>: same {{ d.same|num }}, not same {{ d.not_same|num }}, stale {{ d.stale|num }}, revoked {{ d.revoked|num }}</p>{% endfor %}{% endif %}
     {% set ef = a.effects %}{% if ef.checked_at %}<p class="muted small" style="margin:10px 0 0">Same, at the last live regroup ({{ ef.checked_at|age }}): in effect {{ ef.counts.in_effect|num }}, blocked {{ ef.counts.blocked|num }}{% if ef.blocked %} ({% for reason, n in ef.blocked %}{{ reason }} {{ n|num }}{% if not loop.last %}, {% endif %}{% endfor %}){% endif %}, inactive {{ ef.counts.inactive|num }}, overridden {{ ef.counts.overridden|num }}{% if ef.counts.unchecked %}, unchecked {{ ef.counts.unchecked|num }}{% endif %}.</p>{% endif %}
     <p class="muted small" style="margin:10px 0 0">Re-scores due: {{ s.rescore_due.due|num }} ({{ s.rescore_due.open_job }} with an open job, {{ s.rescore_due.dead_job }} dead, {{ s.rescore_due.no_job }} with none). Policy <span class="mono">{{ s.policy.name }}</span>.</p>
   </div></section>
@@ -48,7 +49,8 @@
     {% for p in a.pipelines.values() %}
     <div><b>{{ p.name }}</b> <span class="muted">· {{ "decides" if p.decides else "records only" }}</span><div class="mono ink2">{{ p.stages|map(attribute="model")|join(" → ") }}</div></div>{% if not loop.last %}<hr class="sep">{% endif %}
     {% endfor %}
-    {% for model, e in s.audit.by_model|dictsort %}<p class="muted small" style="margin:0">Audit ({{ model }}): {{ e.scored|num }} rules-merged pairs scored{% for limit, count in e.below %}; {{ count|num }} below {{ limit }}{% endfor %}.</p>{% endfor %}
+    {% set by_pipeline = s.audit.by_pipeline or {} %}{% if by_pipeline|length > 1 %}{% for name, models in by_pipeline|dictsort %}{% for model, e in models|dictsort %}<p class="muted small" style="margin:0">Audit <span class="mono">{{ name }}</span> ({{ model }}): {{ e.scored|num }} rules-merged pairs scored{% for limit, count in e.below %}; {{ count|num }} below {{ limit }}{% endfor %}.</p>{% endfor %}{% endfor %}{% else %}
+    {% for model, e in s.audit.by_model|dictsort %}<p class="muted small" style="margin:0">Audit ({{ model }}): {{ e.scored|num }} rules-merged pairs scored{% for limit, count in e.below %}; {{ count|num }} below {{ limit }}{% endfor %}.</p>{% endfor %}{% endif %}
   </div></section>
 </div>
 

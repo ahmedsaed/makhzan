@@ -1,6 +1,6 @@
 # AI matching per department
 
-**Status:** electronics served as before; computer hardware defined and measured (two rounds), **not served**
+**Status:** electronics served as before; computer hardware defined, measured (two rounds) and ready to enable (section 6), **not served**
 (`policy.DOMAINS = ("electronics",)`) · **Written:** 2026-12-15 · **See also:**
 `packages/schemas/makhzan_schemas/ai/{vetoes,prompts}.py`, `decision-review.md`,
 `docs/departments.md` §1.4 and §5
@@ -310,11 +310,114 @@ only new and changed listings.
 
 ## 6. Before computer hardware is served
 
-- **Owner approvals:** electronics' prompt text for this department (3.1), the vetoes and the
-  results (sections 4 and 5). The laptop colour question (2) is decided.
-- **`policy.DOMAINS`** gains `computer-hardware`; that registers its two pipelines.
-- **The backlog** (about 218,000 pairs, some 67 GPU hours, 5.6) is scored once on the desktop GPU (`worker/ai_import.py`, which today imports
-  `match` only and needs a pipeline argument), then the regroup reads it in `live` mode.
-- **`/how-we-use-ai`** (`apps/web/lib/content/ai.ts`) names the departments served and summarises
-  the rules: it gains computer hardware's rules and figures, and `docs/departments.md` §5 and §20
-  change with it.
+Prepared on 2026-12-15 (the enable-prep change): everything that assumed one department now
+follows `policy.DOMAINS`, tested with computer hardware added
+(`apps/ingestion/tests/test_ai_enable_computer_hardware.py`: candidates, the backlog, a worker
+leasing both departments at their own prompt versions through the broker, decisions read back
+per department, the audit and the import). What is done and what is left:
+
+- [ ] **Owner approvals:** electronics' prompt text for this department (3.1), the vetoes and
+  the results (sections 4 and 5). The laptop colour question (2) is decided.
+- [ ] **`policy.DOMAINS`** gains `computer-hardware`; that registers its two pipelines. One pull
+  request with the page's `AI_DEPARTMENTS` (below) and the docs that say "not served"; the
+  runbook (section 7) is the order.
+- [x] **The import takes a pipeline:** `./makhzan ai import DIR --pipeline
+  match:computer-hardware` (`worker/ai_import.py`; `match`, electronics, stays the default and
+  behaves as before). It refuses a pipeline that is not registered and names the right
+  `--pipeline` for a line of another department's stage.
+- [x] **The first daily run after the department is added** records its baseline and offers none
+  of its pairs (`candidates.CandidatesTrigger`): its catalogue is the backlog's, at the backlog's
+  priority, not 30,000 listings' worth of daily-priority jobs. Electronics is offered as before.
+- [x] **The audit** counts a pair as audited in its own department's audit pipeline
+  (`audit:computer-hardware`); it used to look only in electronics' `audit`, so each daily run
+  would have offered every audited computer-hardware pair again.
+- [x] **`load_catalogue`** reads the served departments when called, not when imported.
+- [x] **Status and the admin page** show decisions per pipeline (they already did in `./makhzan
+  ai status`; the admin page summed them) and the audit per pipeline once there are two.
+- [x] **`/how-we-use-ai`** (`apps/web/lib/content/ai.ts`) has its computer-hardware text written:
+  both departments, each with its own checks, and what computer hardware's checks never merge
+  across. It is shown only while `AI_DEPARTMENTS` names `computer-hardware`, and a test on each
+  side (`tests/how-we-use-ai-copy.test.tsx`, `test_ai_enable_computer_hardware.py`) holds
+  `AI_DEPARTMENTS` equal to `policy.DOMAINS`, so neither can change alone. With electronics
+  alone the page is byte for byte what it was.
+- [ ] **The backlog** (about 218,000 pairs, some 67 GPU hours, 5.6), scored on the desktop GPU
+  (section 7).
+- [ ] **On the day:** the page's `updated` date and a dated go-live sentence in its "How we
+  checked it" section; `docs/departments.md` §5 and §20 ("built, not served" becomes served);
+  this page's status line; CLAUDE.md's "AI matching serves electronics only today".
+
+Checked and needing nothing: the broker (leases by judge, any registered pipeline; renders each
+job at its stage's prompt), the worker in `ml/makhzan_ml/worker` (it renders nothing and only
+logs a prompt version hello did not announce; hello announces every registered stage), the judge
+sweep and stage ordering (per registered pipeline; a pipeline that leaves the registry has its
+queued jobs cancelled), the re-score trigger (skips a decision whose listing left its
+department), `load_ai_same` and the regroup's AI phase (per department), `redecide` and revoking
+(by the decision's own pipeline), and the admin page's review of AI merges (every deciding
+pipeline, each card naming its pipeline).
+
+## 7. Enable-day runbook: computer hardware
+
+Nothing here runs before the owner's approvals (section 6). The AI mode is already `live`, so
+a computer-hardware "same" decision takes effect at the next regroup after it is written: there
+is no preview in production. The safeguard is to drain the backlog in stages and audit the first
+products before the rest.
+
+1. **The enable pull request.** `policy.DOMAINS = ("electronics", "computer-hardware")` and, in
+   the same change, `AI_DEPARTMENTS` in `apps/web/lib/content/ai.ts` (CI fails if they differ),
+   the page's `updated` date and a dated go-live sentence, and the docs listed in section 6 ("On
+   the day"). CI green; merge.
+2. **Deploy** (`make deploy` on the server, docs/DEPLOYMENT.md). Then `./makhzan ai status`
+   should list the stages `match:computer-hardware.h2o`, `.pplx` and `audit:computer-hardware.h2o`
+   once they have jobs, and `./makhzan ai worker list` the desktop workers (`desk-h2o`,
+   `desk-pplx`; `./makhzan ai worker add` if not). The next daily `ai_candidates` records the
+   department's baseline and offers none of its pairs ("first run for computer-hardware" in the
+   worker's log, `baseline` in its counts); the audit starts queueing its rules-merged pairs at
+   priority 10.
+3. **Queue the backlog:** `./makhzan ai backlog`. Every listing of both departments is a query
+   (about 18 minutes for computer hardware's, 4 for electronics'); about 218,000
+   computer-hardware pairs are queued in `match:computer-hardware` at priority 40, behind the
+   daily pairs (60). Electronics pairs already decided or queued are not queued again.
+4. **Drain it on the desktop** (docs/ai/worker.md, "Running on the desktop"): the two llama.cpp
+   sidecars, two H2O workers on one sidecar and one pplx worker, connected to the production
+   broker. About 3,240 pairs an hour, so about 67 hours in all. **First stage: stop after about
+   three hours** (some 10,000 pairs; `docker stop`, which hands leased jobs back) and let the
+   rebuild the broker queues when a worker's session ends (P16) apply what was decided.
+5. **Monitor**, during and after each stage: `./makhzan ai status` (queue and nights to drain per
+   pipeline and stage, dead jobs, flags such as `version_drift`, decisions per pipeline with what
+   the last live regroup found: in effect, blocked and why) and the admin page's AI section;
+   `make status` for the regroup and the reindex. Expect most decisions to be "not same", and a
+   "same" share near the dev sets'. Stop the desktop workers on dead jobs piling up, a
+   `version_drift` flag, or a "same" share far above them.
+6. **Audit the first products** before the second stage: in the admin page's "Review AI merges"
+   (cards naming `match:computer-hardware`), or on the site by the AI badge, read at least ten
+   AI-made products in each of processors, graphics cards and monitors, every listing on each,
+   against the rulings: boxed against tray (tray and MPK alike), a model suffix (14700K against
+   14700KF, 4070 against 4070 SUPER), VRAM and capacity, colour, size and refresh rate, bundles.
+   All right: go on (step 7). One wrong: revoke it (step 8), and decide with the owner whether
+   it is a one-off or a check to fix before scoring the rest.
+7. **The rest of the backlog:** restart the desktop workers and let them run until the queue is
+   empty (the H2O workers exit on an empty queue). Re-audit a few products from each of the
+   three categories at the end. The home server's windows lease these jobs too, at their own
+   pace; the daily pairs (60) stay ahead of them.
+8. **Roll back.**
+   - *One wrong merge:* `./makhzan ai revoke DECISION_ID --note "why"` (or the admin page's
+     Revoke): the pair splits at the next regroup and is not asked again until its text changes.
+     For good: `./makhzan overrides add A B --kind never`.
+   - *Stop scoring, keep what is decided:* `docker stop` the desktop workers; the jobs stay
+     queued.
+   - *The whole department:* revert the enable pull request (`DOMAINS` and `AI_DEPARTMENTS`
+     together) and deploy. At the next regroup `load_ai_same` reads no computer-hardware
+     decision (`inactive`), so every computer-hardware AI merge comes apart and the page no
+     longer claims the department; the judge sweep cancels its queued jobs; its listings leave
+     `ai_listing_state`. Decisions and scores are kept: enabling it again reads its standing
+     decisions at once (the re-score trigger re-asks those whose text changed), and records a
+     new baseline.
+
+**A preview on a local copy instead** (P4, as electronics' backlog was in November): restore a
+production backup on the desktop with the enable change, run the broker there
+(`broker_url = "http://127.0.0.1:<port>/ai/v1"`, docs/ai/worker.md), `make ai ARGS=backlog`,
+drain it, and review with `make regroup-dry-run ARGS=--ai`. Pushing the result to production
+needs its scores as `scores-*.jsonl` for `./makhzan ai import DIR --pipeline
+match:computer-hardware`; no command exports a broker's stored scores in that format yet (the
+November backlog wrote them from its own driver), so this path needs that export first, or
+serves as a preview only before the live run above.
