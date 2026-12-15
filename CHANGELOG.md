@@ -51,6 +51,14 @@ This file starts at `1.0.0`. Everything before it is in the git history and
 
 ### Changed
 
+- **The admin's overview loads in about a quarter of a second, not seconds.** Its AI tile
+  read the whole AI status, re-score and audit counts included, to show the mode, the queue,
+  the workers and the open flags; it now reads just those (the same numbers). Measured on a
+  production backup: 2.2 s to 0.25 s a load. The health checks and the worker-queue length
+  are asked while the queries run, two at once, the nav counts are read once a page, and
+  the Redis and search-index checks no longer block other requests while they wait. The
+  stylesheet and script are cached by the browser between pages (their URLs change with
+  each deploy). Nothing shown changes and nothing is cached server-side.
 - **Computer hardware has its own AI pass marks (policy p3).** Its second
   judge passes at 0.92 instead of 0.95; the first stays at 0.578. Electronics
   is unchanged: its decisions replay identically under the old and new policy.

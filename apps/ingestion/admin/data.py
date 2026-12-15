@@ -2,7 +2,8 @@
 
 Every number on the crawl and catalog views comes from `worker.status`'s
 `collect_*` functions (what `make status` prints), the AI view from
-`makhzan_schemas.ai.status.collect` (what `./makhzan ai status` prints), the
+`makhzan_schemas.ai.status.collect` (what `./makhzan ai status` prints; the
+overview's AI tile reads the same numbers alone, `ai_summary`), the
 pauses from `makhzan_schemas.crawl` and `worker.pause`, and reports and
 rulings from the tables their CLIs read. What is here and nowhere else is
 arrangement: the "needs attention" list, which only orders and words what
@@ -12,6 +13,7 @@ those functions found, and a few lookups the terminal has no command for
 
 from __future__ import annotations
 
+import asyncio
 import math
 import os
 import re
@@ -22,12 +24,15 @@ import httpx
 from makhzan_schemas import crawl
 from makhzan_schemas import reports as report_rules
 from makhzan_schemas.ai.decisions import STANDING
+from makhzan_schemas.ai.mode import ai_mode
 from makhzan_schemas.ai.pipelines import PIPELINES
 from makhzan_schemas.enums import IngestionStatus, ListingStatus
 from makhzan_schemas.models import (
     AdminAction,
     AiDecision,
     AiFlag,
+    AiJob,
+    AiWorker,
     Category,
     GroupingOverride,
     IngestionRun,
@@ -131,20 +136,25 @@ async def recent_actions(session, limit: int = 30) -> list[AdminAction]:
 
 
 async def health() -> list[dict]:
-    """The API's and the broker's health endpoints, as `./makhzan status` asks them."""
+    """The API's and the broker's health endpoints, as `./makhzan status` asks them.
+
+    Both asked at once: one that does not answer costs its 3 s timeout once,
+    not on top of the other's.
+    """
     checks = [
         ("API", os.getenv("ADMIN_API_HEALTH_URL", "http://api:8000/health")),
         ("AI broker", os.getenv("ADMIN_BROKER_HEALTH_URL", "http://broker:8100/ai/v1/health")),
     ]
-    out = []
+
+    async def check(client: httpx.AsyncClient, name: str, url: str) -> dict:
+        try:
+            ok = (await client.get(url)).status_code == 200
+            return {"name": name, "url": url, "ok": ok, "error": None}
+        except httpx.HTTPError as exc:
+            return {"name": name, "url": url, "ok": False, "error": type(exc).__name__}
+
     async with httpx.AsyncClient(timeout=3) as client:
-        for name, url in checks:
-            try:
-                ok = (await client.get(url)).status_code == 200
-                out.append({"name": name, "url": url, "ok": ok, "error": None})
-            except httpx.HTTPError as exc:
-                out.append({"name": name, "url": url, "ok": False, "error": type(exc).__name__})
-    return out
+        return list(await asyncio.gather(*(check(client, name, url) for name, url in checks)))
 
 
 # --------------------------------------------------------------------------- #
@@ -433,7 +443,63 @@ def attention(view: dict) -> list[dict]:
     return sorted(items, key=lambda i: SEVERITY_ORDER[i["sev"]])
 
 
+async def ai_summary(session) -> dict:
+    """The overview's AI numbers: the mode, queued jobs, the workers and open flags by kind.
+
+    The same values as those keys of `makhzan_schemas.ai.status.collect` (what
+    the AI view shows), read alone: the rest of `collect` (the re-scores due and
+    the audit read every standing decision) took seconds, and the overview
+    shows none of it. `queue` holds only `queued` by `pipeline.stage`, and a
+    worker only its name and whether it is revoked. `{"error": ...}` if it
+    could not be read, as `collect_ai_matching` says it.
+    """
+    try:
+        queue = {
+            f"{pipeline_name}.{stage}": {"queued": n}
+            for pipeline_name, stage, n in await session.execute(
+                select(AiJob.pipeline, AiJob.stage, func.count())
+                .where(AiJob.status == "queued")
+                .group_by(AiJob.pipeline, AiJob.stage)
+            )
+        }
+        workers = [
+            {"name": name, "revoked": revoked_at is not None}
+            for name, revoked_at in await session.execute(
+                select(AiWorker.name, AiWorker.revoked_at).order_by(AiWorker.name)
+            )
+        ]
+        flags = dict(
+            (
+                await session.execute(
+                    select(AiFlag.kind, func.count())
+                    .where(AiFlag.status == "open")
+                    .group_by(AiFlag.kind)
+                )
+            ).all()
+        )
+        return {
+            "mode": await ai_mode(session),
+            "queue": queue,
+            "workers": workers,
+            "flags": flags,
+        }
+    except Exception as exc:  # noqa: BLE001 - the overview must not fail on one tile
+        await session.rollback()
+        return {"error": f"{type(exc).__name__}: {exc}"}
+
+
 async def overview(session, counts: dict) -> dict:
+    # Neither touches the database: started first, they wait on the network
+    # while the queries below run (Redis's client blocks, hence the thread).
+    services = asyncio.gather(health(), asyncio.to_thread(status.collect_queue_depth))
+    try:
+        return await _overview(session, counts, services)
+    finally:
+        if not services.done():
+            services.cancel()
+
+
+async def _overview(session, counts: dict, services: asyncio.Future) -> dict:
     declared, sweeps = await _sweeps(session)
     details = await status.collect_product_details(session, None)
     for entry in details["sources"]:
@@ -454,15 +520,14 @@ async def overview(session, counts: dict) -> dict:
         "index": await status.collect_index_drift(session),
         "prices": await status.collect_price_history(session),
         "review": await status.collect_review_queue(session),
-        "queue": status.collect_queue_depth(),
-        "ai": await status.collect_ai_matching(session),
+        "ai": await ai_summary(session),
         "counts": counts,
-        "health": await health(),
         "git_sha": os.getenv("GIT_SHA") or None,
         "oldest_report": await session.scalar(
             select(func.min(Report.created_at)).where(Report.status == "new")
         ),
     }
+    view["health"], view["queue"] = await services
     view["attention"] = attention(view)
     view["shops"] = len({s["source"] for s in sweeps})
     view["paused_shops"] = sum(1 for s in sweeps if s["state"] == "paused")
