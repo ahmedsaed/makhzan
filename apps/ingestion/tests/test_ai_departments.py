@@ -9,6 +9,7 @@ The shops, listings and codes are fictional.
 from __future__ import annotations
 
 import json
+import random
 import uuid
 from decimal import Decimal
 from pathlib import Path
@@ -195,6 +196,46 @@ def test_a_listing_with_no_category_yet_looks_in_every_category():
     assert cat.top_k(0) == []
     assert {cat.listings[j].id for j, _ in cat.top_k(1)} == {q.id}
     assert candidates.find_pairs(cat, range(2)) == {(0, 1)}
+
+
+def _full_scan_top_k(cat, i, k=candidates.K):
+    """The neighbours as a plain scan of every listing and a full sort would give them."""
+    me, mine = cat.listings[i], cat.tokens[i]
+    rules = vetoes.for_domain(me.domain)
+    scored = []
+    for j, other in enumerate(cat.listings):
+        common = len(mine & cat.tokens[j])
+        if not common or other.supplier_id == me.supplier_id or other.domain != me.domain:
+            continue
+        if rules.same_leaf and me.category_id is not None and other.category_id != me.category_id:
+            continue
+        scored.append((-common / (len(mine) + len(cat.tokens[j]) - common), str(other.id), j))
+    scored.sort()
+    if not rules.neighbours_after_vetoes:
+        return [(j, -neg) for neg, _, j in scored[:k]]
+    kept = [
+        (j, -neg) for neg, _, j in scored if rules.first(me, cat.listings[j], cat.leaves) is None
+    ]
+    return kept[:k]
+
+
+def test_the_indexed_neighbours_are_exactly_a_full_scans():
+    # Ties, shops, categories, an unfiled listing, two departments, refused variants.
+    rng = random.Random(5)
+    words = ["Acme", "Fury", "32GB", "16GB", "DDR5", "DDR4", "6000MHz", "kit", "RGB", "White"]
+    listings = [
+        _mem(
+            " ".join(rng.sample(words, rng.randint(2, 6))),
+            f"shop-{rng.randint(0, 4)}",
+            domain=rng.choice([CH, CH, "electronics"]),
+            leaf=rng.choice(["memory", "memory", "ssds", None]),
+        )
+        for _ in range(120)
+    ]
+    cat = _catalogue(*listings)
+    for i in range(len(listings)):
+        for k in (1, 3, candidates.K):
+            assert cat.top_k(i, k) == _full_scan_top_k(cat, i, k)
 
 
 def test_a_listing_selling_several_options_is_nobodys_candidate():

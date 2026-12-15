@@ -200,6 +200,29 @@ def test_a_job_carrying_one_order_is_scored_as_sent(broker, sleeps):
     assert job.status == "done"
 
 
+def test_an_order_below_the_jobs_stop_mark_ends_the_job(broker, sleeps):
+    # A deciding stage's job carries `stop_below`: the first order at 0.1 settles it, so the
+    # second is never scored; a recording stage's job (no mark) is scored in full.
+    low = broker.add_job("kev", pair(1), stop_below=0.19)
+    full = broker.add_job("kev", pair(2))
+    clock = FakeClock(datetime(2026, 11, 17, 1, 0, tzinfo=CAIRO))
+    worker, fake, _ = make_worker(broker, sleeps, clock=clock, fake=FakeJudges(clock, p=0.1))
+    assert worker.run() == run.EXIT_OK
+    assert [p for _, p in fake.scored] == [
+        low.requests[0]["payload"],
+        *(r["payload"] for r in full.requests),
+    ]
+    assert set(low.scores) == {"ab"} and set(full.scores) == {"ab", "ba"}
+    assert low.status == full.status == "done"
+
+
+def test_an_order_at_or_above_the_stop_mark_goes_on_to_the_next(broker, sleeps):
+    job = broker.add_job("kev", pair(1), stop_below=0.19)
+    worker, fake, _ = make_worker(broker, sleeps)  # every score 0.9
+    assert worker.run() == run.EXIT_OK
+    assert set(job.scores) == {"ab", "ba"} and job.status == "done"
+
+
 def test_an_empty_queue_loads_nothing_and_exits(broker, sleeps):
     worker, fake, _ = make_worker(broker, sleeps)
     assert worker.run() == run.EXIT_OK

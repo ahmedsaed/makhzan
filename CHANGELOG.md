@@ -45,6 +45,27 @@ This file starts at `1.0.0`. Everything before it is in the git history and
 
 ### Changed
 
+- **Computer hardware knows more colour names.** Makers' names such as Rose,
+  Lilac, Lavender, Mint, Navy, Teal and Graphite now count as colours (Graphite
+  as black), and "Arctic" names a white edition unless it is the maker ARCTIC or
+  "Arctic Grey", so a rose webcam is no longer matched with a graphite one.
+  A colour before "linear", "tactile" or "mechanical switches" is a switch, not
+  the product's colour. Electronics is unchanged.
+- **Finding AI candidates is about twenty times faster, with the same results.**
+  A pass over every computer-hardware listing takes under a minute instead of
+  about 18, and electronics' 17 seconds instead of 69: each listing's title is
+  now compared only with its own department and category, what the checks read
+  from a listing is read once, and the nearest are drawn without sorting every
+  one. On a copy of the production catalogue the candidates, refusals and kept
+  pairs are byte-identical to before.
+- **The AI judges no longer score a pair's second reading order when the first
+  already refuses it.** In a deciding stage, an order scored below the stage's
+  pass mark, or below the judge's confident-no floor where that is lower, settles
+  the pair as "not the same"; the worker stops there and the broker counts the job
+  done. One order never says "same", and the audit still scores both orders.
+  Replaying every stored electronics decision gives the same outcomes, deciding
+  stages and confident "no"s, with about a quarter fewer requests. The worker
+  image changes: the worker containers must be recreated from it.
 - **AI matching has its own prompt and vetoes per department, ready for computer
   hardware.** Each department now names its own prompt, the checks that refuse a
   pair before any model sees it, and its own pipelines, and a decision acts only

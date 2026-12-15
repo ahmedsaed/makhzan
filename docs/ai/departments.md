@@ -98,7 +98,7 @@ In order (`ai/vetoes_computer_hardware.py`; every one has a synthetic test in
 |---|---|---|
 | `same_shop` | one shop's two listings | |
 | `multi_variant` | a listing selling several options (a variants list, an options list with more than one value, "1TB - 2TB", "Black/White") | |
-| `colour` | a named colour against another, or against none (none is black, except for laptops and desktops, where it is unknown); a white model suffix (`-W`, ` WH`); a white edition named by a word ("Snow", "Ice", "Frost edition", "Arctic White") | switch colours, LED and backlight colours, efficiency ratings ("80 Plus Silver"), product lines ("WD Blue"); one colour named in more words ("Silver White" against a `-W` code) |
+| `colour` | a named colour against another, or against none (none is black, except for laptops and desktops, where it is unknown); a white model suffix (`-W`, ` WH`); a maker's colour name read in its family ("Rose" pink, "Lilac" and "Lavender" purple, "Mint" green, "Navy" blue, "Teal" cyan, "Graphite" black); a white edition named by a word ("Snow", "Ice", "Frost edition", "Arctic") | the maker ARCTIC ("Arctic Freezer"), "Arctic Grey" (grey), a fan model's "Arctic" in a case's list of fans; switch colours (also "Red Linear", "Green Mechanical Switches"), LED and backlight colours, efficiency ratings ("80 Plus Silver"), product lines ("WD Blue"); one colour named in more words ("Silver White" against a `-W` code) |
 | `packaging` | boxed against tray, from words or the maker's box and tray codes (CPUs only) | tray against MPK; unstated |
 | `capacity` | different GB or TB (VRAM, storage, a laptop's RAM and storage compared apart) | 1TB against 1000GB; "2.4G" wireless; a motherboard's maximum |
 | `kit` | 2x8GB against 1x16GB | 2x16 written as 16x2 |
@@ -304,9 +304,11 @@ listing taken into another's ten through `mutual`. **218,281 pairs are left to s
 against round 1's 129,539: each listing that round 1 lost to refused neighbours now gets ten
 real candidates instead. At about 3,240 pairs an hour that is **about 67 hours of the desktop
 GPU** (round 1: about 40). Fewer neighbours would cut it, at a cost in recall that has not
-been measured. Choosing the neighbours costs CPU too: every listing as a
-query takes about 18 minutes, against about 4 for the plain ten nearest; the daily run queries
-only new and changed listings.
+been measured. Choosing the neighbours costs CPU too: every listing as a query took about 18
+minutes, against about 4 for the plain ten nearest; since the exact speed-ups of 2026-12-15
+(per-category postings, each listing's facts read once, a heap instead of a sort) it takes
+about 50 seconds (electronics' pass: 17 seconds, from 69), with byte-identical candidates. The
+daily run queries only new and changed listings.
 
 ## 6. Before computer hardware is served
 
@@ -374,7 +376,7 @@ products before the rest.
    worker's log, `baseline` in its counts); the audit starts queueing its rules-merged pairs at
    priority 10.
 3. **Queue the backlog:** `./makhzan ai backlog`. Every listing of both departments is a query
-   (about 18 minutes for computer hardware's, 4 for electronics'); about 218,000
+   (about a minute for computer hardware's, under half a minute for electronics'); about 218,000
    computer-hardware pairs are queued in `match:computer-hardware` at priority 40, behind the
    daily pairs (60). Electronics pairs already decided or queued are not queued again.
 4. **Drain it on the desktop** (docs/ai/worker.md, "Running on the desktop"): the two llama.cpp

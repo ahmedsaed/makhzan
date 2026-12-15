@@ -72,6 +72,7 @@ false`, for shops whose titles the judges are not yet tested on).
 
 from __future__ import annotations
 
+import heapq
 import logging
 import re
 import uuid
@@ -180,6 +181,13 @@ class Catalogue:
     tokens: list[set[str]] = field(default_factory=list)
     postings: dict[str, list[int]] = field(default_factory=dict)
 
+    # Exact speed-ups (2026-12-15): the same neighbours, ties and order as a full scan and
+    # sort. Per index: shop, department, category and id string, read once (an ORM attribute
+    # read per pair was a tenth of a pass); postings per department and per (department,
+    # category), so a query counts only the listings it could take; the checks' per-listing
+    # reading kept for the catalogue's life (`vetoes.remembering`); and the nearest drawn from
+    # a heap until k are taken, not a sort of every one.
+
     def __post_init__(self) -> None:
         self.index = {x.id: i for i, x in enumerate(self.listings)}
         #: Whether a listing takes part: its department's set may exclude it.
@@ -194,6 +202,20 @@ class Catalogue:
             for t in tokens:
                 postings[t].append(i)
         self.postings = dict(postings)
+        self._shop = [x.supplier_id for x in self.listings]
+        self._domain = [x.domain for x in self.listings]
+        self._category = [x.category_id for x in self.listings]
+        self._id = [str(x.id) for x in self.listings]
+        by_domain: dict[tuple, list[int]] = defaultdict(list)
+        by_leaf: dict[tuple, list[int]] = defaultdict(list)
+        for i, tokens in enumerate(self.tokens):
+            domain, category = self._domain[i], self._category[i]
+            for t in tokens:
+                by_domain[(domain, t)].append(i)
+                by_leaf[(domain, category, t)].append(i)
+        self._by_domain = dict(by_domain)
+        self._by_leaf = dict(by_leaf)
+        self.memo: dict = {}
 
     def top_k(self, i: int, k: int = K) -> list[tuple[int, float]]:
         """Listing i's k nearest other-shop listings of its department (and of its
@@ -202,34 +224,36 @@ class Catalogue:
         Where the set says `neighbours_after_vetoes`, the k are the nearest no check refuses."""
         mine = self.tokens[i]
         me = self.listings[i]
-        shop, domain = me.supplier_id, me.domain
+        shop, domain, category = self._shop[i], self._domain[i], self._category[i]
         rules = department_vetoes.for_domain(domain)
-        same_leaf = rules.same_leaf
+        # a listing with no category yet looks in every category; one with a category
+        # keeps to it, so uncategorised titles do not crowd its neighbours (the
+        # uncategorised listing's own query still finds the pair)
+        in_leaf = rules.same_leaf and category is not None
         inter: Counter[int] = Counter()
         for t in mine:
-            inter.update(self.postings[t])
-        scored = []
-        for j, common in inter.items():
-            other = self.listings[j]
-            if other.supplier_id == shop or other.domain != domain:
-                continue
-            # a listing with no category yet looks in every category; one with a category
-            # keeps to it, so uncategorised titles do not crowd its neighbours (the
-            # uncategorised listing's own query still finds the pair)
-            if same_leaf and me.category_id is not None and other.category_id != me.category_id:
-                continue
-            jac = common / (len(mine) + len(self.tokens[j]) - common)
-            scored.append((-jac, str(self.listings[j].id), j))
-        scored.sort()
+            inter.update(
+                self._by_leaf.get((domain, category, t), ())
+                if in_leaf
+                else self._by_domain.get((domain, t), ())
+            )
+        tokens, shops, ids = self.tokens, self._shop, self._id
+        n_mine = len(mine)
+        scored = [
+            (-(common / (n_mine + len(tokens[j]) - common)), ids[j], j)
+            for j, common in inter.items()
+            if shops[j] != shop
+        ]
         if not rules.neighbours_after_vetoes:
-            return [(j, -neg) for neg, _, j in scored[:k]]
+            return [(j, -neg) for neg, _, j in heapq.nsmallest(k, scored)]
         # the k nearest among the pairs no check refuses, nearest first
+        heapq.heapify(scored)
         out: list[tuple[int, float]] = []
-        for neg, _, j in scored:
-            if rules.first(me, self.listings[j], self.leaves) is None:
-                out.append((j, -neg))
-                if len(out) == k:
-                    break
+        with department_vetoes.remembering(self.memo):
+            while scored and len(out) < k:
+                neg, _, j = heapq.heappop(scored)
+                if rules.first(me, self.listings[j], self.leaves) is None:
+                    out.append((j, -neg))
         return out
 
 
@@ -444,7 +468,8 @@ def filter_pairs(
         if key in decided:
             counts["decided"] += 1
             continue
-        hit = vetoes(a, b, catalogue.leaves)
+        with department_vetoes.remembering(catalogue.memo):
+            hit = vetoes(a, b, catalogue.leaves)
         if any(hit.values()):
             counts["vetoed"] += 1
             for name, yes in hit.items():

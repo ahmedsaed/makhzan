@@ -243,6 +243,64 @@ async def test_h2o_below_its_threshold_decides_not_same_with_no_pplx_job(broker,
     assert len(await _jobs()) == 1
 
 
+async def test_one_order_below_the_mark_settles_the_job_and_the_other_is_never_scored(broker, db):
+    a, b = await _pair(db)
+    await _queue(a, b)
+    h2o = await _worker("cpu-h2o", ["h2o"])
+    hello = await _hello(broker, h2o, "h2o")
+    lease = await _lease(broker, h2o, hello["session"], "h2o")
+    [job] = lease["jobs"]
+    # A deciding stage's job says where one order settles it: H2O's confident-no floor.
+    assert job["stop_below"] == 0.19
+    ab, _ = _scores(job, 0.05, 0.9)
+    r = await _post(broker, h2o, hello["session"], lease, job, [ab])
+    assert r.json() == {
+        "accepted": 1,
+        "duplicate": 0,
+        "job": "done",
+        "next": {"action": "decide", "outcome": "not_same"},
+    }
+    [decision] = await _decisions()
+    assert (decision.outcome, decision.decided_by) == (NOT_SAME, "h2o")
+    assert decision.scores["h2o"]["min"] == pytest.approx(0.05)
+    assert "ba" not in decision.scores["h2o"]
+    assert [j.status for j in await _jobs()] == ["done"]
+    async with SessionLocal() as session:
+        assert await session.scalar(select(func.count()).select_from(AiScore)) == 1
+    # Nothing is left to lease.
+    assert (await _lease(broker, h2o, hello["session"], "h2o"))["jobs"] == []
+
+
+async def test_one_order_above_the_mark_still_waits_for_the_other(broker, db):
+    a, b = await _pair(db)
+    await _queue(a, b)
+    h2o = await _worker("cpu-h2o", ["h2o"])
+    hello = await _hello(broker, h2o, "h2o")
+    lease = await _lease(broker, h2o, hello["session"], "h2o")
+    [job] = lease["jobs"]
+    # 0.3 is below the pass mark but not the floor: whether it is a confident "no" needs both.
+    ab, ba = _scores(job, 0.3, 0.1)
+    r = await _post(broker, h2o, hello["session"], lease, job, [ab])
+    assert r.json()["job"] == "leased"
+    r = await _post(broker, h2o, hello["session"], lease, job, [ba])
+    assert r.json()["next"] == {"action": "decide", "outcome": "not_same"}
+    [decision] = await _decisions()
+    assert decision.scores["h2o"]["min"] == pytest.approx(0.1)
+
+
+async def test_a_recording_pipeline_scores_both_orders_however_low(broker, db):
+    a, b = await _pair(db)
+    await _queue(a, b, pipeline="audit", reason="manual")
+    h2o = await _worker("cpu-h2o", ["h2o"])
+    hello = await _hello(broker, h2o, "h2o")
+    lease = await _lease(broker, h2o, hello["session"], "h2o")
+    [job] = lease["jobs"]
+    assert "stop_below" not in job
+    ab, _ = _scores(job, 0.01, 0.01)
+    r = await _post(broker, h2o, hello["session"], lease, job, [ab])
+    assert r.json()["job"] == "leased"
+
+
 async def test_an_empty_queue_answers_no_lease(broker):
     h2o = await _worker("cpu-h2o", ["h2o"])
     hello = await _hello(broker, h2o, "h2o")

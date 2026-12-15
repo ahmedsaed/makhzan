@@ -1294,7 +1294,8 @@ class AiDecision(Base):
     settled it (the stage whose score fell below its threshold, or the last
     stage). `scores` keeps every stage's evidence, by stage name:
     {"h2o": {"model": "h2o", "model_version_id": 1, "ab": 0.91, "ba": 0.88,
-    "min": 0.88}, ...}. `state`:
+    "min": 0.88}, ...}; a stage settled "no" by one order (`pipelines.refuses_alone`)
+    holds that order alone, and its `min` is that score. `state`:
 
     - `standing`: the pair's decision in force, one per (pipeline, pair). It
       stays in force until the pair is scored again, with no timeout, even
