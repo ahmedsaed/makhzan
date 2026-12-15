@@ -102,7 +102,9 @@ makes the per-address limit act as the global one and puts that address in
 the audit log. `/activity` shows it after a login; if it is the gateway, set
 `"userland-proxy": false` in Docker's daemon.json or accept it. Pages send a strict
 Content-Security-Policy (scripts from the page's own origin only),
-`X-Frame-Options: DENY` and `Cache-Control: no-store`.
+`X-Frame-Options: DENY` and `Cache-Control: no-store`. Only the stylesheet and
+script, asked for as `?v=<mtime>` (which a deploy changes), are cached by the
+browser.
 
 **Audit.** Every action, logins (failed ones included) and logouts too, writes
 a row to `admin_actions`: who (`ADMIN_NAME`), from which address, what, the
@@ -125,7 +127,11 @@ search-index drift, blocked overrides, open AI flags, uncategorised listings
 and open reports. Then tiles (crawl, index, worker queue, review queue,
 reports, price observations, AI, products) and the API and broker health
 checks. There is no container list: reading Docker would need its socket, which
-is root on the host.
+is root on the host. The AI tile reads only the mode, queued jobs, workers and
+open flags (`data.ai_summary`, the same numbers as the AI view's), not the
+whole AI status, whose re-score and audit counts took seconds; the health
+checks and the worker-queue length are asked while the queries run. Nothing is
+cached: every number is read when the page loads.
 
 **Crawl.**
 - The **crawl-wide pause** (see below), with an optional note.

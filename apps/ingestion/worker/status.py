@@ -1539,7 +1539,9 @@ async def collect_index_drift(session) -> dict:
         if stats_key := os.getenv("MEILI_STATS_KEY"):
             import meilisearch
 
-            client = meilisearch.Client(os.getenv("MEILI_URL", "http://localhost:7700"), stats_key)
+            client = meilisearch.Client(
+                os.getenv("MEILI_URL", "http://localhost:7700"), stats_key, timeout=3
+            )
         else:
             client = get_client()
         # The client is synchronous: in a thread, so a slow Meilisearch never holds the
@@ -1599,7 +1601,7 @@ def collect_queue_depth() -> dict:
     try:
         import redis
 
-        client = redis.from_url(url, socket_connect_timeout=2)
+        client = redis.from_url(url, socket_connect_timeout=2, socket_timeout=2)
         return {"url": url, "queued": client.zcard("arq:queue"), "error": None}
     except Exception as exc:  # noqa: BLE001
         return {"url": url, "queued": None, "error": type(exc).__name__}
