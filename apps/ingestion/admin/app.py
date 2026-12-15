@@ -169,7 +169,12 @@ async def headers(request: Request, call_next: Callable[[Request], Awaitable[Res
     # same-origin, not no-referrer: under no-referrer browsers send `Origin: null`
     # on form posts, which the same-origin check must refuse.
     response.headers["Referrer-Policy"] = "same-origin"
-    response.headers["Cache-Control"] = "no-store"
+    if request.url.path.startswith("/static/") and request.query_params.get("v"):
+        # The pages ask for `?v=<mtime>`, which every deploy changes: kept by
+        # the browser instead of fetched again on every page.
+        response.headers["Cache-Control"] = "private, max-age=31536000, immutable"
+    else:
+        response.headers["Cache-Control"] = "no-store"
     return response
 
 
@@ -306,12 +311,21 @@ async def enqueue_admin_job(action_id: int) -> None:
         await redis.aclose()
 
 
-async def page(request: Request, template: str, view: str, context: dict, status_code=200):
+async def page(
+    request: Request,
+    template: str,
+    view: str,
+    context: dict,
+    status_code=200,
+    counts: dict | None = None,
+):
+    """Render a view with the nav; `counts` when the view already read them."""
     session = current_session(request)
     if session is None:
         return RedirectResponse("/login", status_code=303)
-    async with SessionLocal() as db:
-        counts = await data.nav_counts(db)
+    if counts is None:
+        async with SessionLocal() as db:
+            counts = await data.nav_counts(db)
     note = auth.unsign(request.cookies.get(FLASH_COOKIE), secret() or "")
     response = templates.TemplateResponse(
         request,
@@ -456,7 +470,7 @@ async def overview(request: Request):
     async with SessionLocal() as db:
         counts = await data.nav_counts(db)
         view = await data.overview(db, counts)
-    return await page(request, "overview.html", "status", {"o": view})
+    return await page(request, "overview.html", "status", {"o": view}, counts=counts)
 
 
 @app.get("/crawl", response_class=HTMLResponse)
