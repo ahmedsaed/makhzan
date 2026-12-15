@@ -418,16 +418,18 @@ async def _audit(session: AsyncSession, judges: dict) -> dict:
     orders, at the judge each job was queued at, one per pair and judge model
     (its latest job), and how many fell below each of that model's P12 counts.
     Kev's audit scores stay as they were when H2O replaced it (D25): the audit
-    re-scores nothing, so both models appear while Kev's last pairs stand."""
+    re-scores nothing, so both models appear while Kev's last pairs stand. `by_pipeline` is
+    the same per recording pipeline (one per department served: `audit`,
+    `audit:computer-hardware`)."""
     recording = [p.name for p in PIPELINES.values() if not p.decides]
     if not recording:
-        return {"scored": 0, "by_model": {}}
+        return {"scored": 0, "by_model": {}, "by_pipeline": {}}
     rows = (
         await session.execute(
             text(
                 """
             SELECT DISTINCT ON (j.listing_a, j.listing_b, v.model) v.model AS model,
-                   j.listing_a AS a, j.listing_b AS b, LEAST(sab.p, sba.p) AS low
+                   j.pipeline AS pipeline, j.listing_a AS a, j.listing_b AS b, LEAST(sab.p, sba.p) AS low
               FROM ai_jobs j
               JOIN ai_model_versions v ON v.id = j.model_version_id
               JOIN ai_scores sab ON sab.model_version_id = j.model_version_id
@@ -442,16 +444,22 @@ async def _audit(session: AsyncSession, judges: dict) -> dict:
         )
     ).all()
     by_model: dict[str, dict] = {}
+    by_pipeline: dict[str, dict[str, dict]] = {}
     for row in rows:
-        entry = by_model.setdefault(
-            row.model,
-            {"scored": 0, "below": [[limit, 0] for limit in AUDIT_BELOW.get(row.model, ())]},
-        )
-        entry["scored"] += 1
-        for band in entry["below"]:
-            band[1] += row.low < band[0]
+        for table in (by_model, by_pipeline.setdefault(row.pipeline, {})):
+            entry = table.setdefault(
+                row.model,
+                {"scored": 0, "below": [[limit, 0] for limit in AUDIT_BELOW.get(row.model, ())]},
+            )
+            entry["scored"] += 1
+            for band in entry["below"]:
+                band[1] += row.low < band[0]
     # Pairs, not scores: a pair both Kev and H2O audited counts once in the total.
-    return {"scored": len({(row.a, row.b) for row in rows}), "by_model": by_model}
+    return {
+        "scored": len({(row.a, row.b) for row in rows}),
+        "by_model": by_model,
+        "by_pipeline": by_pipeline,
+    }
 
 
 def _age(iso: str | None, now: datetime) -> str:
@@ -567,4 +575,13 @@ def format_text(data: dict) -> str:
             f"  audit {model:<6} {entry['scored']} rules-merged pairs scored; "
             + ", ".join(f"below {limit}: {count}" for limit, count in entry["below"])
         )
+    by_pipeline = a.get("by_pipeline") or {}
+    if len(by_pipeline) > 1:
+        # More than one department audited: each one's share, so one is never read for another.
+        for pipeline_name, models in sorted(by_pipeline.items()):
+            for model, entry in sorted(models.items()):
+                lines.append(
+                    f"    {pipeline_name} {model}: {entry['scored']} scored; "
+                    + ", ".join(f"below {limit}: {count}" for limit, count in entry["below"])
+                )
     return "\n".join(lines)

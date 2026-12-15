@@ -1,6 +1,6 @@
 """Import a locally scored AI backlog: its scores, then the decisions they make.
 
-    python -m worker.ai_import DIR [--dry-run | --verify] [--policy p2]
+    python -m worker.ai_import DIR [--dry-run | --verify] [--policy p2] [--pipeline match]
     python -m worker.ai import DIR ...            # the same, from the AI command
     ./makhzan ai import DIR ...                   # production (scripts/lib/ai_import.sh)
 
@@ -15,8 +15,8 @@ What it does, in order:
 
 1. **Checks every line against the code**: a JSON object; its model's version
    and weights revision are `policy.MODELS`'s (a missing weights revision or
-   `scored_at` is refused too); its prompt version is `prompt.PROMPT_VERSIONS`'s for a stage
-   of `match`; its hash version is `hashing.HASH_VERSION`; ids, hashes, `p`
+   `scored_at` is refused too); its prompt version is `prompts.PROMPT_VERSIONS`'s for a stage
+   of the pipeline the run was for (`--pipeline`, `match` by default); its hash version is `hashing.HASH_VERSION`; ids, hashes, `p`
    and `scored_at` are well formed, and its order agrees with `shown_as_a`.
    Any bad line refuses the whole import, naming its file and line: scores of
    another judge are not this judge's, whatever their numbers.
@@ -80,6 +80,15 @@ which is expected and counted. Exit 1 on any mismatch.
 
 `--policy` names the policy the run was approved under (`p2`); the import
 refuses to run when the code's active policy is another.
+
+`--pipeline` names the deciding pipeline the backlog was scored for: `match`
+(electronics, the default, as it always was) or another department's
+(`match:computer-hardware`). One import is one pipeline: a line whose stage is
+another pipeline's is refused, naming the pipeline it belongs to, and a
+pipeline that is not registered (its department is not in `policy.DOMAINS`)
+or that decides nothing (an audit) refuses the import before anything is read.
+Scores, judges, standing decisions and the decisions written are all that
+pipeline's.
 """
 
 from __future__ import annotations
@@ -98,7 +107,7 @@ from pathlib import Path
 from makhzan_schemas.ai import flow, triggers
 from makhzan_schemas.ai.decisions import REVOKED, STANDING
 from makhzan_schemas.ai.hashing import HASH_VERSION
-from makhzan_schemas.ai.pipelines import DECIDE, Stage, pipeline, transition
+from makhzan_schemas.ai.pipelines import DECIDE, DEFINED, PIPELINES, Stage, pipeline, transition
 from makhzan_schemas.ai.policy import ACTIVE, MODELS
 from makhzan_schemas.ai.render import Shown, load_shown, render
 from makhzan_schemas.db import SessionLocal
@@ -108,7 +117,7 @@ from sqlalchemy import func, select, tuple_
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
-#: The pipeline backlog pairs belong to.
+#: The pipeline backlog pairs belong to unless `--pipeline` names another: electronics'.
 PIPELINE = "match"
 #: Pairs per committed decision chunk (one advisory lock each).
 CHUNK = 500
@@ -221,9 +230,32 @@ class Report:
         }
 
 
-def _stages() -> dict[tuple[str, str], Stage]:
-    """The `match` stages by (model key, prompt variant)."""
-    return {(s.model, s.prompt): s for s in pipeline(PIPELINE).stages}
+def _stages(pipeline_name: str = PIPELINE) -> dict[tuple[str, str], Stage]:
+    """The pipeline's stages by (model key, prompt variant)."""
+    return {(s.model, s.prompt): s for s in pipeline(pipeline_name).stages}
+
+
+def check_pipeline(pipeline_name: str) -> None:
+    """Refuse a pipeline the import cannot write decisions for: one not registered (its
+    department is not served, `policy.DOMAINS`) or one that decides nothing (an audit)."""
+    if pipeline_name not in PIPELINES:
+        defined = DEFINED.get(pipeline_name)
+        why = (
+            f"its department {defined.domain!r} is not in policy.DOMAINS"
+            if defined is not None
+            else f"known: {sorted(PIPELINES)}"
+        )
+        raise ImportRefused(f"pipeline {pipeline_name!r} is not registered ({why})")
+    if not PIPELINES[pipeline_name].decides:
+        raise ImportRefused(f"pipeline {pipeline_name!r} decides nothing: only a match backlog")
+
+
+def _owner_of(model: str, variant: object) -> str | None:
+    """The defined pipeline with a stage reading `model` through `variant`, for the refusal."""
+    for p in DEFINED.values():
+        if p.decides and any(s.model == model and s.prompt == variant for s in p.stages):
+            return p.name
+    return None
 
 
 def _bytes(value: object, what: str, where: str) -> bytes:
@@ -257,11 +289,13 @@ def _time(value: object, where: str) -> datetime:
     return moment
 
 
-def parse_line(raw: object, where: str, file: str = "", number: int = 0) -> Line:
+def parse_line(
+    raw: object, where: str, file: str = "", number: int = 0, pipeline_name: str = PIPELINE
+) -> Line:
     """One line, checked against the registry; raises `ImportRefused`."""
     if not isinstance(raw, dict):
         raise ImportRefused(f"{where}: not a JSON object")
-    stages = _stages()
+    stages = _stages(pipeline_name)
     model = MODELS.get(raw.get("model"))  # type: ignore[arg-type]
     if model is None:
         raise ImportRefused(f"{where}: unknown model {raw.get('model')!r}")
@@ -277,8 +311,11 @@ def parse_line(raw: object, where: str, file: str = "", number: int = 0) -> Line
         )
     stage = stages.get((model.key, raw.get("prompt_variant")))
     if stage is None:
+        owner = _owner_of(model.key, raw.get("prompt_variant"))
+        hint = f" (it is {owner}'s: --pipeline {owner})" if owner else ""
         raise ImportRefused(
-            f"{where}: no {PIPELINE} stage reads {model.key} through {raw.get('prompt_variant')!r}"
+            f"{where}: no {pipeline_name} stage reads {model.key} through "
+            f"{raw.get('prompt_variant')!r}{hint}"
         )
     if raw.get("prompt_version") != stage.prompt_version:
         raise ImportRefused(
@@ -326,7 +363,7 @@ def parse_line(raw: object, where: str, file: str = "", number: int = 0) -> Line
     )
 
 
-def read_lines(directory: Path) -> list[Line]:
+def read_lines(directory: Path, pipeline_name: str = PIPELINE) -> list[Line]:
     """Every `scores-*.jsonl` line in `directory`, checked; refuses on the first bad one."""
     files = sorted(directory.glob("scores-*.jsonl"))
     if not files:
@@ -342,13 +379,15 @@ def read_lines(directory: Path) -> list[Line]:
                     raw = json.loads(text)
                 except json.JSONDecodeError:
                     raise ImportRefused(f"{where}: not JSON") from None
-                out.append(parse_line(raw, where, path.name, number))
+                out.append(parse_line(raw, where, path.name, number, pipeline_name))
     return out
 
 
-async def judges_for(session: AsyncSession) -> dict[str, int]:
-    """Each `match` stage's judge id, created as a stage creates it."""
-    return {s.name: await triggers.model_version_id(session, s) for s in pipeline(PIPELINE).stages}
+async def judges_for(session: AsyncSession, pipeline_name: str = PIPELINE) -> dict[str, int]:
+    """Each of the pipeline's stages' judge id, created as a stage creates it."""
+    return {
+        s.name: await triggers.model_version_id(session, s) for s in pipeline(pipeline_name).stages
+    }
 
 
 def fresh_lines(lines: Sequence[Line], shown: dict[uuid.UUID, Shown], report: Report) -> list[Line]:
@@ -510,16 +549,18 @@ async def store_scores(
 
 
 async def _standing(
-    session: AsyncSession, keys: Sequence[tuple[uuid.UUID, uuid.UUID]]
+    session: AsyncSession,
+    keys: Sequence[tuple[uuid.UUID, uuid.UUID]],
+    pipeline_name: str = PIPELINE,
 ) -> tuple[dict[tuple, AiDecision], set[tuple]]:
-    """Standing decisions, and pairs with a revoked one, among `keys`."""
+    """The pipeline's standing decisions, and pairs with a revoked one, among `keys`."""
     standing: dict[tuple, AiDecision] = {}
     revoked: set[tuple] = set()
     for start in range(0, len(keys), _LOOKUP):
         chunk = list(keys[start : start + _LOOKUP])
         rows = await session.scalars(
             select(AiDecision).where(
-                AiDecision.pipeline == PIPELINE,
+                AiDecision.pipeline == pipeline_name,
                 AiDecision.state.in_((STANDING, REVOKED)),
                 tuple_(AiDecision.listing_a, AiDecision.listing_b).in_(chunk),
             )
@@ -538,10 +579,15 @@ async def _steps(
     keys: Sequence[tuple[uuid.UUID, uuid.UUID]],
     shown: dict[uuid.UUID, Shown],
     all_judges: flow.Judges,
+    pipeline_name: str = PIPELINE,
 ) -> dict[tuple, tuple]:
-    """Each pair's (step, current scores) from what is stored now."""
-    current = await flow.scores_for(session, [(PIPELINE, a, b) for a, b in keys], shown, all_judges)
-    return {(a, b): (transition(PIPELINE, s.scores, ACTIVE), s) for (_, a, b), s in current.items()}
+    """Each pair's (step, current scores) in the pipeline from what is stored now."""
+    current = await flow.scores_for(
+        session, [(pipeline_name, a, b) for a, b in keys], shown, all_judges
+    )
+    return {
+        (a, b): (transition(pipeline_name, s.scores, ACTIVE), s) for (_, a, b), s in current.items()
+    }
 
 
 def _check_policy(policy: str) -> None:
@@ -583,16 +629,18 @@ async def import_scores(
     policy: str = "p2",
     chunk: int = CHUNK,
     log=print,
+    pipeline_name: str = PIPELINE,
 ) -> Report:
     """Steps 1 to 5 of the module docstring; `dry_run` rolls back and writes no decision."""
     _check_policy(policy)
-    lines = read_lines(directory)
+    check_pipeline(pipeline_name)
+    lines = read_lines(directory, pipeline_name)
     report = Report(lines=len(lines))
     keys = sorted({line.pair for line in lines})
     report.pairs = len(keys)
     log(f"{len(lines)} lines, {len(keys)} pairs: all match the code's judges")
     async with SessionLocal() as session:
-        judges = await judges_for(session)
+        judges = await judges_for(session, pipeline_name)
         all_judges = await flow.current_judges(session)
         shown = await load_shown(session, {x for key in keys for x in key})
         fresh = fresh_lines(lines, shown, report)
@@ -604,8 +652,8 @@ async def import_scores(
         await store_scores(session, fresh, judges, report)
         overrides = await load_overrides(session)
         excluded = await outside_ai(session, {x for key in keys for x in key})
-        steps = await _steps(session, keys, shown, all_judges)
-        standing, revoked = await _standing(session, keys)
+        steps = await _steps(session, keys, shown, all_judges, pipeline_name)
+        standing, revoked = await _standing(session, keys, pipeline_name)
         report.revoked_pairs = len(revoked)
         settled = []
         for key in keys:
@@ -641,15 +689,15 @@ async def import_scores(
             # What `flow.advance` does for a pair it decides, counted per pair.
             batch_shown = await load_shown(session, {x for key in batch for x in key})
             current = await flow.scores_for(
-                session, [(PIPELINE, a, b) for a, b in batch], batch_shown, all_judges
+                session, [(pipeline_name, a, b) for a, b in batch], batch_shown, all_judges
             )
             for a, b in batch:
-                scores = current.get((PIPELINE, a, b))
-                step = transition(PIPELINE, scores.scores, ACTIVE) if scores else None
+                scores = current.get((pipeline_name, a, b))
+                step = transition(pipeline_name, scores.scores, ACTIVE) if scores else None
                 if step is None or step.action != DECIDE:
                     _not_decided(report, step)  # changed since it was planned
                     continue
-                row = await flow.write_decision(session, PIPELINE, a, b, step, scores)
+                row = await flow.write_decision(session, pipeline_name, a, b, step, scores)
                 if row is flow.BLOCKED:
                     report.blocked_by_revocation += 1
                 elif row is None:
@@ -670,15 +718,16 @@ def _from_file(extra: dict | None, scored_at: datetime | None, line: Line) -> bo
     return line.scored_at is None or scored_at == line.scored_at
 
 
-async def verify(directory: Path, *, policy: str = "p2") -> Report:
+async def verify(directory: Path, *, policy: str = "p2", pipeline_name: str = PIPELINE) -> Report:
     """What `--verify` checks; changes nothing."""
     _check_policy(policy)
-    lines = read_lines(directory)
+    check_pipeline(pipeline_name)
+    lines = read_lines(directory, pipeline_name)
     report = Report(lines=len(lines))
     keys = sorted({line.pair for line in lines})
     report.pairs = len(keys)
     async with SessionLocal() as session:
-        judges = await judges_for(session)
+        judges = await judges_for(session, pipeline_name)
         all_judges = await flow.current_judges(session)
         shown = await load_shown(session, {x for key in keys for x in key})
         fresh = fresh_lines(lines, shown, report)
@@ -698,8 +747,8 @@ async def verify(directory: Path, *, policy: str = "p2") -> Report:
                 report.held_before_import_p_differs += 1
         overrides = await load_overrides(session)
         excluded = await outside_ai(session, {x for key in keys for x in key})
-        steps = await _steps(session, keys, shown, all_judges)
-        standing, revoked = await _standing(session, keys)
+        steps = await _steps(session, keys, shown, all_judges, pipeline_name)
+        standing, revoked = await _standing(session, keys, pipeline_name)
         report.revoked_pairs = len(revoked)
         for key in keys:
             if overrides.kind(*key) is not None:
@@ -717,7 +766,7 @@ async def verify(directory: Path, *, policy: str = "p2") -> Report:
             if row is None:
                 evidence = {n: {**scores.evidence[n], "min": low} for n, low in step.mins}
                 if key in revoked and await flow.revocation_stands(
-                    session, PIPELINE, key[0], key[1], evidence
+                    session, pipeline_name, key[0], key[1], evidence
                 ):
                     report.blocked_by_revocation += 1
                 else:
@@ -753,14 +802,25 @@ def add_arguments(parser: argparse.ArgumentParser) -> None:
     mode.add_argument("--dry-run", action="store_true", help="report, then roll back")
     mode.add_argument("--verify", action="store_true", help="check what is stored; change nothing")
     parser.add_argument("--policy", default="p2", help="the policy the run was approved under")
+    parser.add_argument(
+        "--pipeline",
+        default=PIPELINE,
+        help="the deciding pipeline the run was scored for (match: electronics; "
+        "match:computer-hardware, ...)",
+    )
 
 
 async def main(args: argparse.Namespace) -> int:
     try:
         if args.verify:
-            report = await verify(args.directory, policy=args.policy)
+            report = await verify(args.directory, policy=args.policy, pipeline_name=args.pipeline)
         else:
-            report = await import_scores(args.directory, dry_run=args.dry_run, policy=args.policy)
+            report = await import_scores(
+                args.directory,
+                dry_run=args.dry_run,
+                policy=args.policy,
+                pipeline_name=args.pipeline,
+            )
     except ImportRefused as refused:
         print(f"refused: {refused}", file=sys.stderr)
         return 2
