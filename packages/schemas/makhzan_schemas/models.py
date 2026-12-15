@@ -213,6 +213,12 @@ class Listing(TimestampMixin, Base):
         Index("ix_listing_source_first_seen", "source", "first_seen_at"),
         Index("ix_listing_supplier_url", "supplier_id", "source_url"),
         Index("ix_listing_supplier_title", "supplier_id", func.lower(text("title_en"))),
+        # The few listings an AI decision linked: the admin's AI merges in effect.
+        Index(
+            "ix_listing_matched_ai_decision",
+            "matched_ai_decision_id",
+            postgresql_where=text("matched_ai_decision_id IS NOT NULL"),
+        ),
         CheckConstraint(
             "matched_via IS NULL OR matched_via IN ('rules', 'ai')", name="ck_listing_matched_via"
         ),
@@ -1254,6 +1260,8 @@ class AiScore(Base):
         CheckConstraint("p >= 0 AND p <= 1", name="ck_ai_score_p"),
         UniqueConstraint("model_version_id", "request_sha256", name="uq_ai_score_request"),
         Index("ix_ai_score_pair", "listing_a", "listing_b"),
+        # The AI status's last 24 hours and 7 days of scores.
+        Index("ix_ai_score_scored_at", "scored_at"),
     )
 
     id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)

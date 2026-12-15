@@ -38,6 +38,7 @@ from makhzan_schemas.ai import flow
 from makhzan_schemas.ai.mode import MODES, ai_mode, set_ai_mode
 from makhzan_schemas.ai.policy import ACTIVE as ACTIVE_POLICY
 from makhzan_schemas.ai.policy import MODELS
+from makhzan_schemas.ai.status import forget_rescore_due
 from makhzan_schemas.db import SessionLocal
 from makhzan_schemas.models import AdminAction, Source
 from sqlalchemy import select
@@ -902,6 +903,7 @@ async def ai_decision_revoke(request: Request, decision_id: int):
             )
         await audit(db, request, "ai.decision.revoke", str(decision_id), {"note": note})
         await db.commit()
+    forget_rescore_due()
     return back(
         "/ai",
         f"Revoked #{decision_id}; {cancelled} queued job(s) cancelled. The next regroup undoes "

@@ -27,9 +27,10 @@
 from __future__ import annotations
 
 import statistics
+import time
 from datetime import datetime, timedelta
 
-from sqlalchemy import and_, func, or_, select, text
+from sqlalchemy import and_, case, func, or_, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
 
@@ -106,7 +107,21 @@ def _window_seconds(window: str | None) -> int | None:
     return seconds if seconds > 0 else seconds + 86400
 
 
-async def collect(session: AsyncSession) -> dict:
+#: The last `_rescore_due` a caller allowed to be reused, by the judges it was read at:
+#: `{judges: (time.monotonic() when read, counts)}`. Empty unless `rescore_max_age` is given.
+_RESCORE_MEMO: dict[tuple, tuple[float, dict]] = {}
+
+
+def forget_rescore_due() -> None:
+    """Drop the reused `rescore_due`, so the next `collect` reads it again."""
+    _RESCORE_MEMO.clear()
+
+
+async def collect(session: AsyncSession, *, rescore_max_age: float = 0.0) -> dict:
+    """Everything above, read now, except `rescore_due` when `rescore_max_age` is given:
+    then the counts read within that many seconds at the same judges are reused (the
+    dashboard's AI view, which reloads often; reading them walks every standing decision).
+    The CLI and the broker give none, and read everything every time."""
     now: datetime = await session.scalar(select(func.now()))
     versions = {row.id: row for row in await session.scalars(select(AiModelVersion))}
     current_judge: dict[tuple[str, str], int | None] = {}
@@ -301,7 +316,7 @@ async def collect(session: AsyncSession) -> dict:
             entry["blocked"][label] = entry["blocked"].get(label, 0) + count
     checked = await effects_checked_at(session)
 
-    rescore = await _rescore_due(session, current_judge)
+    rescore = await _rescore_due_reused(session, current_judge, rescore_max_age)
     audit = await _audit(session, current_judge)
     return {
         "at": now.isoformat(),
@@ -333,6 +348,20 @@ async def collect(session: AsyncSession) -> dict:
     }
 
 
+async def _rescore_due_reused(session: AsyncSession, judges: dict, max_age: float) -> dict:
+    """`_rescore_due`, or its counts read less than `max_age` seconds ago at the same judges."""
+    if max_age <= 0:
+        return await _rescore_due(session, judges)
+    key = tuple(sorted(judges.items()))
+    read = _RESCORE_MEMO.get(key)
+    if read is not None and time.monotonic() - read[0] < max_age:
+        return dict(read[1])
+    counts = await _rescore_due(session, judges)
+    _RESCORE_MEMO.clear()
+    _RESCORE_MEMO[key] = (time.monotonic(), dict(counts))
+    return counts
+
+
 async def _rescore_due(session: AsyncSession, judges: dict) -> dict:
     """Standing decisions whose text (by `ai_listing_state`) or a stage's
     judge changed, and what is being done about them (P6: no timeout)."""
@@ -342,6 +371,13 @@ async def _rescore_due(session: AsyncSession, judges: dict) -> dict:
         AiDecision.content_sha256_a.is_distinct_from(sa.content_sha256),
         AiDecision.content_sha256_b.is_distinct_from(sb.content_sha256),
     )
+    # The hashes are read only where D30 may keep the decision (its text changed, and it is
+    # not a "same"); elsewhere they are never looked at, and are most of the rows' bytes.
+    checkable = and_(changed, AiDecision.outcome != SAME_OUTCOME)
+
+    def only_checkable(column):
+        return case((checkable, column), else_=None)
+
     rows = (
         await session.execute(
             select(
@@ -351,10 +387,10 @@ async def _rescore_due(session: AsyncSession, judges: dict) -> dict:
                 AiDecision.scores,
                 changed,
                 AiDecision.outcome,
-                AiDecision.content_sha256_a,
-                sa.content_sha256,
-                AiDecision.content_sha256_b,
-                sb.content_sha256,
+                only_checkable(AiDecision.content_sha256_a),
+                only_checkable(sa.content_sha256),
+                only_checkable(AiDecision.content_sha256_b),
+                only_checkable(sb.content_sha256),
             )
             .join(sa, sa.listing_id == AiDecision.listing_a)
             .join(sb, sb.listing_id == AiDecision.listing_b)
@@ -364,13 +400,16 @@ async def _rescore_due(session: AsyncSession, judges: dict) -> dict:
         )
     ).all()
     # D30: a "not same" whose text changes only added information is not due for its text.
+    # `kept_by_rule` reads the maps of the sides whose hash moved, so only those are loaded.
     maps = await content_fields.load(
         session,
         (
             h
             for row in rows
             if row[4] and row[5] != SAME_OUTCOME
-            for h in (row[6], row[7], row[8], row[9])
+            for decided, now in ((row[6], row[7]), (row[8], row[9]))
+            if decided != now
+            for h in (decided, now)
         ),
     )
     due = []
@@ -393,23 +432,37 @@ async def _rescore_due(session: AsyncSession, judges: dict) -> dict:
             due.append((pipeline_name, a, b))
     if not due:
         return {"due": 0, "open_job": 0, "dead_job": 0, "no_job": 0, "kept_by_rule": kept}
-    jobs = await session.execute(
-        select(AiJob.pipeline, AiJob.listing_a, AiJob.listing_b, AiJob.status).where(
-            AiJob.status.in_(("queued", "leased", "dead"))
+    # Each due pair's open or dead job, looked up by pair (`ix_ai_job_pair`), not every open
+    # job read: the queue holds hundreds of thousands, nearly all of pairs not due here.
+    pipelines, firsts, seconds = (list(column) for column in zip(*due, strict=True))
+    open_job, dead_job = (
+        await session.execute(
+            text(
+                """
+            SELECT count(*) FILTER (WHERE j.open) AS open_job,
+                   count(*) FILTER (WHERE j.dead AND NOT j.open) AS dead_job
+              FROM unnest(CAST(:pipelines AS text[]), CAST(:firsts AS uuid[]),
+                          CAST(:seconds AS uuid[])) AS due(pipeline, a, b)
+             CROSS JOIN LATERAL (
+                   SELECT coalesce(bool_or(status IN ('queued', 'leased')), false) AS open,
+                          coalesce(bool_or(status = 'dead'), false) AS dead
+                     FROM ai_jobs
+                    WHERE listing_a = due.a AND listing_b = due.b
+                      AND pipeline = due.pipeline
+                      AND status IN ('queued', 'leased', 'dead')
+                   ) AS j
+            """
+            ),
+            {"pipelines": pipelines, "firsts": firsts, "seconds": seconds},
         )
-    )
-    status_of: dict[tuple, set[str]] = {}
-    for pipeline_name, a, b, status in jobs:
-        status_of.setdefault((pipeline_name, a, b), set()).add(status)
-    out = {"due": len(due), "open_job": 0, "dead_job": 0, "no_job": 0, "kept_by_rule": kept}
-    for key in due:
-        seen = status_of.get(key, set())
-        if seen & {"queued", "leased"}:
-            out["open_job"] += 1
-        elif "dead" in seen:
-            out["dead_job"] += 1
-        else:
-            out["no_job"] += 1
+    ).one()
+    out = {
+        "due": len(due),
+        "open_job": open_job,
+        "dead_job": dead_job,
+        "no_job": len(due) - open_job - dead_job,
+        "kept_by_rule": kept,
+    }
     return out
 
 

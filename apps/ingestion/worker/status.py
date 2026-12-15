@@ -1542,7 +1542,9 @@ async def collect_index_drift(session) -> dict:
             client = meilisearch.Client(os.getenv("MEILI_URL", "http://localhost:7700"), stats_key)
         else:
             client = get_client()
-        stats = client.index(INDEX_NAME).get_stats()
+        # The client is synchronous: in a thread, so a slow Meilisearch never holds the
+        # admin dashboard's event loop (and every other page with it).
+        stats = await asyncio.to_thread(client.index(INDEX_NAME).get_stats)
         indexed = stats.number_of_documents
     except Exception as exc:  # noqa: BLE001 — status must not fail because search is down
         return {"products": product_count, "indexed": None, "error": type(exc).__name__}
@@ -1565,12 +1567,12 @@ async def index_drift(session) -> None:
     print(f"  products in db: {data['products']}   indexed: {data['indexed']}   {verdict}")
 
 
-async def collect_ai_matching(session) -> dict:
+async def collect_ai_matching(session, *, rescore_max_age: float = 0.0) -> dict:
     """`makhzan_schemas.ai.status.collect`, or `{"error": ...}` if it could not be read."""
     try:
         from makhzan_schemas.ai.status import collect
 
-        return await collect(session)
+        return await collect(session, rescore_max_age=rescore_max_age)
     except Exception as exc:  # noqa: BLE001 - status must not fail on one section
         await session.rollback()
         return {"error": f"{type(exc).__name__}: {exc}"}

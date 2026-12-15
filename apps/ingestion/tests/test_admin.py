@@ -714,6 +714,23 @@ async def test_revoking_a_decision_from_the_review_list(queued):
     assert len(refused) == 2  # no note, then a decision already revoked
 
 
+async def test_the_ai_view_reuses_rescores_due_until_a_decision_is_revoked(queued):
+    from makhzan_schemas.ai import status as ai_status
+
+    decision_id = await _decision()
+    ai_status.forget_rescore_due()
+    try:
+        async with _client() as client:
+            csrf = await _session(client)
+            assert (await client.get("/ai")).status_code == 200
+            assert ai_status._RESCORE_MEMO  # read once, kept for the next minute
+            note = {"csrf": csrf, "note": "a bracket, not the sensor"}
+            await client.post(f"/ai/decisions/{decision_id}/revoke", data=note)
+            assert not ai_status._RESCORE_MEMO  # read again on the next view
+    finally:
+        ai_status.forget_rescore_due()
+
+
 async def test_redecide_is_a_dry_run(queued):
     decision_id = await _decision()
     async with _client() as client:

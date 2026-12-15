@@ -711,6 +711,10 @@ async def overrides_view(session) -> dict:
 # --------------------------------------------------------------------------- #
 
 MERGES_LIMIT = 40
+#: Seconds the AI view reuses its "re-scores due" counts (`collect`'s `rescore_max_age`):
+#: they walk every standing decision, and move only as workers finish jobs. Revoking a
+#: decision here reads them again at once.
+RESCORE_MAX_AGE = 60.0
 
 
 async def ai_merges(session) -> list[dict]:
@@ -800,7 +804,7 @@ def _spark(daily: dict[str, int], now: datetime) -> dict:
 
 
 async def ai_view(session) -> dict:
-    data = await status.collect_ai_matching(session)
+    data = await status.collect_ai_matching(session, rescore_max_age=RESCORE_MAX_AGE)
     flags = list(
         await session.scalars(
             select(AiFlag).where(AiFlag.status == "open").order_by(AiFlag.id.desc()).limit(50)

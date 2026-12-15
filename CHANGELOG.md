@@ -51,6 +51,17 @@ This file starts at `1.0.0`. Everything before it is in the git history and
 
 ### Changed
 
+- **The admin's AI view loads in a fraction of the time.** Measured against a production
+  backup with a queue of about 320k jobs: 2.9 s a view before, 1.8 s when its counts are
+  read and 0.18 s otherwise. "Re-scores due" (`makhzan_schemas.ai.status`, also
+  `./makhzan ai status`) read every open job to tell which due pairs had one; it now looks
+  those pairs' jobs up by pair, and loads content hashes and field maps only where D30 may
+  keep a decision. The counts and the status text are unchanged (tested against the
+  previous code). The dashboard reuses them for up to a minute, and forgets them when a
+  decision is revoked there. Two small indexes (migration `daf2573fc854`, built
+  concurrently): `ai_scores(scored_at)` for the 24-hour and 7-day score counts, and the
+  listings an AI decision linked, for the AI merges. The search index's stats are asked
+  in a thread, so a slow Meilisearch no longer holds every page.
 - **Computer hardware has its own AI pass marks (policy p3).** Its second
   judge passes at 0.92 instead of 0.95; the first stays at 0.578. Electronics
   is unchanged: its decisions replay identically under the old and new policy.
