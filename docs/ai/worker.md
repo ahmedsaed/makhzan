@@ -45,7 +45,10 @@ slim `worker-llamacpp` image.
   historical label. Each score records what served it in `extra.serving` (backend, build, and the
   configured `llamacpp_image`).
 - **Scoring.** The worker posts the approved payload to `POST /v1/systemone`, one request per
-  call, in the order the broker sent them, and reads `answers.same.noul`.
+  call, in the order the broker sent them, and reads `answers.same.noul`. A job of a deciding
+  stage carries `stop_below` (`broker-api.md` §3.2): after an order scored below it, the worker
+  scores no more of that job and posts what it has as finished; the broker counts the job done
+  and the pair refused. A recording stage's job (the audit) is always scored in full.
   - **H2O** bakes in a temperature of 0.8, which the worker undoes (`judges.uncalibrate`), so the
     score is raw P(yes), the scale of the policy's 0.578 (and of Kev's 0.8, whose GGUF baked in
     2.406).

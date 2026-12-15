@@ -63,9 +63,48 @@ def test_pplx_at_its_threshold_decides_same_and_below_not_same():
     assert (no.outcome, no.decided_by) == (NOT_SAME, "pplx")
 
 
-def test_one_reading_order_settles_nothing_not_even_a_no():
-    assert decide("match", {"h2o": _orders(0.01, None)}).stage == "h2o"
+def test_one_reading_order_never_says_yes():
     assert decide("match", {"h2o": _orders(0.9, 0.9), "pplx": _orders(None, 0.99)}).stage == "pplx"
+    assert decide("match", {"h2o": _orders(0.99, None)}).stage == "h2o"
+
+
+def test_one_order_below_the_mark_settles_a_deciding_stage_as_no():
+    # H2O's mark is the lower of its pass mark (0.578) and its confident-no floor (0.19).
+    assert pipelines.refuses_alone("match", pipelines.PIPELINES["match"].stage("h2o")) == 0.19
+    assert pipelines.refuses_alone("match", pipelines.PIPELINES["match"].stage("pplx")) == 0.95
+    step = decide("match", {"h2o": _orders(0.01, None)})
+    assert (step.action, step.outcome, step.decided_by) == (DECIDE, NOT_SAME, "h2o")
+    assert step.mins == (("h2o", 0.01),)
+    step = decide("match", {"h2o": _orders(0.9, 0.9), "pplx": _orders(0.5, None)})
+    assert (step.outcome, step.decided_by, dict(step.mins)) == (
+        NOT_SAME,
+        "pplx",
+        {"h2o": 0.9, "pplx": 0.5},
+    )
+
+
+def test_one_order_between_the_floor_and_the_pass_mark_waits_for_the_other():
+    # 0.3 refuses the pair, but whether it is a confident "no" (below 0.19) needs both.
+    assert decide("match", {"h2o": _orders(0.3, None)}).stage == "h2o"
+    assert decide("match", {"h2o": _orders(None, 0.3)}).stage == "h2o"
+
+
+def test_one_order_decides_exactly_what_both_would():
+    # Over a grid of both orders: whenever one order alone settles the stage, the outcome,
+    # the deciding stage and the confident-no evidence (below the floor) match both orders'.
+    grid = [x / 20 for x in range(21)]
+    for ab in grid:
+        for ba in grid:
+            both = decide("match", {"h2o": _orders(ab, ba)})
+            alone = decide("match", {"h2o": _orders(ab, None)})
+            if alone.action == DECIDE:
+                assert (alone.outcome, alone.decided_by) == (both.outcome, both.decided_by)
+                assert (alone.mins[0][1] < 0.19) == (both.mins[0][1] < 0.19)
+
+
+def test_a_recording_pipeline_needs_both_orders():
+    assert transition("audit", {"h2o": _orders(0.01, None)}).stage == "h2o"
+    assert pipelines.refuses_alone("audit", pipelines.PIPELINES["audit"].stage("h2o")) is None
 
 
 def test_the_audit_records_h2o_and_decides_nothing():

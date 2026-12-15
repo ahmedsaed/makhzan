@@ -745,10 +745,13 @@ class Worker:
 
     def _process_job(self, judge: judges.Judge, key: str, lease_id: str, job: dict) -> bool:
         """Score one job's requests in the order the broker sent them, then submit.
+        A deciding stage's job carries `stop_below`: an order scored below it settles the
+        job as "no", so the rest are not scored (the broker counts the job done).
         False when the session stopped before the job was finished (it stays held, and
         goes back with the rest of the lease)."""
         job_id = job["job_id"]
         requests = job.get("requests") or []
+        stop_below = job.get("stop_below")
         if not requests:  # the contract says a job never carries zero orders; never hold one
             self._release(lease_id, [job_id], "error", "the job carried no requests")
             return True
@@ -823,6 +826,9 @@ class Worker:
                 }
             )
             log.info("job %s %s: %.4f in %.1f s", job_id, req.get("order"), p, seconds)
+            if stop_below is not None and p < stop_below:
+                # This order alone refuses the pair: the next would only lower its score.
+                break
         if self._lost(lease_id, job_id):
             for s in scores:
                 log.warning(

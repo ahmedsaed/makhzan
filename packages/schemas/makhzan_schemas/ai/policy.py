@@ -66,7 +66,9 @@ DOMAINS: tuple[str, ...] = ("electronics",)
 #: join. Kev's 0.05 (owner, P14) still reads the Kev scores standing decisions carry until they are
 #: re-scored. H2O's 0.19 blocks the same share of the labelled Phase E "not same" pairs as Kev's
 #: 0.05 (358 of 463, 77.3%) while blocking fewer labelled "same" ones (12 vs 16): confirmed by
-#: the owner, 2026-11-27 (decision-review.md, D25).
+#: the owner, 2026-11-27 (decision-review.md, D25). It also bounds where one reading order
+#: settles a deciding stage alone (`pipelines.refuses_alone`, P11 as amended 2026-12-15): below
+#: the floor, so a decision made from one order is a confident "no" exactly when both would be.
 JUDGE_FLOORS: dict[str, float] = {"h2o": 0.19, "kev": 0.05}
 
 #: Kev-4B's weights on the Hub, pinned (the revision the CPU and GPU images load).

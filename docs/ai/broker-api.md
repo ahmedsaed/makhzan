@@ -20,7 +20,8 @@ worker, stored as sha256 (P3); no shadow period: the mode is `off` until the
 owner sets it `live`, after reviewing the backlog's groupings on a local copy
 (P4); content hash per listing (P5); a decision stays until re-scored (P6);
 named policies in code (P7); separate model and prompt versions (P8); both
-reading orders always (P11). **There are no host slots or host groups**: the
+reading orders (P11), except where one order alone refuses a deciding stage
+(§3.2, `stop_below`). **There are no host slots or host groups**: the
 broker treats every worker the same, and each worker's own configuration
 decides what it runs and when. And the design is extensible: pipelines are
 data, so a new model, prompt or pipeline changes the registry, not the broker
@@ -32,7 +33,8 @@ or the worker.
 triggers (producers)           broker (generic)                 workers (generic per model key)
   candidates -> "match"  --->  ai_jobs (pipeline, stage)  <----  lease: jobs whose stage's model
   audit      -> "audit"          |                               is one of my model keys
-  rescore    -> same pipeline    |  results  ---------------->   score both orders, POST results
+  rescore    -> same pipeline    |  results  ---------------->   score the orders (stop early below
+                                 |                               `stop_below`), POST results
                                  v
                        pipelines.transition(pipeline, scores, policy)
                          SCORE  -> enqueue the next stage
@@ -210,8 +212,17 @@ writes decisions, so the backlog can be scored while the mode is off.
                "requests": [
                  {"order": "ab", "request_sha256": "9d…", "payload": {"state": "[LISTING A]\nTitle: …",
                   "questions": {"same": {"type": "noul", "instructions": "You compare two product listings …"}}}},
-                 {"order": "ba", "request_sha256": "41…", "payload": {"…": "…"}}]}]}
+                 {"order": "ba", "request_sha256": "41…", "payload": {"…": "…"}}],
+               "stop_below": 0.19}]}
 ```
+
+- **`stop_below`** (2026-12-15, owner): a job of a deciding stage carries the score below
+  which one order settles it as "no" (`pipelines.refuses_alone`): the stage's pass mark,
+  or its model's confident-no floor (P14, `policy.JUDGE_FLOORS`) where that is lower, so
+  one order decides exactly what both would have, confident "no" included. The worker
+  scores the orders as sent and stops after one scored below it; it posts that one and the
+  job is done. A recording stage's job (the audit) has no `stop_below`: its statistics
+  read both orders. A worker that ignores the field scores every order, as before.
 
 - **The session's own model only**: a lease for a model the session did
   not say hello for is `409 {"error": "wrong_model", "model": "…",
@@ -264,8 +275,8 @@ writes decisions, so the backlog can be scored while the mode is off.
   text the scores will be about.
 - **Freshness by request hash.** A job carries only the orders whose
   (judge, request hash) has no score in `ai_scores`. **A job never carries
-  zero orders**: one whose two requests are both already scored is not leased
-  at all; it is set `done` and handed to the transition (§3.4) in the same
+  zero orders**: one whose two requests are both already scored, or that has one
+  order scored below its `stop_below`, is not leased at all; it is set `done` and handed to the transition (§3.4) in the same
   transaction, then the next job is considered.
 - **Eligibility is re-checked** before a job is handed out; if any fails the
   job is set `cancelled` (with `last_error` saying why) and skipped: both
@@ -336,7 +347,7 @@ worker drops the lost jobs after finishing its current request.
 ```
 
 `job` is `leased` while the job still owes an order (then `next` is null),
-`done` once both orders are scored. `next` is what the transition did:
+`done` once both orders are scored, or one below the job's `stop_below`. `next` is what the transition did:
 `{"action": "score", "stage": …}`, `{"action": "decide", "outcome": "same" |
 "not_same"}`, `{"action": "record"}`, or `{"action": "blocked"}` when a
 person's revocation keeps the decision from being written (below). The job
@@ -364,8 +375,11 @@ with the job's lease-time `content_sha256_a` / `_b`, device, dtype and threads:
   POST is stored;
 - `p` must be a JSON number in [0, 1]; anything else (out of range, `true`/`false`, a string, `null`) is `422`.
 
-A job is `done` when both of its requests have a score under its judge,
-whoever submitted them.
+A job is `done` when both of its requests have a score under its judge, or
+one has a score below its `stop_below`, whoever submitted them. The transition
+(`pipelines.transition`) reads such a stage as decided "no" by that one order;
+the decision's evidence then holds that order's score alone (its `min` is that
+score), and no order ever decides "yes" alone.
 
 **The generic result handling** (one function, `flow.on_scores`, in the same
 transaction as the insert; nothing in it names a model or a stage):

@@ -30,7 +30,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from makhzan_schemas.ai import flow, triggers
 from makhzan_schemas.ai.decisions import STANDING
 from makhzan_schemas.ai.mode import LIVE, ai_mode
-from makhzan_schemas.ai.pipelines import PIPELINES, SAME, stages_for_models
+from makhzan_schemas.ai.pipelines import PIPELINES, SAME, refuses_alone, stages_for_models
 from makhzan_schemas.ai.policy import MODELS
 from makhzan_schemas.ai.render import load_shown, render
 from makhzan_schemas.enums import ListingStatus
@@ -539,14 +539,19 @@ async def _render_owed(session: AsyncSession, job: AiJob, a, b) -> list[dict]:
     rendered = render(stage, a, b)
     job.request_sha256 = rendered.hex()
     job.content_sha256_a, job.content_sha256_b = a.content_sha256, b.content_sha256
-    scored = set(
-        await session.scalars(
-            select(AiScore.request_sha256).where(
+    found = (
+        await session.execute(
+            select(AiScore.request_sha256, AiScore.p).where(
                 AiScore.model_version_id == job.model_version_id,
                 AiScore.request_sha256.in_(list(rendered.sha256.values())),
             )
         )
-    )
+    ).all()
+    scored = {digest for digest, _ in found}
+    mark = stop_below(job)
+    if mark is not None and any(p < mark for _, p in found):
+        # One order already refuses the stage alone: the other is not owed.
+        return []
     return [
         {
             "order": order,
@@ -569,6 +574,9 @@ def _lease_answer(lease_id: uuid.UUID, expires: datetime, taken: list[_Ready]) -
                 .stage(ready.job.stage)
                 .prompt_version,
                 "requests": ready.requests,
+                # A deciding stage's job: an order scored below this settles it as "no",
+                # so the worker stops there and does not score the next (absent: score all).
+                **({"stop_below": mark} if (mark := stop_below(ready.job)) is not None else {}),
             }
             for ready in taken
         ],
@@ -767,6 +775,30 @@ async def _scored(session: AsyncSession, job: AiJob, digests: list[bytes]) -> se
     )
 
 
+def stop_below(job: AiJob) -> float | None:
+    """The score below which one of the job's orders settles it as "no", so its other order
+    is not scored (`pipelines.refuses_alone`); None for a recording pipeline's job."""
+    p = PIPELINES[job.pipeline]
+    return refuses_alone(p.name, p.stage(job.stage))
+
+
+async def _finished(session: AsyncSession, job: AiJob, digests: list[bytes]) -> bool:
+    """Whether the job needs no more scores: both orders scored under its judge, or one
+    scored below `stop_below` (the other could only lower the pair's score)."""
+    rows = (
+        await session.execute(
+            select(AiScore.request_sha256, AiScore.p).where(
+                AiScore.model_version_id == job.model_version_id,
+                AiScore.request_sha256.in_(digests),
+            )
+        )
+    ).all()
+    if len({digest for digest, _ in rows}) == len(set(digests)):
+        return True
+    mark = stop_below(job)
+    return mark is not None and any(p < mark for _, p in rows)
+
+
 async def results(session: AsyncSession, worker: AiWorker, body: dict, now: datetime) -> dict:
     """Store one job's scores, idempotent on the request hash, then take the
     pair one step on (§3.4)."""
@@ -825,7 +857,7 @@ async def results(session: AsyncSession, worker: AiWorker, body: dict, now: date
         accepted += inserted is not None
     await session.flush()
     both = [bytes.fromhex(h) for h in rendered.values()]
-    if len(await _scored(session, job, both)) < len(set(both)):
+    if not await _finished(session, job, both):
         return {
             "accepted": accepted,
             "duplicate": len(scores) - accepted,

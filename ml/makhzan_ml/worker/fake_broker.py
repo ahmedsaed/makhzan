@@ -16,7 +16,8 @@ answers it (`app.broker.main` in apps/api):
 - heartbeats that extend every live lease named and answer 409 lease_lost (with the lost
   `job_ids` and `lease_ids`) when a named lease or job is no longer held;
 - results that are idempotent on the request hash (a retry after the job is done is a
-  200 counted duplicate), `job` "leased" until both orders are scored, then "done" with
+  200 counted duplicate), `job` "leased" until both orders are scored (or one below the
+  job's `stop_below`), then "done" with
   `next`; 422 request_mismatch for the leaseholder only, 422 invalid for a bad body;
 - releases counting an attempt only for reason "error"; a graceful release naming no
   jobs (`{"session"}`) ends the session; an error release must name its jobs;
@@ -71,9 +72,28 @@ class FakeJob:
     last_error: str | None = None
     in_hand: bool = False  # named by the last heartbeat's progress.job_id
     scores: dict[str, dict] = field(default_factory=dict)  # order -> score
+    #: A deciding stage's mark: an order scored below it settles the job (as the broker's
+    #: `stop_below`); None scores every order (a recording stage).
+    stop_below: float | None = None
 
     def unscored(self) -> list[dict]:
         return [r for r in self.requests if r["order"] not in self.scores]
+
+    def finished(self) -> bool:
+        """Every order scored, or one below `stop_below`."""
+        if not self.unscored():
+            return True
+        return self.stop_below is not None and any(
+            s["p"] < self.stop_below for s in self.scores.values()
+        )
+
+    def leased(self) -> dict:
+        """The job as a lease answer carries it."""
+        out = {"job_id": self.job_id, "prompt_version": self.prompt_version,
+               "requests": [dict(r) for r in self.unscored()]}  # fmt: skip
+        if self.stop_below is not None:
+            out["stop_below"] = self.stop_below
+        return out
 
 
 def _invalid(detail: str) -> tuple[int, dict]:
@@ -340,8 +360,7 @@ class FakeBroker:
             if held:
                 for j in held:
                     j.expires = self.clock() + session["lease_s"]
-                jobs = [{"job_id": j.job_id, "prompt_version": j.prompt_version,
-                         "requests": [dict(r) for r in j.unscored()]} for j in held]  # fmt: skip
+                jobs = [j.leased() for j in held]
                 return 200, {"lease_id": session["last_lease"], "expires_at": "fake",
                              "jobs": jobs}  # fmt: skip
         session["last_request"] = request_id
@@ -354,8 +373,7 @@ class FakeBroker:
                 break
             if j.model != model or j.status != "queued":
                 continue
-            todo = j.unscored()
-            if not todo:  # a job never carries zero orders
+            if j.finished():  # a job never carries zero orders
                 j.status = "done"
                 continue
             j.status, j.lease_id, j.leased_by = "leased", lease_id, name
@@ -367,8 +385,7 @@ class FakeBroker:
         session["end_reason"] = None  # a lease with jobs reopens the session
         session["last_lease"] = lease_id
         session["leases"] += 1
-        jobs = [{"job_id": j.job_id, "prompt_version": j.prompt_version,
-                 "requests": [dict(r) for r in j.unscored()]} for j in picked]  # fmt: skip
+        jobs = [j.leased() for j in picked]
         return 200, {"lease_id": lease_id, "expires_at": "fake", "jobs": jobs}
 
     def _holds(self, name: str, lease_id, job: FakeJob | None) -> bool:
@@ -439,7 +456,7 @@ class FakeBroker:
                 j.scores[s["order"]] = {**s, "device": body.get("device"),
                                         "dtype": body.get("dtype"), "threads": body.get("threads")}  # fmt: skip
                 accepted += 1
-        if j.unscored():
+        if not j.finished():
             return 200, {"accepted": accepted, "duplicate": duplicate, "job": "leased",
                          "next": None}  # fmt: skip
         j.status = "done"

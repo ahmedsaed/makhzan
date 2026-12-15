@@ -52,7 +52,7 @@ from __future__ import annotations
 from collections.abc import Mapping
 from dataclasses import dataclass
 
-from makhzan_schemas.ai.policy import ACTIVE, DOMAINS, MODELS, POLICIES, thresholds
+from makhzan_schemas.ai.policy import ACTIVE, DOMAINS, JUDGE_FLOORS, MODELS, POLICIES, thresholds
 from makhzan_schemas.ai.prompts import PROMPT_VERSIONS, VARIANTS
 
 SAME, NOT_SAME = "same", "not_same"
@@ -222,13 +222,47 @@ def _lower(orders: Mapping[str, float | None] | None) -> float | None:
     return min(orders["ab"], orders["ba"])
 
 
+def refuses_alone(name: str, stage: Stage, policy: str = ACTIVE) -> float | None:
+    """The score below which **one** reading order settles `stage` of deciding pipeline
+    `name` as "no", so its other order is never scored; None in a recording pipeline (the
+    audit's statistics read both orders) or for a stage with no threshold.
+
+    It is the stage's pass mark, or the stage's model's confident-no floor (P14,
+    `policy.JUDGE_FLOORS`) where that is lower: the floor reads a decision's lower score,
+    and an order below the floor is below it whatever the other order says. So one order
+    decides exactly what both would have: the outcome, the deciding stage, and whether the
+    decision is a confident "no"."""
+    p = pipeline(name)
+    if not p.decides or stage.threshold is None:
+        return None
+    limits = thresholds(policy)
+    if stage.threshold not in limits:
+        return None
+    mark = limits[stage.threshold]
+    floor = JUDGE_FLOORS.get(stage.model)
+    return mark if floor is None else min(mark, floor)
+
+
+def _settled_alone(
+    name: str, stage: Stage, orders: Mapping[str, float | None] | None, policy: str
+) -> float | None:
+    """The one scored order's score when it refuses the stage alone (`refuses_alone`)."""
+    mark = refuses_alone(name, stage, policy)
+    if mark is None or not orders:
+        return None
+    present = [v for v in (orders.get("ab"), orders.get("ba")) if v is not None]
+    low = min(present, default=None)
+    return low if low is not None and low < mark else None
+
+
 def transition(name: str, scores: Scores, policy: str = ACTIVE) -> Step:
     """The next step for a pair in pipeline `name`, given its stored scores
     by stage name. Pure: the broker calls it after every result, and a policy
     change calls it over stored scores, with no model.
 
-    Both reading orders are always required (P11): one order settles nothing,
-    not even a "no".
+    Both reading orders are required (P11), with one exception: in a deciding
+    pipeline, one order below `refuses_alone`'s mark settles the stage as "no"
+    (the other could only lower the pair's score). One order never says "yes".
     """
     p = pipeline(name)
     limits = thresholds(policy)
@@ -236,6 +270,10 @@ def transition(name: str, scores: Scores, policy: str = ACTIVE) -> Step:
     for stage in p.stages:
         low = _lower(scores.get(stage.name))
         if low is None:
+            alone = _settled_alone(name, stage, scores.get(stage.name), policy)
+            if alone is not None:
+                mins.append((stage.name, alone))
+                return Step(DECIDE, outcome=NOT_SAME, decided_by=stage.name, mins=tuple(mins))
             return Step(SCORE, stage=stage.name, mins=tuple(mins))
         mins.append((stage.name, low))
         if p.decides and stage.threshold not in limits:

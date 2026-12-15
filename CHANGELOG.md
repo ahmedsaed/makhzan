@@ -45,6 +45,14 @@ This file starts at `1.0.0`. Everything before it is in the git history and
 
 ### Changed
 
+- **The AI judges no longer score a pair's second reading order when the first
+  already refuses it.** In a deciding stage, an order scored below the stage's
+  pass mark, or below the judge's confident-no floor where that is lower, settles
+  the pair as "not the same"; the worker stops there and the broker counts the job
+  done. One order never says "same", and the audit still scores both orders.
+  Replaying every stored electronics decision gives the same outcomes, deciding
+  stages and confident "no"s, with about a quarter fewer requests. The worker
+  image changes: the worker containers must be recreated from it.
 - **AI matching has its own prompt and vetoes per department, ready for computer
   hardware.** Each department now names its own prompt, the checks that refuse a
   pair before any model sees it, and its own pipelines, and a decision acts only
