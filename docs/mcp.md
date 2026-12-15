@@ -40,7 +40,10 @@ applied explicitly and reported in each result's `filters`:
 - `search_products`: `in_stock` and `fresh` (checked within 45 days) default to
   true; within a `shop` whose own data is stale, `fresh` defaults to false, as on
   the shop's page. Both can be set either way. An empty result says how many
-  products the defaults hid. Under `sort="relevance"` a word query's results are
+  products the defaults hid. `condition` defaults to `"new"`, as on the site:
+  `"all"` shows every condition, `"used"` (or `"refurbished"`, `"open_box"`)
+  only that one. Every hit, product and offer says its `condition`, and one not
+  new says so in its note. Under `sort="relevance"` a word query's results are
   ordered as the website's: when most products matching every word share a
   category, its best matches come first (docs/search.md, "Category intent").
 - `get_product`: offers are split as the product page splits them (listed, out of

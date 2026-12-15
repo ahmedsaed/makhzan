@@ -702,3 +702,18 @@ async def test_similar_products_name_the_shop_of_each_photo(client, db):
         ("MG996R", {"slug": "shop-c", "name": "Shop C"}),
         ("No photo", None),
     ]
+
+
+async def test_similar_products_keep_to_the_products_condition(client, db):
+    """A used card is not a cheaper alternative to a new one: similar products
+    are of the same condition (docs/decisions/0007-listing-condition.md)."""
+    cards = await make_category(db, slug="graphics-cards", name_en="Graphics cards")
+    product = await make_product(db, category=cards, title_en="RTX 3060", min_price="15000")
+    await make_product(db, category=cards, title_en="RTX 3060 Ti", min_price="17000")
+    await make_product(
+        db, category=cards, title_en="RTX 3060 used", min_price="9500", condition="used"
+    )
+
+    body = (await client.get(f"/products/{product.id}/similar")).json()
+
+    assert [p["title_en"] for p in body] == ["RTX 3060 Ti"]

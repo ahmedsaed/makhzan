@@ -4,7 +4,7 @@ Every row is a list of search hits (the same dict a `/search` hit is, built by
 `makhzan_schemas.search.build_product_document` and cut to
 `DISPLAYED_ATTRIBUTES`), so the site renders them with its ordinary card. Each
 row applies the site's defaults itself (in stock, checked within
-`STALE_AFTER_DAYS`, listed, an offer from a shop that is shown) and the per-shop
+`STALE_AFTER_DAYS`, new, listed, an offer from a shop that is shown) and the per-shop
 cap, so no shop fills a row on its own.
 
 **The change rows** read `price_observations`, makhzan's own record of every
@@ -95,9 +95,9 @@ _PUBLIC = (
 )
 
 #: What every row shows, as search shows by default: listed, in stock, fresh,
-#: and offered by a shop that is shown.
+#: new (makhzan_schemas.condition), and offered by a shop that is shown.
 _SHOWN = f"""
-    p.merged_into IS NULL AND p.delisted_at IS NULL AND p.in_stock
+    p.merged_into IS NULL AND p.delisted_at IS NULL AND p.in_stock AND p.condition = 'new'
     AND p.last_verified_at > :fresh_since
     AND EXISTS (SELECT 1 FROM listings pl WHERE pl.product_id = p.id AND {_PUBLIC.format(l="pl")})
 """

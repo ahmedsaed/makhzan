@@ -29,6 +29,10 @@
 #   crosswalk  Name of a file in MAKHZAN_CROSSWALKS (default config/crosswalks),
 #              without .toml. Its [categories] map the shop's own categories to
 #              ours; its partitions, if any, are the categories to sweep.
+#              Its [condition] table says how the shop marks used,
+#              refurbished or open-box stock (default, categories, attributes,
+#              title_rules, and title_words = true to read the built-in
+#              words, off by default); see CLAUDE.md, "A listing's condition".
 #
 # Anything else is passed to the adapter's constructor, so an unknown key is an
 # error at sync time rather than a setting silently ignored. The common ones:

@@ -20,6 +20,17 @@ This file starts at `1.0.0`. Everything before it is in the git history and
 
 ### Added
 
+- **Used stock is listed as used, and never priced as new.** A listing is now new,
+  used, refurbished or open box, as its shop marks it: a used category, a product
+  attribute such as "Condition: Pre-Owned", or, at a shop that states it there,
+  words in the title. Listings of
+  different conditions are never one product, so a used card's price is never a
+  new card's lowest. Search shows new products by default, says how many used
+  ones it hid and links to them; anything not new carries a "Used" (or
+  "Refurbished", "Open box") badge on result rows, product pages and offer rows.
+  The API and the MCP server return each product's condition and take a
+  `condition` filter. Every existing listing stays new until its shop's
+  configuration says otherwise. [Decision 0007](docs/decisions/0007-listing-condition.md).
 - **A WooCommerce shop that closes its API can still be listed, from its catalogue pages.**
   A new `woocommerce_html` adapter reads the shop's own product listing pages, the
   pages its robots.txt welcomes, when the shop no longer allows its REST API. Its

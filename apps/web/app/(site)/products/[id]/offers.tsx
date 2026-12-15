@@ -1,6 +1,7 @@
 import { ChevronDown, ExternalLink } from "lucide-react";
 
 import { AiBadge } from "@/components/ai-badge";
+import { ConditionBadge } from "@/components/condition-badge";
 import { Freshness } from "@/components/freshness";
 import { Link } from "@/components/link";
 import { PriceRange } from "@/components/price";
@@ -209,7 +210,7 @@ function OfferRow({ offer, productTitle, now }: { offer: Offer; productTitle: st
           run is led by a "·" drawn in the gutter the inner row is pulled
           into; the outer box clips that gutter (sideways only, so the badges keep their 44px tap height), so a run starting a line
           shows no dot and only a run following another on its line does. */}
-      <div className="relative z-10 pointer-events-none [&_a]:pointer-events-auto [&_button]:pointer-events-auto [&_summary]:pointer-events-auto [&_input]:pointer-events-auto [&_label]:pointer-events-auto overflow-x-clip text-[13px] [grid-area:meta]">
+      <div className="pointer-events-none relative z-10 overflow-x-clip text-[13px] [grid-area:meta] [&_a]:pointer-events-auto [&_button]:pointer-events-auto [&_input]:pointer-events-auto [&_label]:pointer-events-auto [&_summary]:pointer-events-auto">
         <div className="-ms-3 flex flex-wrap items-baseline gap-y-0.5">
           <span className={META_RUN}>
             {supplier ? (
@@ -225,6 +226,7 @@ function OfferRow({ offer, productTitle, now }: { offer: Offer; productTitle: st
             {/* In stock is the norm in this list and goes unsaid; anything
                 else is the row's business. */}
             {isAiMatched(offer) && <AiBadge className="self-center" />}
+            <ConditionBadge item={offer} className="self-center" />
             {!isInStock(offer.stock_signal) && <StockBadge signal={offer.stock_signal} />}
           </span>
           <span className={META_RUN}>
@@ -259,7 +261,7 @@ function OfferRow({ offer, productTitle, now }: { offer: Offer; productTitle: st
           </>
         )}
       </div>
-      <div className="relative z-10 pointer-events-none [&_a]:pointer-events-auto [&_button]:pointer-events-auto [&_summary]:pointer-events-auto [&_input]:pointer-events-auto [&_label]:pointer-events-auto ps-3 text-end [grid-area:view]">
+      <div className="pointer-events-none relative z-10 ps-3 text-end [grid-area:view] [&_a]:pointer-events-auto [&_button]:pointer-events-auto [&_input]:pointer-events-auto [&_label]:pointer-events-auto [&_summary]:pointer-events-auto">
         {offer.source_url && supplier && (
           <ShopLink
             href={offer.source_url}

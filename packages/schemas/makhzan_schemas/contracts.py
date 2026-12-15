@@ -28,6 +28,7 @@ from pydantic import (
     model_validator,
 )
 
+from makhzan_schemas.condition import Condition
 from makhzan_schemas.contact import (
     ShopReach,
     https_url,
@@ -512,6 +513,8 @@ class ListingRead(_ShopDetails):
     currency: str
     unit: str | None = None
     stock_signal: StockSignal
+    #: New, used, refurbished or open box (makhzan_schemas.condition).
+    condition: Condition = Condition.NEW
     status: ListingStatus
     images: list[str] = Field(default_factory=list)
     source_url: str | None = None
@@ -531,6 +534,8 @@ class OfferRead(_ShopDetails):
     price: float | None = None
     currency: str
     stock_signal: StockSignal
+    #: The product's condition: a product's offers share one (grouping).
+    condition: Condition = Condition.NEW
     source_url: str | None = None
     images: list[str] = Field(default_factory=list)
     last_verified_at: datetime
@@ -606,6 +611,9 @@ class ProductSummary(BaseModel):
     on_request_count: int = 0
     currency: str
     in_stock: bool
+    #: New, used, refurbished or open box: every offer's, since listings of
+    #: different conditions are never one product (makhzan_schemas.condition).
+    condition: Condition = Condition.NEW
     last_verified_at: datetime | None = None
     category: CategoryRead | None = None
 

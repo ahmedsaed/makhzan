@@ -24,6 +24,12 @@ any of these vetoes a merge outright —
     `DomainProfile.form_markers`;
   - their prices are implausibly far apart.
 
+Listings of different conditions (new, used, refurbished, open box;
+`makhzan_schemas.condition`) are never one product, whatever else agrees: a
+used listing's price must not become a new product's lowest. Their base keys
+differ (`base_key`), and a must_merge ruling or an AI pair across conditions
+joins nothing (`_group_with_overrides`), like the same shop, forced or not.
+
 A person's ruling outranks both (`makhzan_schemas.overrides`, the
 `grouping_overrides` table): a never_merge pair is one more veto between those
 two listings, checked wherever the others are, and a must_merge pair admits its
@@ -65,6 +71,7 @@ from functools import lru_cache
 
 from makhzan_schemas.ai.decisions import AiSame, load_ai_same, record_effects
 from makhzan_schemas.ai.mode import LIVE, ai_mode
+from makhzan_schemas.condition import Condition
 from makhzan_schemas.domains import DEFAULT_DOMAIN, get_profile
 from makhzan_schemas.identifiers import Identifier, fold_identifier, identifier_pattern
 from makhzan_schemas.enums import ProductEventKind, StockSignal
@@ -107,9 +114,18 @@ def base_key(
     external_id: str | None,
     listing_id,
     domain: str | None = None,
+    condition: str | None = None,
 ) -> str:
+    """The key a listing is grouped under before sub-clustering.
+
+    A shared identifier's key carries the listing's condition when it is not
+    new (`mpn:RTX3060@used`), so used and new listings with one part number
+    are never sub-clustered together; a new listing's key is what it always
+    was. A singleton's key is the listing's own either way.
+    """
     if part_number:
-        return identity_key(part_number, domain)
+        key = identity_key(part_number, domain)
+        return key if condition in (None, Condition.NEW) else f"{key}@{condition}"
     return f"single:{source}:{external_id or listing_id}"
 
 
@@ -783,6 +799,13 @@ def _ai_phase(
 #: "same shop" (the pair's own two listings are one shop's).
 AI_SHARED_SHOP, AI_NEVER_MERGE, AI_FLOOR = "clusters share a shop", "never merge", "judge floor"
 AI_VALUES, AI_FORM, AI_PRICE = "values", "form", "price"
+#: A pair whose listings' conditions differ (new and used), refused before any
+#: cluster is formed (`_group_with_overrides`).
+AI_CONDITION = "condition"
+
+
+def _condition(listing: Listing) -> str:
+    return listing.condition or Condition.NEW
 
 
 def _ai_veto(
@@ -953,7 +976,12 @@ def _group_listings(
     base: dict[str, list[Listing]] = defaultdict(list)
     for listing in listings:
         key = base_key(
-            listing.part_number, listing.source, listing.external_id, listing.id, listing.domain
+            listing.part_number,
+            listing.source,
+            listing.external_id,
+            listing.id,
+            listing.domain,
+            listing.condition,
         )
         base[key].append(listing)
 
@@ -991,6 +1019,8 @@ def _group_with_overrides(
     ai = ai or AiSame()
     by_listing = _index_overrides(overrides)
     key_of = {listing.id: key for key, items in base.items() for listing in items}
+    # Every key's listings share one condition (`base_key`).
+    condition_of = {key: _condition(items[0]) for key, items in base.items()}
     parent: dict[str, str] = {}
 
     def find(key: str) -> str:
@@ -1002,6 +1032,11 @@ def _group_with_overrides(
         ka, kb = key_of.get(a), key_of.get(b)
         if ka is None or kb is None or ka == kb:
             continue  # a listing not active, or one key already
+        if condition_of[ka] != condition_of[kb]:
+            # A used listing never joins a new product, ruled or matched by AI.
+            if refused is not None and (a, b) in ai.pairs:
+                refused[(a, b)] = AI_CONDITION
+            continue
         ra, rb = find(ka), find(kb)
         if ra != rb:
             parent[max(ra, rb)] = min(ra, rb)
@@ -1565,6 +1600,8 @@ async def rebuild_products(
         product.group_key = key
         product.part_number = items[0].part_number if key.startswith("mpn:") else None
         product.domain = rep.domain
+        # One condition per group (`base_key`, `_group_with_overrides`).
+        product.condition = _condition(rep)
         product.title_en = rep.title_en
         product.title_ar = rep.title_ar
         product.brand = rep.brand
@@ -1895,6 +1932,12 @@ def override_status(
     la, lb = listings[a], listings[b]
     if la.supplier_id == lb.supplier_id:
         return "blocked", None, "same shop: one shop's two listings never merge"
+    if _condition(la) != _condition(lb):
+        return (
+            "blocked",
+            b,
+            f"condition: {_condition(la)} and {_condition(lb)} listings are never one product",
+        )
     if not row.forced and (veto := _pair_veto(la, lb)):
         return "blocked", b, f"{veto} between the two listings"
     pairs = [(x, y) for x in groups[group_of[a]] for y in groups[group_of[b]]]
@@ -2001,4 +2044,5 @@ def _visible(product: Product) -> tuple:
         product.offer_count,
         product.supplier_count,
         product.image,
+        product.condition,
     )

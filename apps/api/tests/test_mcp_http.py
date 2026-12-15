@@ -127,7 +127,11 @@ async def test_both_protocol_eras_are_served_statelessly(backend, mode):
     async with serving(make_app()) as http, client_over(http, mode) as client:
         result = await client.call_tool("search_products", {"query": "LM358"})
     assert not result.is_error
-    assert result.structured_content["filters"] == {"in_stock": True, "fresh": True}
+    assert result.structured_content["filters"] == {
+        "in_stock": True,
+        "fresh": True,
+        "condition": "new",
+    }
 
 
 async def test_a_legacy_initialize_needs_no_session(backend):

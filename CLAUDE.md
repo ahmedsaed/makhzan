@@ -650,6 +650,29 @@ title to decide, the profile must also list the name in `generic_categories`
 the key ignores nothing, but an image older than it rejects the key outright, so
 publish the code before a crosswalk that uses it.
 
+**A listing's condition** (2026-12-14, docs/decisions/0007-listing-condition.md).
+Every listing and product is `new`, `used`, `refurbished` or `open_box`
+(`makhzan_schemas.condition`). The crosswalk's `[condition]` table says how a
+shop marks it: `default` (a whole shop of used stock), `categories` (`{ "Used
+PCs" = "used" }`), `attributes` (`{ "Condition" = { "Pre-Owned" = "used" } }`,
+read from the raw specs and variation options by `SourceAdapter.product_attributes`),
+`title_rules` (`[{ to = "refurbished", match = [...] }]`, the keyword grammar)
+and `title_words = true` to read the built-in words ("used", "pre-owned",
+"refurbished", "open box", "مستعمل", with vetoes for "used for/to/in"), off by
+default. Tried in that order, then the default. **Mark a condition only where
+the shop itself exposes it** (owner, 2026-12-15): structured data (an attribute,
+a category, a whole-shop default) always; title words only at a shop seen to
+state the condition in its titles. No table, every listing new; several values give the least new. **Listings of
+different conditions are never one product**: mpn keys carry `@<condition>`,
+title clusters, rulings and AI pairs never cross it (`AI_CONDITION`,
+`candidates.filter_pairs`), so a used price is never a new product's lowest.
+Search defaults to new on the site, the REST endpoint and MCP (`condition=all`
+lifts it); similar products and the home page keep to it. A pass that names no
+category leaves a category-decided condition alone. Prefer `[condition]` to
+`skip_categories` for a shop's used stock: it is listed, badged and kept apart
+rather than dropped. An image older than the key rejects it, so publish the code
+first.
+
 **A mixed category is mapped, not ignored** (owner, 2026-12-09). When a shop's
 category holds more than one kind of product, map it to the makhzan category
 most of its products belong to; do not move it to `ignore` so that titles

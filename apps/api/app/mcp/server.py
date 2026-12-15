@@ -89,10 +89,14 @@ are in EGP as the shop lists them, and every product and offer carries \
 last_verified_at. An offer not checked for over {STALE_AFTER_DAYS} days is \
 marked stale.
 
-Defaults are the website's: search returns in-stock, recently checked products, \
-and get_product shows the offers the product page leads with. Each result says \
-which filters were applied; in_stock=false, fresh=false, include_out_of_stock and \
-include_stale widen them.
+Defaults are the website's: search returns new, in-stock, recently checked \
+products, and get_product shows the offers the product page leads with. Each \
+result says which filters were applied; condition=all, in_stock=false, fresh=false, \
+include_out_of_stock and include_stale widen them.
+
+Condition: every product and offer says new, used, refurbished or open_box. A \
+product's offers share one condition, so a used price is never a new product's \
+lowest; say when a price is for used stock.
 
 Links: `url` is the makhzan page; an offer's `shop_url` is the product on the \
 shop's own site, where it is bought. A price is the shop's, with its shop name \
@@ -385,8 +389,9 @@ def create_server(*, site_url: str, limiter: Limiter, cache: TTLCache | None = N
         title="Search products",
         description=(
             "Search hardware sold by Egyptian shops by part number, name or brand: lowest "
-            "price (EGP), shop count, stock, last check, page URL. Defaults to in-stock, "
-            "recently checked products, as the website does. get_product has each shop's offer."
+            "price (EGP), shop count, stock, condition, last check, page URL. Defaults to new, "
+            "in-stock, recently checked products, as the website does. get_product has each "
+            "shop's offer."
         ),
         annotations=_annotations("Search products"),
     )
@@ -430,6 +435,10 @@ def create_server(*, site_url: str, limiter: Limiter, cache: TTLCache | None = N
                 "(false within a stale shop)"
             ),
         ] = None,
+        condition: Annotated[
+            shapes.ConditionFilter,
+            Field(description="Default new; used, refurbished, open_box, or all of them"),
+        ] = "new",
         min_price: Annotated[float | None, Field(ge=0, le=100_000_000, description="EGP")] = None,
         max_price: Annotated[float | None, Field(ge=0, le=100_000_000, description="EGP")] = None,
         min_shops: Annotated[
@@ -480,6 +489,7 @@ def create_server(*, site_url: str, limiter: Limiter, cache: TTLCache | None = N
                     **args,
                     in_stock=stock,
                     fresh=recent,
+                    condition=condition,
                     sort=SORTS[sort],
                     limit=limit,
                     offset=offset,
@@ -491,20 +501,36 @@ def create_server(*, site_url: str, limiter: Limiter, cache: TTLCache | None = N
                 note = None
                 if more and end > MAX_OFFSET:
                     note = f"Paging stops at offset {MAX_OFFSET}; narrow the search instead."
-                if not hits and offset == 0 and (stock or recent):
+                widen = [
+                    f"{name}={value}"
+                    for name, value, on in (
+                        ("in_stock", "false", stock),
+                        ("fresh", "false", recent),
+                        ("condition", "all", condition == "new"),
+                    )
+                    if on
+                ]
+                if not hits and offset == 0 and widen:
                     wide = await run_search(
-                        q, **args, in_stock=False, fresh=False, limit=1, intent=False
+                        q,
+                        **args,
+                        in_stock=False,
+                        fresh=False,
+                        condition="all",
+                        limit=1,
+                        intent=False,
                     )
                     hidden = wide.get("estimatedTotalHits") or 0
                     if hidden:
                         note = (
                             f"{hidden} products match without the default filters: "
-                            "retry with in_stock=false and fresh=false."
+                            f"retry with {', '.join(widen[:-1])}"
+                            f"{' and ' if len(widen) > 1 else ''}{widen[-1]}."
                         )
                 return shapes.SearchResult(
                     query=q,
                     identifier_query=looks_like_identifier(q),
-                    filters=shapes.Filters(in_stock=stock, fresh=recent),
+                    filters=shapes.SearchFilters(in_stock=stock, fresh=recent, condition=condition),
                     total=total,
                     offset=offset,
                     limit=limit,
@@ -513,7 +539,17 @@ def create_server(*, site_url: str, limiter: Limiter, cache: TTLCache | None = N
                     note=note,
                 )
 
-            key = ("search", q, tuple(sorted(args.items())), stock, recent, sort, limit, offset)
+            key = (
+                "search",
+                q,
+                tuple(sorted(args.items())),
+                stock,
+                recent,
+                condition,
+                sort,
+                limit,
+                offset,
+            )
             return _result(await cache.get_or_set(key, SEARCH_TTL, produce))
 
         return await guarded(ctx, "search_products", work)

@@ -30,6 +30,13 @@ export type StockSignal = "in_stock" | "low_stock" | "out_of_stock" | "made_to_o
 
 export type ListingStatus = "active" | "pending_review" | "hidden" | "archived";
 
+/**
+ * New, used, refurbished or open box (makhzan_schemas/condition.py). A
+ * product's offers share one: the regroup never mixes them. Optional on every
+ * shape below: an API older than it means "new".
+ */
+export type Condition = "new" | "used" | "refurbished" | "open_box";
+
 export type CategoryRef = {
   /** `domain:slug`. The identity — a bare slug names a category in every
    *  domain that happens to use it. */
@@ -147,6 +154,7 @@ export type ProductSummary = {
   max_price: number | null;
   currency: string;
   in_stock: boolean;
+  condition?: Condition;
   last_verified_at: string | null;
   category: CategoryRef | null;
 } & PriceOfOneSummary;
@@ -180,6 +188,7 @@ export type Offer = {
   price: number | null;
   currency: string;
   stock_signal: StockSignal;
+  condition?: Condition;
   source_url: string | null;
   images: string[];
   last_verified_at: string;
@@ -289,6 +298,7 @@ export type Listing = {
   currency: string;
   unit: string | null;
   stock_signal: StockSignal;
+  condition?: Condition;
   status: ListingStatus;
   images: string[];
   source_url: string | null;
@@ -315,6 +325,7 @@ export type SearchHit = {
   max_price: number | null;
   currency: string;
   in_stock: boolean;
+  condition?: Condition;
   image: string | null;
   /** Whose photo `image` is; optional, as on ProductSummary. */
   image_shop?: PhotoShop | null;
@@ -344,6 +355,8 @@ export type SearchParams = {
   inStock?: boolean;
   /** Only products with an offer checked within STALE_AFTER_DAYS (C2b). */
   fresh?: boolean;
+  /** "new" (the API's default when absent), "all", or one condition. */
+  condition?: Condition | "all";
   minPrice?: number;
   maxPrice?: number;
   minSuppliers?: number;
@@ -439,6 +452,7 @@ export function searchProducts(params: SearchParams): Promise<SearchResponse> {
       domain: params.domain,
       in_stock: params.inStock ? true : undefined,
       fresh: params.fresh ? true : undefined,
+      condition: params.condition,
       min_price: params.minPrice,
       max_price: params.maxPrice,
       min_suppliers: params.minSuppliers,

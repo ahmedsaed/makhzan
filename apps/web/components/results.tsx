@@ -10,6 +10,7 @@ import {
   countText,
   flatParams,
   hiddenCounts,
+  hiddenNotNew,
   resultsLinks,
   type HiddenCounts,
   type RawParams,
@@ -72,6 +73,7 @@ export function Results({
   const links = resultsLinks(pathname, raw, query);
   const total = result.total ?? 0;
   const hidden = hiddenCounts(query, data);
+  const notNew = hiddenNotNew(query, data);
   const now = new Date();
   const removable = (key: Locked[number]) => !locked.includes(key);
 
@@ -106,6 +108,7 @@ export function Results({
           query={query}
           total={total}
           hidden={hidden}
+          notNew={notNew}
           links={links}
         />
         {list}
@@ -117,7 +120,8 @@ export function Results({
 
 /**
  * The count, "N more out of stock" (one click shows them, rule C2), "N more
- * out of date" (likewise, C2b), the sort and the list/grid toggle. Each count
+ * out of date" (likewise, C2b), "N more used" (the new-only default, which
+ * keeps used prices apart from new ones), the sort and the list/grid toggle. Each count
  * is exactly what its own click adds; results both out of stock and out of
  * date are in neither (see `hiddenCounts`). A phone has no room for all of it on one line:
  * the count gets its own, sort and the view toggle share the next.
@@ -128,6 +132,7 @@ export function ResultsToolbar({
   query,
   total,
   hidden,
+  notNew = { count: 0, label: "used" },
   links,
 }: {
   pathname: string;
@@ -135,11 +140,14 @@ export function ResultsToolbar({
   query: ResultsQuery;
   total: number;
   hidden: HiddenCounts;
+  /** What the new-only default hides (`hiddenNotNew`). */
+  notNew?: { count: number; label: string };
   links: Links;
 }) {
   const more = [
     { count: hidden.outOfStock, href: links.showOutOfStock, label: "out of stock", key: "stock" },
     { count: hidden.stale, href: links.showStale, label: "out of date", key: "stale" },
+    { count: notNew.count, href: links.condition, label: notNew.label, key: "condition" },
   ].filter((item) => item.count > 0);
   return (
     <div className="flex flex-wrap items-center gap-x-2 gap-y-1 sm:gap-y-2">

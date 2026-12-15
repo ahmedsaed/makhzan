@@ -39,6 +39,7 @@ import unicodedata
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from makhzan_schemas.condition import ConditionRules, parse_condition_table
 from makhzan_schemas.config import crosswalk_dir
 from makhzan_schemas.domains.base import compile_keywords, keywords_match
 
@@ -196,6 +197,12 @@ class Crosswalk:
     #: Optional: a crosswalk without the key has none. A crosswalk that uses
     #: it needs an image that reads it.
     title_rules: dict[str, tuple[TitleRule, ...]] = field(default_factory=dict)
+    #: How the shop's listings get their condition (`makhzan_schemas.condition`):
+    #: a whole-shop default, used or open-box categories, a product attribute,
+    #: title rules, the built-in title words if it opts in. None when the file
+    #: has no `[condition]` table: every listing new. A crosswalk that uses it needs an
+    #: image that reads it.
+    condition: ConditionRules | None = None
 
 
 def _parse_ref(path: Path, what: str, ref) -> tuple[str, str]:
@@ -252,7 +259,14 @@ def load_crosswalk(name: str, directory: Path | None = None) -> Crosswalk:
     with path.open("rb") as f:
         data = tomllib.load(f)
 
-    unknown = set(data) - {"categories", "partitions", "prefer", "ignore", "title_rules"}
+    unknown = set(data) - {
+        "categories",
+        "partitions",
+        "prefer",
+        "ignore",
+        "title_rules",
+        "condition",
+    }
     if unknown:
         raise ValueError(f"{path}: unknown keys {sorted(unknown)}")
 
@@ -285,6 +299,7 @@ def load_crosswalk(name: str, directory: Path | None = None) -> Crosswalk:
     if len(set(folded_prefer)) != len(folded_prefer):
         raise ValueError(f"{path}: prefer lists a category twice")
     title_rules = _parse_title_rules(path, data.get("title_rules", {}), mapped)
+    condition = parse_condition_table(data["condition"], str(path)) if "condition" in data else None
     return Crosswalk(
         name=name,
         categories=categories,
@@ -292,6 +307,7 @@ def load_crosswalk(name: str, directory: Path | None = None) -> Crosswalk:
         prefer=tuple(prefer),
         ignore=tuple(ignore),
         title_rules=title_rules,
+        condition=condition,
     )
 
 

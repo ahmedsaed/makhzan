@@ -1,3 +1,4 @@
+import { ConditionBadge } from "@/components/condition-badge";
 import { Freshness } from "@/components/freshness";
 import { Link } from "@/components/link";
 import { PhotoFrame } from "@/components/photo-frame";
@@ -12,7 +13,8 @@ import { cn } from "@/lib/utils";
  * One search result, as a list row or a grid card.
  *
  * Both are rendered from the same props and show the same facts — title, price
- * or range, the shop or "N shops", and freshness (rule C1) — so switching views
+ * or range, the shop or "N shops", and freshness (rule C1), and "Used" (or
+ * another condition) on anything not new — so switching views
  * never hides something a visitor was relying on. Both link to the product page
  * and nowhere else (P1): the product page is where the freshness warning and
  * the other shops live, so skipping it to reach a shop would skip both.
@@ -78,6 +80,7 @@ export function ResultRow({ hit, now, priority = false, hideShop = false }: Resu
           <span className="line-clamp-2 text-[15px] leading-snug font-medium text-ink">
             {title}
           </span>
+          <ConditionBadge item={hit} />
           {hit.category_name && (
             <span className="hidden truncate text-[13px] text-ink-3 md:block">
               {hit.category_name}
@@ -138,6 +141,7 @@ export function ResultCard({ hit, now, priority = false, hideShop = false }: Res
           <span className="line-clamp-3 min-h-[3.9em] text-sm leading-[1.3] font-medium text-ink">
             {title}
           </span>
+          <ConditionBadge item={hit} />
           <PriceRange
             min={hit.min_price}
             max={hit.max_price}
