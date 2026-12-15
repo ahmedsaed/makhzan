@@ -3,8 +3,10 @@
 The broker renders at lease time and checks freshness by request hash; the
 triggers render to settle pairs whose requests are already scored; the
 decision writer takes the listings' content hashes at decision time. All of
-them read a listing the same way, here: `prompt.record(prompt.listing_row(...))`
-with the category's English name, and `hashing.listing_hash` over the same.
+them read a listing the same way, here: as its department's prompt reads it
+(`prompts.shown_record`; electronics: `prompt.record(prompt.listing_row(...))`)
+with the category's English name, and `hashing.listing_hash` over the same. A
+stage renders the variant it names (`prompts.requests`).
 """
 
 from __future__ import annotations
@@ -18,7 +20,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from makhzan_schemas.ai.hashing import listing_hash
 from makhzan_schemas.ai.pipelines import Stage
-from makhzan_schemas.ai.prompt import listing_row, record, request_sha256, requests
+from makhzan_schemas.ai.prompt import request_sha256
+from makhzan_schemas.ai.prompts import requests, shown_record
 from makhzan_schemas.models import Category, Listing
 
 
@@ -32,7 +35,7 @@ class Shown:
 
 
 def shown(listing: Listing, category: str | None) -> Shown:
-    return Shown(listing, record(listing_row(listing, category)), listing_hash(listing, category))
+    return Shown(listing, shown_record(listing, category), listing_hash(listing, category))
 
 
 async def load_shown(session: AsyncSession, ids: Iterable[uuid.UUID]) -> dict[uuid.UUID, Shown]:

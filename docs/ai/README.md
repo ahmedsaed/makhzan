@@ -27,6 +27,7 @@ the network the workers sit on or their hardware.
 | `broker-deploy.md` | Deploying the broker in production (Tailscale-only service), worker records and tokens |
 | `worker.md` | The worker: lifecycle, configuration, the llama.cpp backend, truncation, the card's guards, images, the desktop runs, tests |
 | `../../ml/deploy/home-server/README.md` | The home server's stack: setup, current state (CPU), "Back to the card", rollbacks, network isolation |
+| `departments.md` | AI matching per department: each one's prompt, vetoes and pipelines; computer hardware's rules, vetoes and measurements, and what serving it needs |
 | `gpu-power-cap.md` | The home server's AMD card: its power feed, the core cap, the video-engine limit, the 2026-11-29 hang and what is planned |
 
 ## Records: how the choices were made (dated, not updated)

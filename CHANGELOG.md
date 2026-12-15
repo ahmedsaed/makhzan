@@ -45,6 +45,17 @@ This file starts at `1.0.0`. Everything before it is in the git history and
 
 ### Changed
 
+- **AI matching has its own prompt and vetoes per department, ready for computer
+  hardware.** Each department now names its own prompt, the checks that refuse a
+  pair before any model sees it, and its own pipelines, and a decision acts only
+  inside its own department. Electronics is unchanged: the same prompt, versions
+  and checks, and on a copy of the production catalogue the same candidates, vetoes
+  and products, so nothing is scored again. Computer hardware's checks (colour,
+  CPU packaging, capacity, memory kits and speeds, wattage, model suffixes,
+  bundles, plugs, laptop SKUs, listings selling several options) are built and
+  measured, with its judges reading electronics' prompt under their own version;
+  on labelled pairs they kept every wrong merge out. It is not yet served: that
+  waits for the owner's approval and its backlog's scoring. [AI matching per department](docs/ai/departments.md).
 - **Products a shop files under the wrong heading land in the right category.**
   When a shop's category holds more than one kind of product, such as development
   boards and radio modules listed under its "Sensors", the products that are not

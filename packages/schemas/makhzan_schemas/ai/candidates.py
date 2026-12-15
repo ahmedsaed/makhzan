@@ -5,8 +5,9 @@ so `still_wanted` is asked of the right one). Each yields `PairRequest`s; the
 caller hands them to `flow.offer`, so a pair whose requests are already
 scored is settled at once.
 
-**candidates** (`match`, P1, P13, P15). After each rebuild, every active
-electronics listing's content hash (`hashing.listing_hash`) is compared with
+**candidates** (each department's `match` pipeline, P1, P13, P15). After each
+rebuild, every active listing's content hash (`hashing.listing_hash`) in a served
+department (`policy.DOMAINS`) is compared with
 `ai_listing_state`: one whose hash differs from the hash its candidates were
 last found for is new or changed. For each, its K = 10 nearest listings from
 other shops by title-token Jaccard, the method of the experiments
@@ -15,28 +16,38 @@ other shops by title-token Jaccard, the method of the experiments
 - tokens are the alphanumeric words of the lower-cased title (English, else
   Arabic), the department's noise words and 1-character tokens dropped, the
   identifier and numbers kept;
-- Jaccard against every other-shop electronics listing sharing a token;
-  ties by listing id;
+- Jaccard against every other-shop listing of the same department sharing a
+  token (and of the same category, where the department's veto set says
+  `same_leaf`); ties by listing id;
 - plus the identifier-key pairs the rules split (same base key, different
-  product).
+  product), and, where the department's set names `codes`, every other-shop
+  listing sharing one of its strong identifiers (a maker code, an EAN): a
+  reason to ask the judges, never a merge.
+
+A listing its department's set `excludes` (computer hardware: one page selling
+several capacities or colours) is neither a query nor anyone's candidate.
+Matching never crosses departments.
 
 One-directional for the daily run; `mutual=True` also takes each listing
 whose own top K includes a new or changed one (P1: for backlogs). A pair is
-then dropped when today's vetoes refuse it (same shop, values, form, price
-at the department's ratio: P13 option (a), not the relaxed set), when the
+then dropped when its department's vetoes refuse it (`vetoes`: electronics'
+are today's, same shop, values, form, price at the department's ratio: P13
+option (a), not the relaxed set), when the
 rules already put both listings in one product, when a person has ruled on it,
-or when it already has a standing or revoked decision in `match` (a standing
-one is the re-score trigger's; a revoked one was withdrawn by a person).
+or when it already has a standing or revoked decision in its department's
+match pipeline (a standing one is the re-score trigger's; a revoked one was
+withdrawn by a person). Each pair is offered to its department's pipeline
+(`pipelines.match_for`).
 
 The first run on a database with no `ai_listing_state` records a baseline and
 offers nothing: the existing catalogue is the backlog's (`./makhzan ai
 backlog`), scored on the owner's machines (P4), not the daily trigger's.
 
-**backlog**: the same over every electronics listing, at a lower priority.
+**backlog**: the same over every listing of the served departments, at a lower priority.
 With every listing a query, each listing's top K already includes both
 directions, so the backlog is mutual whatever the flag says.
 
-**audit** (`audit`, P12): each pair of listings from two shops that the rules
+**audit** (each department's `audit` pipeline, P12): each pair of listings from two shops that the rules
 put in one product (neither joined by an AI decision) and that has never been
 audited, scored by the audit pipeline's stages and recorded; nothing decided.
 New pairs appear only when a product's membership changes, so this is the
@@ -68,9 +79,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from makhzan_schemas import grouping as g
 from makhzan_schemas.ai import fields, flow, policy, triggers
+from makhzan_schemas.ai import vetoes as department_vetoes
 from makhzan_schemas.ai.broker import sweep_judges
 from makhzan_schemas.ai.decisions import REVOKED, STANDING
-from makhzan_schemas.ai.pipelines import PIPELINES, SAME
+from makhzan_schemas.ai.pipelines import PIPELINES, SAME, audit_for, match_for
 from makhzan_schemas.ai.render import Shown, render, shown
 from makhzan_schemas.domains import get_profile
 from makhzan_schemas.enums import ListingStatus
@@ -83,16 +95,18 @@ from makhzan_schemas.models import (
     Listing,
 )
 from makhzan_schemas.overrides import Overrides, load_overrides, pair
-from makhzan_schemas.values import value_tokens, values_conflict
 
 log = logging.getLogger(__name__)
 
 #: P1: candidates per listing.
 K = 10
-#: P15: electronics only (`policy.DOMAINS`; the approved prompt says
-#: "electronics shops").
+#: P15: the served departments (`policy.DOMAINS`), each with its own prompt
+#: (`prompts`), vetoes (`vetoes`) and pipelines (`pipelines.match_for`).
 DOMAINS = policy.DOMAINS
+#: Electronics' pipelines; another department's are `pipelines.match_for(domain)`.
 MATCH, AUDIT = "match", "audit"
+#: A strong identifier shared by more listings than this is not strong: not a candidate source.
+MAX_CODE_GROUP = 6
 
 # Owner decisions (2026-11-17), one line each.
 #: The daily run's first pass records a baseline and queues nothing (the
@@ -127,22 +141,12 @@ def key_of(listing: Listing) -> str:
     )
 
 
-def vetoes(a: Listing, b: Listing) -> dict[str, bool]:
-    """Today's vetoes between two listings, with grouping's own helpers on each
-    title with its identifier taken out (as `_subcluster` builds its evidence)."""
-    profile = get_profile(a.domain)
-
-    def evidence(listing: Listing):
-        title, mpn = title_of(listing), listing.part_number
-        return value_tokens(g._without_identifier(title, mpn)), g._form(title, mpn, listing.domain)
-
-    (va, fa), (vb, fb) = evidence(a), evidence(b)
-    return {
-        "same_shop": a.supplier_id == b.supplier_id,
-        "values": values_conflict(va, vb),
-        "form": g._forms_conflict(fa, fb, profile.accessory_forms),
-        "price": g._prices_apart(a.price, b.price, profile.merge_price_ratio),
-    }
+def vetoes(a: Listing, b: Listing, leaves: dict | None = None) -> dict[str, bool]:
+    """The pair's department's vetoes (`vetoes.for_domain`), by name: electronics'
+    are today's (same shop, values, form, price), with grouping's own helpers on
+    each title with its identifier taken out (as `_subcluster` builds its
+    evidence). `leaves` maps a category id to its slug, for checks that read it."""
+    return department_vetoes.between(a, b).hits(a, b, leaves or {})
 
 
 def rules_merged(a: Listing, b: Listing) -> bool:
@@ -164,12 +168,20 @@ class Catalogue:
 
     listings: list[Listing]
     shown: dict[uuid.UUID, Shown]
+    #: Category slugs by category id, for the vetoes and `same_leaf`.
+    leaves: dict = field(default_factory=dict)
     tokens: list[set[str]] = field(default_factory=list)
     postings: dict[str, list[int]] = field(default_factory=dict)
 
     def __post_init__(self) -> None:
         self.index = {x.id: i for i, x in enumerate(self.listings)}
-        self.tokens = [title_tokens(x) for x in self.listings]
+        #: Whether a listing takes part: its department's set may exclude it.
+        self.eligible = [not _excluded(x, self.leaves) for x in self.listings]
+        # An excluded listing has no tokens: nobody's candidate.
+        self.tokens = [
+            title_tokens(x) if ok else set()
+            for x, ok in zip(self.listings, self.eligible, strict=True)
+        ]
         postings: dict[str, list[int]] = defaultdict(list)
         for i, tokens in enumerate(self.tokens):
             for t in tokens:
@@ -177,16 +189,27 @@ class Catalogue:
         self.postings = dict(postings)
 
     def top_k(self, i: int, k: int = K) -> list[tuple[int, float]]:
-        """Listing i's k nearest other-shop listings by title-token Jaccard;
-        ties by listing id. Only listings sharing a token are candidates."""
+        """Listing i's k nearest other-shop listings of its department (and of its
+        category, where the department's set says `same_leaf`, unless either has none) by title-token
+        Jaccard; ties by listing id. Only listings sharing a token are candidates."""
         mine = self.tokens[i]
-        shop = self.listings[i].supplier_id
+        me = self.listings[i]
+        shop, domain = me.supplier_id, me.domain
+        same_leaf = department_vetoes.for_domain(domain).same_leaf
         inter: Counter[int] = Counter()
         for t in mine:
             inter.update(self.postings[t])
         scored = []
         for j, common in inter.items():
-            if self.listings[j].supplier_id == shop:
+            other = self.listings[j]
+            if other.supplier_id == shop or other.domain != domain:
+                continue
+            # a listing with no category yet is unknown, not another category
+            if (
+                same_leaf
+                and None not in (me.category_id, other.category_id)
+                and (other.category_id != me.category_id)
+            ):
                 continue
             jac = common / (len(mine) + len(self.tokens[j]) - common)
             scored.append((-jac, str(self.listings[j].id), j))
@@ -194,7 +217,13 @@ class Catalogue:
         return [(j, -neg) for neg, _, j in scored[:k]]
 
 
+def _excluded(listing: Listing, leaves: dict) -> bool:
+    rule = department_vetoes.for_domain(listing.domain).excluded
+    return rule is not None and rule(listing, leaves)
+
+
 async def load_catalogue(session: AsyncSession, domains: Iterable[str] = DOMAINS) -> Catalogue:
+    leaves = dict((await session.execute(select(Category.id, Category.slug))).all())
     rows = await session.execute(
         select(Listing, Category.name_en)
         .outerjoin(Category, Category.id == Listing.category_id)
@@ -208,7 +237,7 @@ async def load_catalogue(session: AsyncSession, domains: Iterable[str] = DOMAINS
     for listing, category in rows:
         listings.append(listing)
         views[listing.id] = shown(listing, category)
-    return Catalogue(listings, views)
+    return Catalogue(listings, views, leaves)
 
 
 def _requests_now(pipeline_name: str, a: Shown, b: Shown) -> dict[str, dict[str, str]]:
@@ -238,6 +267,19 @@ class Decided:
 
     skip: set[tuple]
     reoffered: dict[tuple, list[dict]]
+
+
+async def _decided_in_departments(session: AsyncSession, catalogue: Catalogue) -> Decided:
+    """`_decided_pairs` over each served department's match pipeline, together: a pair is
+    only ever its own department's, so the sets do not overlap."""
+    names = sorted({match_for(x.domain) for x in catalogue.listings} or {MATCH})
+    skip: set[tuple] = set()
+    reoffered: dict[tuple, list[dict]] = {}
+    for name in names:
+        decided = await _decided_pairs(session, name, catalogue)
+        skip |= decided.skip
+        reoffered.update(decided.reoffered)
+    return Decided(skip, reoffered)
 
 
 async def _decided_pairs(
@@ -279,9 +321,10 @@ def find_pairs(
     catalogue: Catalogue, queries: Iterable[int], *, mutual: bool = False, k: int = K
 ) -> set[tuple[int, int]]:
     """Index pairs (i < j): each query's top k, the identifier-key pairs the
-    rules split for each query, and with `mutual` each listing whose own top
-    k holds a query."""
-    queries = set(queries)
+    rules split for each query, each listing sharing a strong code with a query
+    (departments whose set names `codes`), and with `mutual` each listing whose
+    own top k holds a query. An excluded listing is never a query."""
+    queries = {i for i in queries if catalogue.eligible[i]}
     found: set[tuple[int, int]] = set()
     for i in queries:
         for j, _ in catalogue.top_k(i, k):
@@ -310,6 +353,43 @@ def find_pairs(
                 and other.supplier_id != listing.supplier_id
                 and other.product_id != listing.product_id
             ):
+                found.add((min(i, j), max(i, j)))
+    found |= _code_pairs(catalogue, queries)
+    return found
+
+
+def _code_pairs(catalogue: Catalogue, queries: set[int]) -> set[tuple[int, int]]:
+    """Pairs sharing a strong identifier (`VetoSet.codes`), other shops, one department
+    (and one category where `same_leaf`, unless either has none); a code more than `MAX_CODE_GROUP` listings share
+    is not strong. Nothing for a department without `codes` (electronics)."""
+    rules = {}
+    for listing in catalogue.listings:
+        if listing.domain not in rules:
+            rules[listing.domain] = department_vetoes.for_domain(listing.domain)
+    if not any(r.codes for r in rules.values()):
+        return set()
+    by_code: dict[tuple, list[int]] = defaultdict(list)
+    for i, listing in enumerate(catalogue.listings):
+        rule = rules[listing.domain]
+        if rule.codes is None or not catalogue.eligible[i]:
+            continue
+        for code in rule.codes(listing):
+            by_code[(listing.domain, code)].append(i)
+    found: set[tuple[int, int]] = set()
+    for members in by_code.values():
+        if len(members) < 2 or len(members) > MAX_CODE_GROUP:
+            continue
+        for i in members:
+            if i not in queries:
+                continue
+            for j in members:
+                a, b = catalogue.listings[i], catalogue.listings[j]
+                if j == i or a.supplier_id == b.supplier_id:
+                    continue
+                # one category where `same_leaf`; a listing with none yet is unknown
+                leaves = (a.category_id, b.category_id)
+                if rules[a.domain].same_leaf and None not in leaves and leaves[0] != leaves[1]:
+                    continue
                 found.add((min(i, j), max(i, j)))
     return found
 
@@ -346,7 +426,7 @@ def filter_pairs(
         if key in decided:
             counts["decided"] += 1
             continue
-        hit = vetoes(a, b)
+        hit = vetoes(a, b, catalogue.leaves)
         if any(hit.values()):
             counts["vetoed"] += 1
             for name, yes in hit.items():
@@ -504,7 +584,7 @@ class CandidatesTrigger(_MatchTrigger):
             requests = []
         else:
             found = find_pairs(catalogue, queries, mutual=self.mutual)
-            decided = await _decided_pairs(session, MATCH, catalogue)
+            decided = await _decided_in_departments(session, catalogue)
             filtered = filter_pairs(catalogue, found, await load_overrides(session), decided.skip)
             self.counts.update(filtered.counts)
             # A revoked pair offered again can still not be decided from
@@ -512,8 +592,9 @@ class CandidatesTrigger(_MatchTrigger):
             self.counts["revoked_reoffered"] = sum(
                 1 for key in filtered.kept if key in decided.reoffered
             )
+            domain_of = {x.id: x.domain for x in catalogue.listings}
             requests = [
-                triggers.PairRequest(a, b, MATCH, self.priority, self.name)
+                triggers.PairRequest(a, b, match_for(domain_of[a]), self.priority, self.name)
                 for a, b in filtered.kept
             ]
         for i in queries:
@@ -582,7 +663,11 @@ class AuditTrigger:
                     if overrides.kind(*key) is not None:
                         self.counts["override"] += 1
                         continue
-                    requests.append(triggers.PairRequest(*key, AUDIT, self.priority, self.name))
+                    if a.domain != b.domain:
+                        continue  # a must_merge across departments: no department's audit
+                    requests.append(
+                        triggers.PairRequest(*key, audit_for(a.domain), self.priority, self.name)
+                    )
         self.counts["offered"] = len(requests)
         return requests
 
@@ -612,19 +697,26 @@ class RescoreTrigger:
     async def produce(self, session: AsyncSession) -> list[triggers.PairRequest]:
         judges = await flow.current_judges(session)
         rows = await session.execute(
-            select(AiDecision, AiListingState.content_sha256, Listing.status)
+            select(AiDecision, AiListingState.content_sha256, Listing.status, Listing.domain)
             .join(AiListingState, AiListingState.listing_id == AiDecision.listing_a)
             .join(Listing, Listing.id == AiDecision.listing_a)
             .where(AiDecision.state == STANDING, Listing.from_ai_source())
         )
-        side_a = {d.id: (d, h, s) for d, h, s in rows}
+        side_a = {}
+        domains: dict[int, list[str]] = {}
+        for d, h, s, domain in rows:
+            side_a[d.id] = (d, h, s)
+            domains[d.id] = [domain]
         rows_b = await session.execute(
-            select(AiDecision.id, AiListingState.content_sha256, Listing.status)
+            select(AiDecision.id, AiListingState.content_sha256, Listing.status, Listing.domain)
             .join(AiListingState, AiListingState.listing_id == AiDecision.listing_b)
             .join(Listing, Listing.id == AiDecision.listing_b)
             .where(AiDecision.state == STANDING, Listing.from_ai_source())
         )
-        side_b = {i: (h, s) for i, h, s in rows_b}
+        side_b = {}
+        for i, h, s, domain in rows_b:
+            side_b[i] = (h, s)
+            domains.setdefault(i, []).append(domain)
         # D30: the maps of the texts standing "not same" decisions were about and of the
         # texts now, for the "only added" rule.
         wanted: set[bytes] = set()
@@ -643,6 +735,11 @@ class RescoreTrigger:
                 continue
             hash_b, status_b = side_b[decision_id]
             if status_a != ListingStatus.ACTIVE or status_b != ListingStatus.ACTIVE:
+                continue
+            if any(d != PIPELINES[decision.pipeline].domain for d in domains[decision_id]):
+                # A listing moved to another department: its decision no longer acts
+                # (`decisions.load_ai_same`), and this pipeline's prompt is not its own.
+                self.counts["other_department"] += 1
                 continue
             changed = decision.content_sha256_a != hash_a or decision.content_sha256_b != hash_b
             if (

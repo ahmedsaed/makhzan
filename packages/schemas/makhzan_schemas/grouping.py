@@ -278,6 +278,8 @@ class _Rulings:
     base: dict[uuid.UUID, str]
     ai: tuple[tuple[uuid.UUID, uuid.UUID], ...] = ()
     ai_no: frozenset[tuple[uuid.UUID, uuid.UUID]] = frozenset()
+    #: Category slugs by category id, for the department vetoes of the AI phase.
+    leaves: dict = field(default_factory=dict)
 
     def never_with(self, listing_id: uuid.UUID, members: list[Listing]) -> bool:
         barred = self.never.get(listing_id)
@@ -354,6 +356,7 @@ def _rulings(
         base=base or {},
         ai=tuple(inside),
         ai_no=no,
+        leaves=ai.leaves if ai else {},
     )
 
 
@@ -753,10 +756,11 @@ def _ai_phase(
     Each pair, strongest decision first (then by its listing ids, so a
     re-score that renews a decision's id changes nothing), joins its two
     listings' clusters when
-    every one of today's vetoes allows it between **every** member of one and
-    every member of the other (the same shop, a never_merge, values, form,
-    price; a forced must_merge lifts the last three for its own pair), and when
-    no confident AI no (P14, `rulings.ai_no`) stands between any two of them.
+    every veto allows it between **every** member of one and every member of
+    the other (the same shop, a never_merge, and the department's own vetoes,
+    `ai.vetoes`: electronics' values, form and price; a forced must_merge lifts
+    the department's for its own pair), and when no confident AI no (P14,
+    `rulings.ai_no`) stands between any two of them.
 
     Run last and against whole clusters, so the outcome does not depend on the
     order listings were placed in, nor on whether the product existed before:
@@ -811,8 +815,8 @@ def _condition(listing: Listing) -> str:
 def _ai_veto(
     x: _Cluster, y: _Cluster, ratio: float, strict: frozenset[str], rulings: _Rulings
 ) -> str | None:
-    """The first of today's vetoes or the P14 group check that keeps two whole
-    clusters from becoming one product on an AI pair, or None when none does."""
+    """The first veto or the P14 group check that keeps two whole clusters from
+    becoming one product on an AI pair, or None when none does."""
     if x.suppliers & y.suppliers:
         return AI_SHARED_SHOP
     for mx, ex in zip(x.members, x.evidence, strict=True):
@@ -823,12 +827,41 @@ def _ai_veto(
                 return AI_FLOOR
             if rulings.forced(mx.id, my.id):
                 continue
-            if values_conflict(ex.values, ey.values):
-                return AI_VALUES
-            if _forms_conflict(ex.form, ey.form, strict):
-                return AI_FORM
-            if _prices_apart(mx.price, my.price, ratio):
-                return AI_PRICE
+            veto = _department_veto(mx, ex, my, ey, ratio, strict, rulings.leaves)
+            if veto is not None:
+                return veto
+    return None
+
+
+def _department_veto(
+    mx: Listing,
+    ex: _Evidence,
+    my: Listing,
+    ey: _Evidence,
+    ratio: float,
+    strict: frozenset[str],
+    leaves: dict,
+) -> str | None:
+    """The first of the pair's department's vetoes (`ai.vetoes`) that refuses it, by name.
+
+    The shared values, form and price checks read the evidence this module already holds,
+    as they always have (so electronics' AI phase is unchanged); the same shop is the
+    clusters' check above; any other check is called on the two listings."""
+    from makhzan_schemas.ai import vetoes as department_vetoes
+
+    for name, check in department_vetoes.between(mx, my).checks:
+        if check is department_vetoes.same_shop:
+            continue
+        if check is department_vetoes.values:
+            hit = values_conflict(ex.values, ey.values)
+        elif check is department_vetoes.form:
+            hit = _forms_conflict(ex.form, ey.form, strict)
+        elif check is department_vetoes.price:
+            hit = _prices_apart(mx.price, my.price, ratio)
+        else:
+            hit = check(mx, my, leaves)
+        if hit:
+            return name
     return None
 
 

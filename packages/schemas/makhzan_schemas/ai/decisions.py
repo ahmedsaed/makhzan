@@ -28,7 +28,7 @@ from sqlalchemy.orm import aliased
 from makhzan_schemas.ai.pipelines import PIPELINES, SAME, rank
 from makhzan_schemas.ai.policy import DOMAINS, JUDGE_FLOORS
 from makhzan_schemas.enums import ListingStatus
-from makhzan_schemas.models import AiDecision, Listing, WorkerState, ai_source
+from makhzan_schemas.models import AiDecision, Category, Listing, WorkerState, ai_source
 from makhzan_schemas.overrides import Overrides, Pair, pair
 
 STANDING, STALE, REVOKED = "standing", "stale", "revoked"
@@ -73,6 +73,8 @@ class AiSame:
       skipped), by id, with its pair: the only decisions `record_effects`
       labels, so one the broker commits during the regroup stays unchecked
       rather than being called inactive.
+    - `leaves`: category slugs by category id, for the department vetoes the
+      AI phase checks (`vetoes`; computer hardware's read a listing's category).
     """
 
     pairs: frozenset[Pair] = frozenset()
@@ -81,6 +83,7 @@ class AiSame:
     rank: dict[Pair, tuple[float, ...]] = field(default_factory=dict)
     skipped: dict[int, tuple[str, str | None]] = field(default_factory=dict)
     read: dict[int, Pair] = field(default_factory=dict)
+    leaves: dict = field(default_factory=dict)
 
     def __bool__(self) -> bool:
         return bool(self.pairs)
@@ -129,7 +132,9 @@ async def load_ai_same(session: AsyncSession, overrides: Overrides) -> AiSame:
       the pair whose listing ids sort first, never to the decision id),
       and the pair must be the best on **both** sides (owner decision under
       P14, 2026-11-17: option (a), mutual best). A decision of a pipeline no
-      longer in the registry is skipped, and logged.
+      longer in the registry is skipped, and logged; so is one whose listings
+      are not both in the department its pipeline is for (a listing that moved
+      to another served department: inactive).
 
     `no` holds every standing decision's pair, between two active listings in
     any department whose sources take part, that a first-stage judge scored
@@ -167,6 +172,8 @@ async def load_ai_same(session: AsyncSession, overrides: Overrides) -> AiSame:
             AiDecision.scores,
             la.supplier_id,
             lb.supplier_id,
+            la.domain,
+            lb.domain,
         )
         .where(AiDecision.outcome == SAME)
         .order_by(AiDecision.id)
@@ -200,7 +207,17 @@ async def load_ai_same(session: AsyncSession, overrides: Overrides) -> AiSame:
     for decision_id, a, b in await session.execute(out):
         read[decision_id] = pair(a, b)
         skipped[decision_id] = (INACTIVE, None)
-    for decision_id, pipeline_name, a, b, scores, shop_a, shop_b in await session.execute(query):
+    for (
+        decision_id,
+        pipeline_name,
+        a,
+        b,
+        scores,
+        shop_a,
+        shop_b,
+        domain_a,
+        domain_b,
+    ) in await session.execute(query):
         read[decision_id] = pair(a, b)
         # A person's ruling wins; one shop's two listings never merge, so such
         # a decision cannot act.
@@ -212,6 +229,9 @@ async def load_ai_same(session: AsyncSession, overrides: Overrides) -> AiSame:
             continue
         if pipeline_name not in PIPELINES:
             unknown.add(pipeline_name)
+            skipped[decision_id] = (INACTIVE, None)
+            continue
+        if not domain_a == domain_b == PIPELINES[pipeline_name].domain:
             skipped[decision_id] = (INACTIVE, None)
             continue
         mins = _retired_in_place(stage_mins(scores), pipeline_name)
@@ -261,7 +281,8 @@ async def load_ai_same(session: AsyncSession, overrides: Overrides) -> AiSame:
         )
     )
     no = frozenset(pair(a, b) for a, b in no_rows.all())
-    return AiSame(frozenset(pairs), ids, no, ranks, skipped, read)
+    leaves = dict((await session.execute(select(Category.id, Category.slug))).all())
+    return AiSame(frozenset(pairs), ids, no, ranks, skipped, read, leaves)
 
 
 async def record_effects(

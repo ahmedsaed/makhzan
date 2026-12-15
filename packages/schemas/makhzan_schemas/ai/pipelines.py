@@ -1,7 +1,7 @@
 """AI matching pipelines, declared as data: a registry and one transition function.
 
-A **pipeline** is a named, ordered list of **stages**. A stage is a model key
-(`policy.MODELS`), a prompt variant (`prompt.VARIANTS`) and a threshold key
+A **pipeline** is a named, ordered list of **stages**, for one department. A stage is a
+model key (`policy.MODELS`), a prompt variant (`prompts.VARIANTS`) and a threshold key
 (into each `policy.POLICIES` entry). What happens after a stage is scored, in
 both reading orders, is the same rule everywhere (`transition`):
 
@@ -13,13 +13,22 @@ both reading orders, is the same rule everywhere (`transition`):
 A pipeline that does not decide (`decides=False`, the audit) only records its
 scores: each stage still runs in order, and nothing is concluded.
 
-Today's two:
+Each department AI matching can serve has two (`DEFINED`):
 
 - `match`: candidate pairs. H2O-Lightning (K2, description capped at 150 words;
   D25, 2026-11-27, replacing Kev), then pplx (K1, full description).
 - `audit`: pairs the rules merged, scored by the first judge only and recorded
   (P12: no threshold is chosen yet; status counts each judge's scores below its
   threshold and below its floor).
+
+Electronics' are named `match` and `audit`, as they always were; another department's
+carry its slug (`match:computer-hardware`), and their stages name that department's prompt
+variants (`prompts`). Same models, same thresholds: a department's prompt is what differs.
+Only the pipelines of departments in `policy.DOMAINS` are registered (`PIPELINES`): one
+outside it has no jobs, no judges and no decisions until it is enabled, so defining it
+changes nothing in production. A pair is offered only to its own department's pipeline
+(`match_for`, `audit_for`), and a decision acts only while both listings are in the
+department its pipeline is for (`decisions.load_ai_same`).
 
 A stage that leaves the registry (Kev's, at D25) is not an error: a queued job
 naming it is re-offered to its pipeline at the next sweep, which queues the
@@ -43,8 +52,8 @@ from __future__ import annotations
 from collections.abc import Mapping
 from dataclasses import dataclass
 
-from makhzan_schemas.ai.policy import ACTIVE, MODELS, POLICIES, thresholds
-from makhzan_schemas.ai.prompt import PROMPT_VERSIONS, VARIANTS
+from makhzan_schemas.ai.policy import ACTIVE, DOMAINS, MODELS, POLICIES, thresholds
+from makhzan_schemas.ai.prompts import PROMPT_VERSIONS, VARIANTS
 
 SAME, NOT_SAME = "same", "not_same"
 
@@ -74,6 +83,8 @@ class Pipeline:
     stages: tuple[Stage, ...]
     #: False: scores are recorded, no decision is written (the audit).
     decides: bool = True
+    #: The department whose pairs it judges.
+    domain: str = "electronics"
 
     def stage(self, name: str) -> Stage:
         for stage in self.stages:
@@ -84,15 +95,62 @@ class Pipeline:
 
 _H2O = Stage("h2o", model="h2o", prompt="K2-150", threshold="h2o")
 
-PIPELINES: dict[str, Pipeline] = {
-    "match": Pipeline(
-        "match",
+ELECTRONICS = "electronics"
+MATCH, AUDIT = "match", "audit"
+
+
+def _department(domain: str) -> tuple[Pipeline, Pipeline]:
+    """A department's match and audit pipelines, reading its own prompt variants."""
+    k2, k1 = f"{domain}/K2-150", f"{domain}/K1-full"
+    return (
+        Pipeline(
+            f"{MATCH}:{domain}",
+            (
+                Stage("h2o", model="h2o", prompt=k2, threshold="h2o"),
+                Stage("pplx", model="pplx", prompt=k1, threshold="pplx"),
+            ),
+            domain=domain,
+        ),
+        Pipeline(
+            f"{AUDIT}:{domain}",
+            (Stage("h2o", model="h2o", prompt=k2, threshold=None),),
+            decides=False,
+            domain=domain,
+        ),
+    )
+
+
+#: Every department's pipelines, served or not.
+DEFINED: dict[str, Pipeline] = {
+    MATCH: Pipeline(
+        MATCH,
         (_H2O, Stage("pplx", model="pplx", prompt="K1-full", threshold="pplx")),
     ),
-    "audit": Pipeline(
-        "audit", (Stage("h2o", model="h2o", prompt="K2-150", threshold=None),), decides=False
+    AUDIT: Pipeline(
+        AUDIT, (Stage("h2o", model="h2o", prompt="K2-150", threshold=None),), decides=False
     ),
+    **{p.name: p for p in _department("computer-hardware")},
 }
+
+#: The registered pipelines: those of the departments AI matching serves (`policy.DOMAINS`).
+PIPELINES: dict[str, Pipeline] = {n: p for n, p in DEFINED.items() if p.domain in DOMAINS}
+
+
+def _of_kind(kind: str, domain: str) -> str:
+    name = kind if domain == ELECTRONICS else f"{kind}:{domain}"
+    if name not in DEFINED:
+        raise ValueError(f"no {kind} pipeline for department {domain!r}")
+    return name
+
+
+def match_for(domain: str) -> str:
+    """The match pipeline a department's candidate pairs go to (`match` for electronics)."""
+    return _of_kind(MATCH, domain)
+
+
+def audit_for(domain: str) -> str:
+    """The audit pipeline for a department's rules-merged pairs (`audit` for electronics)."""
+    return _of_kind(AUDIT, domain)
 
 
 def pipeline(name: str) -> Pipeline:
@@ -107,10 +165,11 @@ def pipeline(name: str) -> Pipeline:
 def check_registry() -> None:
     """Every stage names a known model and prompt, every deciding stage a
     threshold the active policy defines, and stage names are unique per
-    pipeline. Run at import, so a broken registry never starts. An older policy
-    may lack a current stage's threshold (`p1` has no `h2o`): it is the record
-    of what decisions were made under, and recomputing with it raises."""
-    for p in PIPELINES.values():
+    pipeline; every defined pipeline, served or not. Run at import, so a broken
+    registry never starts. An older policy may lack a current stage's threshold
+    (`p1` has no `h2o`): it is the record of what decisions were made under,
+    and recomputing with it raises."""
+    for p in {**DEFINED, **PIPELINES}.values():
         if not p.stages:
             raise ValueError(f"pipeline {p.name!r} has no stages")
         names = [s.name for s in p.stages]
