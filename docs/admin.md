@@ -222,6 +222,11 @@ between one shop's listings is refused, since the same shop never merges).
   inactive, overridden, and unchecked), pipelines, the audit counts, the queue
   with nights to drain, and open **flags**, each dismissed with a required
   note. `./makhzan ai status` and `make status` print the same breakdown.
+  The one exception to "read now": the **re-scores due** line, which walks
+  every standing decision, is reused for up to a minute
+  (`admin.data.RESCORE_MAX_AGE`), and read again at once after a decision is
+  revoked here. The CLI, `make status`, the overview and the broker always
+  read it fresh.
 - **Workers**: issue a token (shown once, on the response page only, never in
   a URL or the audit log; only its sha256 is stored), and revoke one with a
   second click.
