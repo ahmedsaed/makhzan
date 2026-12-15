@@ -20,6 +20,12 @@ This file starts at `1.0.0`. Everything before it is in the git history and
 
 ### Added
 
+- **AI matching serves computer hardware** (owner, 2026-12-15). `policy.DOMAINS` is now
+  electronics and computer hardware, with /how-we-use-ai's departments changed with it.
+  The department's own checks, candidates and pass marks (p3) apply; the first daily run
+  records its baseline and its existing listings are queued with `./makhzan ai backlog`
+  and scored on the desktop. The three shops added the same day stay out
+  (`ai_matching = false`) until their first crawl is analysed.
 - **Used stock is listed as used, and never priced as new.** A listing is now new,
   used, refurbished or open box, as its shop marks it: a used category, a product
   attribute such as "Condition: Pre-Owned", or, at a shop that states it there,

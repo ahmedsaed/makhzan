@@ -88,12 +88,12 @@ def test_an_electronics_listings_record_and_hash_are_what_the_approved_renderer_
     assert view.record == prompt.record(prompt.listing_row(listing, "Capacitors"))
 
 
-# --- computer hardware: defined, not served ----------------------------------------------------
+# --- computer hardware: served since 2026-12-15 ------------------------------------------------
 
 
-def test_computer_hardware_pipelines_are_defined_but_not_registered():
+def test_computer_hardware_pipelines_are_defined_and_served():
     assert "match:computer-hardware" in pipelines.DEFINED
-    assert "match:computer-hardware" not in pipelines.PIPELINES  # policy.DOMAINS = electronics
+    assert "match:computer-hardware" in pipelines.PIPELINES  # in policy.DOMAINS (2026-12-15)
     match = pipelines.DEFINED[pipelines.match_for(CH)]
     assert [s.prompt for s in match.stages] == [
         "computer-hardware/K2-150",

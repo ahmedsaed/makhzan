@@ -199,8 +199,13 @@ def test_the_registry_refuses_an_unknown_model_prompt_or_threshold(monkeypatch):
 
 
 def test_a_worker_leases_every_stage_its_models_serve():
-    assert stages_for_models({"h2o"}) == [("match", "h2o"), ("audit", "h2o")]
-    assert stages_for_models({"pplx"}) == [("match", "pplx")]
+    assert stages_for_models({"h2o"}) == [
+        ("match", "h2o"),
+        ("audit", "h2o"),
+        ("match:computer-hardware", "h2o"),
+        ("audit:computer-hardware", "h2o"),
+    ]
+    assert stages_for_models({"pplx"}) == [("match", "pplx"), ("match:computer-hardware", "pplx")]
     assert stages_for_models({"other"}) == []
 
 

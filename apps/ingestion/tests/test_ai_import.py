@@ -11,7 +11,7 @@ from datetime import UTC, datetime
 
 import pytest
 from makhzan_schemas import overrides as rulings
-from makhzan_schemas.ai import flow
+from makhzan_schemas.ai import flow, pipelines
 from makhzan_schemas.ai.pipelines import pipeline
 from makhzan_schemas.ai.policy import MODELS
 from makhzan_schemas.ai.render import load_shown, render
@@ -153,8 +153,9 @@ async def test_import_stores_scores_and_decides_through_the_pipeline(tmp_path):
             (j.model, j.model_version, j.prompt_version, j.weights_revision) for j in judges
         } == {
             (s.model, s.model_version, s.prompt_version, MODELS[s.model].weights_revision)
-            for s in (H2O, PPLX)
-        }
+            for p in pipelines.PIPELINES.values()
+            for s in p.stages
+        }  # every registered stage's judge: each department's prompt is its own version
         decisions = {
             (d.listing_a, d.listing_b): d for d in (await session.scalars(select(AiDecision)))
         }

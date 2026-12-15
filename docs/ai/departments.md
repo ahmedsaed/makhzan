@@ -1,7 +1,8 @@
 # AI matching per department
 
-**Status:** electronics served as before; computer hardware defined, measured (two rounds) and ready to enable (section 6), **not served**
-(`policy.DOMAINS = ("electronics",)`) · **Written:** 2026-12-15 · **See also:**
+**Status:** electronics served as before; computer hardware **served since 2026-12-15**
+(`policy.DOMAINS = ("electronics", "computer-hardware")`), except the three shops added that day
+(`ai_matching = false` until their first crawl is analysed) · **Written:** 2026-12-15 · **See also:**
 `packages/schemas/makhzan_schemas/ai/{vetoes,prompts}.py`, `decision-review.md`,
 `docs/departments.md` §1.4 and §5
 
@@ -380,7 +381,7 @@ per department, the audit and the import). What is done and what is left:
   alone the page is byte for byte what it was.
 - [ ] **The backlog** (about 218,000 pairs, some 67 GPU hours, 5.6), scored on the desktop GPU
   (section 7).
-- [ ] **On the day:** the page's `updated` date and a dated go-live sentence in its "How we
+- [x] **On the day** (2026-12-15): the page's `updated` date and a dated go-live sentence in its "How we
   checked it" section; `docs/departments.md` §5 and §20 ("built, not served" becomes served);
   this page's status line; CLAUDE.md's "AI matching serves electronics only today".
 

@@ -76,7 +76,7 @@ ACTIVE = "p3"
 #: (/how-we-use-ai) must name the same departments: a web test reads this line and holds the
 #: two equal, so the page and the pipeline change in one pull request (docs/ai/departments.md
 #: §7, the enable-day runbook).
-DOMAINS: tuple[str, ...] = ("electronics",)
+DOMAINS: tuple[str, ...] = ("electronics", "computer-hardware")
 
 #: P14: per first-stage model, the score below which its "confident no" blocks an AI-dependent
 #: join. Kev's 0.05 (owner, P14) still reads the Kev scores standing decisions carry until they are

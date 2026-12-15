@@ -323,9 +323,17 @@ async def test_a_computer_hardware_backlog_imports_into_its_own_pipeline(
 
 
 async def test_the_import_refuses_a_department_not_served(tmp_path):
-    # policy.DOMAINS as it is today: computer hardware's pipeline is defined, not registered.
-    with pytest.raises(ImportRefused, match=r"not in policy\.DOMAINS"):
-        await ai_import.import_scores(tmp_path, pipeline_name=CH_MATCH, log=lambda *_: None)
+    # A department whose pipeline is defined but not registered (computer hardware before
+    # 2026-12-15): taken out of the registry here, as leaving policy.DOMAINS would, and put
+    # back in its place afterwards (the registry's order is what workers lease in).
+    saved = dict(pipelines.PIPELINES)
+    del pipelines.PIPELINES[CH_MATCH]
+    try:
+        with pytest.raises(ImportRefused, match=r"not in policy\.DOMAINS"):
+            await ai_import.import_scores(tmp_path, pipeline_name=CH_MATCH, log=lambda *_: None)
+    finally:
+        pipelines.PIPELINES.clear()
+        pipelines.PIPELINES.update(saved)
     with pytest.raises(ImportRefused, match=r"decides nothing"):
         await ai_import.import_scores(tmp_path, pipeline_name="audit", log=lambda *_: None)
     with pytest.raises(ImportRefused, match=r"not registered"):
