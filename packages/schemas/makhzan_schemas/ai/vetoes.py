@@ -102,6 +102,9 @@ class VetoSet:
     same_leaf: bool = False
     #: Strong identifiers (maker codes, EANs) that also make two listings candidates.
     codes: Callable[[Any], frozenset[str]] | None = None
+    #: A listing's K nearest titles are chosen among the pairs no check refuses, so a crowded
+    #: category's refused variants (a 14700KF, a tray box, a white case) do not fill them.
+    neighbours_after_vetoes: bool = False
 
     @property
     def names(self) -> tuple[str, ...]:

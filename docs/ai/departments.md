@@ -1,6 +1,6 @@
 # AI matching per department
 
-**Status:** electronics served as before; computer hardware defined and measured, **not served**
+**Status:** electronics served as before; computer hardware defined and measured (two rounds), **not served**
 (`policy.DOMAINS = ("electronics",)`) · **Written:** 2026-12-15 · **See also:**
 `packages/schemas/makhzan_schemas/ai/{vetoes,prompts}.py`, `decision-review.md`,
 `docs/departments.md` §1.4 and §5
@@ -14,8 +14,10 @@ that electronics did not move, and what was built and measured for computer hard
 ## 1. Each department has its own prompt, vetoes and pipelines
 
 - **Vetoes** (`ai/vetoes.py`). A department's `VetoSet` lists its checks by name, in order,
-  plus three options: `excluded` (listings kept out of AI matching altogether), `same_leaf`
-  (candidates only within one category) and `codes` (an extra candidate source, see 3.3).
+  plus four options: `excluded` (listings kept out of AI matching altogether), `same_leaf`
+  (candidates only within one category), `codes` (an extra candidate source, see 3.3) and
+  `neighbours_after_vetoes` (a listing's K nearest titles are chosen among pairs no check
+  refuses, 3.3).
   Electronics' set is exactly today's four checks, `same_shop`, `values`, `form`, `price`, and
   none of the options. A department with no set of its own gets electronics', which is what
   every department had before. The candidate producers, the trigger's filter and the regroup's
@@ -62,11 +64,12 @@ that electronics did not move, and what was built and measured for computer hard
 5. Two laptop SKUs with the same specifications are two products.
 6. A UK plug is not an EU one.
 
-Ruling 1 holds in every leaf, laptops and desktops included. **Open for the owner:** shops
-leave a laptop's colour out far more often than they sell two colours of one SKU, so several
-pairs with the same maker SKU, one naming "Luna Grey" and one naming nothing, are two products
-under the ruling. `SILENT_COLOUR_UNKNOWN` (empty) would make a laptop's or desktop's silence
-unknown instead; section 4 measures both.
+**Laptops and pre-built desktops are the exception to ruling 1** (the owner, 2026-12-15, after
+round 1): shops leave a laptop's colour out far more often than they sell two colours of one
+SKU, so a laptop or desktop that names no colour is of **unknown** colour, compatible with any
+(`SILENT_COLOUR_UNKNOWN`). Two named colours still differ. Every other leaf keeps silence as
+black. Round 1's numbers (4.1 to 4.5) were measured with silence as black everywhere;
+round 2's (section 5) with this exception.
 
 ## 3. Computer hardware: what was built
 
@@ -95,7 +98,7 @@ In order (`ai/vetoes_computer_hardware.py`; every one has a synthetic test in
 |---|---|---|
 | `same_shop` | one shop's two listings | |
 | `multi_variant` | a listing selling several options (a variants list, an options list with more than one value, "1TB - 2TB", "Black/White") | |
-| `colour` | a named colour against another, or against none (none is black); a white model suffix (`-W`, ` WH`) | switch colours, LED and backlight colours, efficiency ratings ("80 Plus Silver"), product lines ("WD Blue"); one colour named in more words ("Silver White" against a `-W` code) |
+| `colour` | a named colour against another, or against none (none is black, except for laptops and desktops, where it is unknown); a white model suffix (`-W`, ` WH`); a white edition named by a word ("Snow", "Ice", "Frost edition", "Arctic White") | switch colours, LED and backlight colours, efficiency ratings ("80 Plus Silver"), product lines ("WD Blue"); one colour named in more words ("Silver White" against a `-W` code) |
 | `packaging` | boxed against tray, from words or the maker's box and tray codes (CPUs only) | tray against MPK; unstated |
 | `capacity` | different GB or TB (VRAM, storage, a laptop's RAM and storage compared apart) | 1TB against 1000GB; "2.4G" wireless; a motherboard's maximum |
 | `kit` | 2x8GB against 1x16GB | 2x16 written as 16x2 |
@@ -104,11 +107,12 @@ In order (`ai/vetoes_computer_hardware.py`; every one has a synthetic test in
 | `screen` | inches more than 0.6 apart; a different refresh rate (monitors, laptops) | 23.8" against 24", 21.5" against 22" |
 | `size_mm` | a different stated size in mm | |
 | `ddr` | DDR4 against DDR5 (`D4`, `DDR5`) | GDDR; unstated |
-| `model_suffix` | a different suffix on the same model number: 225 against 225F, 14700K against 14700KF, 4070 against 4070 SUPER, 9070 against 9070 XT | spacing and case ("4060Ti", "NM610 PRO"); a number with its unit |
-| `variant_marker` | ARGB against RGB, V3 against V4, with against without a heatsink, a graphics card's 2X against 3X fans | unstated |
+| `model_suffix` | a different suffix on the same model number: 225 against 225F, 14700K against 14700KF, 4070 against 4070 SUPER, 9070 against 9070 XT | spacing and case ("4060Ti", "NM610 PRO"); a number with its unit; a suffix written before the model on one side ("Pro K530" / "K530 Pro") |
+| `chip` | a different CPU (i7-13620H against i5-13420H, Ryzen 7 7700 against 7800) or graphics chip (RTX 4060 against 4070) in processors, graphics cards, laptops and desktops | one side naming none |
+| `variant_marker` | ARGB against RGB, V3 against V4, with against without a heatsink, a graphics card's 2X against 3X fans, a cooler's VRM variant against the plain one | unstated |
 | `bundle` | one side sold with a cooler, a game, a power supply | a case's own fans |
 | `plug` | UK against EU (words, or a `-UK` / `-EU` code) | unstated |
-| `laptop_sku` | two laptops or desktops each with a maker SKU the other lacks | one side with no SKU; the same SKU in other case or spacing |
+| `laptop_sku` | two laptops or desktops each with a maker SKU the other lacks | one side with no SKU; the same SKU in other case or spacing; a CPU model, a series name the other title spells out, or title words glued together ("165HZ", "DDR5"); a maker's name glued to the front |
 | `price` | prices more than 4x apart, both at least 100 EGP | placeholder prices |
 
 Clock speeds in GHz are never compared: shops quote base and boost clocks of one CPU.
@@ -116,7 +120,11 @@ Clock speeds in GHz are never compared: shops quote base and boost clocks of one
 ### 3.3 Candidates
 
 Title-token neighbours (K = 10, as electronics) **within one category** (a listing with no
-category yet may pair with any), plus pairs that share
+category yet looks in every category; a categorised listing looks only in its own), **chosen
+among the pairs no veto refuses** (`neighbours_after_vetoes`, round 2): in a crowded category
+the nearest titles are mostly other variants of the same model, which the vetoes refuse, and
+choosing the ten before the vetoes left the true match out. Electronics keeps the plain ten
+nearest. Plus pairs that share
 a maker code of 7 or more characters or a valid EAN (GS1 check digit). A code shared by more
 than 6 listings is dropped as too common. A shared code only makes a candidate: the pair is
 still vetoed and judged, never merged on the code alone.
@@ -175,7 +183,7 @@ category), and a white model suffix after a space ("E1-410 WH") is read as white
 held out is 49 right / 1 wrong (R 0.64, 0.73 without the multi-variant pairs; candidate recall
 0.79), chained 30 / 2, development unchanged at 55 / 0.
 
-### 4.4 What is still wrong
+### 4.4 What was still wrong after round 1
 
 - **Wrong merges** (held out and chained, after the fixes): a power supply whose title says
   "White" but whose maker code is the black one; a colour edition named only by a brand word
@@ -183,7 +191,7 @@ held out is 49 right / 1 wrong (R 0.64, 0.73 without the multi-variant pairs; ca
 - **Missed, not a candidate** (the largest loss): in crowded categories (processors, cases,
   graphics cards) the ten nearest titles are taken by other variants of the same model, which
   the vetoes then refuse. Choosing the ten among pairs no veto refuses would recover most of
-  them; it is not built.
+  them (built in round 2, section 5).
 - **Missed, the judges said no:** a model named with and without its line ("XFX Mercury" /
   "Mercury Magnetic Air"), a short title against a long one, an OC edition named on one side.
 - **Missed, a veto:** a suffix written before the model on one side ("Pro K530" / "K530 Pro"),
@@ -200,12 +208,112 @@ bundle 4,041, memory speed 3,800, variant marker 2,199, size 2,053, DDR 1,406, k
 packaging 510, plug 24. **129,539 pairs are left to score**: at the desktop's measured rate for
 electronics' backlog (about 3,240 pairs an hour, `worker.md`), about 40 hours of the GPU.
 
-## 5. Before computer hardware is served
+## 5. Round 2 (2026-12-15)
 
-- **Owner approvals:** electronics' prompt text for this department (3.1), the laptop colour
-  question (2), the vetoes and the results (4).
+### 5.1 What changed
+
+- **Neighbours among the pairs no veto refuses** (`neighbours_after_vetoes`, 3.3), for this
+  department only. A categorised listing looks only in its own category; one with no category
+  yet looks in every category.
+- **Laptops and desktops: silence is unknown colour** (the owner's decision, section 2).
+- **`chip`**, a new check: a different CPU or graphics chip model, in processors, graphics
+  cards, laptops and desktops. With the neighbour change it keeps a crowded category's other
+  models from filling the ten.
+- **Model and suffix fixes:** a suffix written before the model ("Pro K530" / "K530 Pro"); a
+  white edition named by a word (a short, conservative list: "Snow", "Ice" but not "Ice Lake",
+  "Frost edition", "Frosted white", "Arctic White"); a cooler's "VRM" variant; a laptop SKU
+  no longer read from a CPU model, from title words glued together ("165HZ", "DDR5") or from a
+  series name the other title spells out, and a maker's name glued to its front is dropped.
+- **Not changed: the price check.** The memory kit priced 4.8x apart (11,001 against 53,000
+  EGP) stays refused: from the listings alone there is no telling which price is stale, and the
+  check's other refusals at that ratio are mostly different products.
+
+### 5.2 Electronics did not move
+
+The same throwaway restore of the 2026-12-15 backup, run once with round 1's code (`main`) and
+once with round 2's: the candidates, vetoes, kept pairs, groups and summary are byte-identical
+(35,410 listings; 283,817 candidate pairs; 168,487 vetoed; 32,873 kept; 104,722 groups). The
+neighbour change is behind the department's own option, which electronics' set does not have,
+and a test pins electronics' plain ten nearest.
+
+### 5.3 Numbers
+
+Labels follow the rulings with the laptop and desktop exception (section 2), so development has
+76 same pairs (70 without the multi-variant ones), held out 83 (73) and chained 51 (50); round
+1's configuration is re-measured on the same labels. The judges' scores are unchanged: the
+prompt and its versions did not move, so no pair was re-scored for development, held out or
+chained.
+
+**Which numbers are independent.** Round 2's fixes were chosen from round 1's errors on
+**all three** earlier sets, held out and chained included, so none of them measures round 2
+cleanly any more; they are given to compare with round 1. The **fresh set** (5.4) is the
+independent check: 198 new pairs from the 2026-12-15 backup, sharing no listing with the
+earlier 400, stratified by category (18 pairs in each of 11 groups) and drawn from title
+neighbours, shared codes and model families; labelled by the rulings before any score was
+seen, scored once, after the code was final.
+
+| Set | Configuration | Candidate recall | Judges + vetoes P / R | End to end: right / wrong | P | R | R without multi-variant |
+|---|---|---|---|---|---|---|---|
+| Development | (i) today | 0.88 | 0.89 / 0.78 | 55 / 6 | 0.90 | 0.72 | 0.73 |
+| | (ii) round 1 | 0.84 | 1.00 / 0.74 | 55 / 0 | 1.00 | 0.72 | 0.79 |
+| | **round 2** | **0.91** | **1.00 / 0.76** | **58 / 0** | **1.00** | **0.76** | **0.83** |
+| Held out (not independent) | (i) today | 0.86 | 0.94 / 0.76 | 54 / 4 | 0.93 | 0.65 | 0.68 |
+| | (ii) round 1 | 0.74 | 0.98 / 0.63 | 49 / 1 | 0.98 | 0.59 | 0.67 |
+| | **round 2** | **0.84** | **0.98 / 0.68** | **56 / 1** | **0.98** | **0.67** | **0.77** |
+| Chained (not independent) | (i) today | 0.71 | 0.88 / 0.71 | 29 / 4 | 0.88 | 0.57 | 0.58 |
+| | (ii) round 1 | 0.73 | 0.95 / 0.71 | 30 / 2 | 0.94 | 0.59 | 0.60 |
+| | **round 2** | **0.94** | **1.00 / 0.75** | **37 / 0** | **1.00** | **0.73** | **0.74** |
+
+### 5.4 The fresh set (198 pairs, 93 same; 84 without the multi-variant ones), scored once
+
+| Configuration | Candidate recall | Judges P / R | Judges + vetoes P / R | End to end: right / wrong | P | R | R without multi-variant |
+|---|---|---|---|---|---|---|---|
+| (i) today | 0.83 | 0.92 / 0.76 | 0.92 / 0.73 | 62 / 6 | 0.91 | 0.67 | 0.67 |
+| (ii) round 1 | 0.83 | 0.92 / 0.76 | 0.98 / 0.67 | 60 / 1 | 0.98 | 0.65 | 0.71 |
+| **round 2** | **0.85** | 0.92 / 0.76 | **1.00 / 0.68** | **63 / 0** | **1.00** | **0.68** | **0.75** |
+
+Round 1's one wrong merge here is a case's "Ice" (white) edition against the plain one, which
+round 2's edition words refuse.
+
+### 5.5 What is still wrong
+
+Nothing below was fixed after the fresh set was scored, so its numbers stay independent.
+
+- **Wrong merge** (held out): a power supply whose title says "White" while its maker code is
+  the black one's.
+- **Missed, the judges said no** (the largest loss everywhere: 16 of the fresh set's 30
+  misses): short against long titles of one model ("MSI PRO B650M-B" against "Msi Pro B650M B
+  Motherboard"), a model named with and without its line, an OC edition named on one side.
+- **Missed, kept out by design:** 9 fresh pairs have a listing selling several options
+  (ruling 3).
+- **Missed, a veto** (fresh): a fan size in one title against a CPU clearance in the other
+  (`size_mm`); ARGB against RGB for one product a shop names both ways; a power supply read as
+  a bundle; one monitor whose listing states the wrong size and refresh rate. Held out: the
+  memory kit priced 4.8x apart (5.1); a white monitor named only by its `W` model code on one
+  side; two laptop SKUs that are two identifiers of one machine.
+- **Missed, not a candidate:** a contact frame titled two ways; two motherboards whose model is
+  written in another order ("H610M-K Prime" against "H610M PRIME-K D4"); a graphics card whose
+  line and model are written in another order.
+
+### 5.6 The department's backlog, round 2
+
+The same 30,639 listings (1,431 kept out). Every other listing as a query now gives **218,850
+candidate pairs** (839 of them only through a shared maker code or EAN). Because the ten are
+chosen among pairs no veto refuses, the vetoes refuse only 569 of them, the code pairs and a
+listing taken into another's ten through `mutual`. **218,281 pairs are left to score**,
+against round 1's 129,539: each listing that round 1 lost to refused neighbours now gets ten
+real candidates instead. At about 3,240 pairs an hour that is **about 67 hours of the desktop
+GPU** (round 1: about 40). Fewer neighbours would cut it, at a cost in recall that has not
+been measured. Choosing the neighbours costs CPU too: every listing as a
+query takes about 18 minutes, against about 4 for the plain ten nearest; the daily run queries
+only new and changed listings.
+
+## 6. Before computer hardware is served
+
+- **Owner approvals:** electronics' prompt text for this department (3.1), the vetoes and the
+  results (sections 4 and 5). The laptop colour question (2) is decided.
 - **`policy.DOMAINS`** gains `computer-hardware`; that registers its two pipelines.
-- **The backlog** (about 130,000 pairs, some 40 GPU hours, 4.5) is scored once on the desktop GPU (`worker/ai_import.py`, which today imports
+- **The backlog** (about 218,000 pairs, some 67 GPU hours, 5.6) is scored once on the desktop GPU (`worker/ai_import.py`, which today imports
   `match` only and needs a pipeline argument), then the regroup reads it in `live` mode.
 - **`/how-we-use-ai`** (`apps/web/lib/content/ai.ts`) names the departments served and summarises
   the rules: it gains computer hardware's rules and figures, and `docs/departments.md` §5 and §20

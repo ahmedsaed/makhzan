@@ -18,7 +18,10 @@ other shops by title-token Jaccard, the method of the experiments
   identifier and numbers kept;
 - Jaccard against every other-shop listing of the same department sharing a
   token (and of the same category, where the department's veto set says
-  `same_leaf`); ties by listing id;
+  `same_leaf` and the query has a category: an uncategorised query looks in
+  every category); ties by listing id; where the
+  set says `neighbours_after_vetoes` (computer hardware), the K are the nearest
+  pairs none of its checks refuses;
 - plus the identifier-key pairs the rules split (same base key, different
   product), and, where the department's set names `codes`, every other-shop
   listing sharing one of its strong identifiers (a maker code, an EAN): a
@@ -190,12 +193,14 @@ class Catalogue:
 
     def top_k(self, i: int, k: int = K) -> list[tuple[int, float]]:
         """Listing i's k nearest other-shop listings of its department (and of its
-        category, where the department's set says `same_leaf`, unless either has none) by title-token
-        Jaccard; ties by listing id. Only listings sharing a token are candidates."""
+        category, where the department's set says `same_leaf` and listing i has one) by
+        title-token Jaccard; ties by listing id. Only listings sharing a token are candidates.
+        Where the set says `neighbours_after_vetoes`, the k are the nearest no check refuses."""
         mine = self.tokens[i]
         me = self.listings[i]
         shop, domain = me.supplier_id, me.domain
-        same_leaf = department_vetoes.for_domain(domain).same_leaf
+        rules = department_vetoes.for_domain(domain)
+        same_leaf = rules.same_leaf
         inter: Counter[int] = Counter()
         for t in mine:
             inter.update(self.postings[t])
@@ -204,17 +209,24 @@ class Catalogue:
             other = self.listings[j]
             if other.supplier_id == shop or other.domain != domain:
                 continue
-            # a listing with no category yet is unknown, not another category
-            if (
-                same_leaf
-                and None not in (me.category_id, other.category_id)
-                and (other.category_id != me.category_id)
-            ):
+            # a listing with no category yet looks in every category; one with a category
+            # keeps to it, so uncategorised titles do not crowd its neighbours (the
+            # uncategorised listing's own query still finds the pair)
+            if same_leaf and me.category_id is not None and other.category_id != me.category_id:
                 continue
             jac = common / (len(mine) + len(self.tokens[j]) - common)
             scored.append((-jac, str(self.listings[j].id), j))
         scored.sort()
-        return [(j, -neg) for neg, _, j in scored[:k]]
+        if not rules.neighbours_after_vetoes:
+            return [(j, -neg) for neg, _, j in scored[:k]]
+        # the k nearest among the pairs no check refuses, nearest first
+        out: list[tuple[int, float]] = []
+        for neg, _, j in scored:
+            if rules.first(me, self.listings[j], self.leaves) is None:
+                out.append((j, -neg))
+                if len(out) == k:
+                    break
+        return out
 
 
 def _excluded(listing: Listing, leaves: dict) -> bool:
