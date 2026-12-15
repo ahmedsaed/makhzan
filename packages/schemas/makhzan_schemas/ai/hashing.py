@@ -1,7 +1,8 @@
 """A listing's content hash: what decides that its text changed (decision P5, 2026-11-17).
 
 Taken over exactly what a judge could be shown of the listing: the renderer's own
-block for it (`prompt.block`) at full length, built from `prompt.record`, so
+block for it (`prompt.block`) at full length, built from the record its department's
+prompt reads (`prompts.shown_record`: electronics' is `prompt.record`), so
 every field that can reach a prompt is in it, normalised exactly as the prompt
 normalises it:
 
@@ -34,7 +35,8 @@ import hashlib
 import json
 from typing import Any
 
-from makhzan_schemas.ai.prompt import block, listing_row, record
+from makhzan_schemas.ai.prompt import block
+from makhzan_schemas.ai.prompts import shown_record
 
 #: Bumped when what goes in changes.
 HASH_VERSION = 2
@@ -57,5 +59,6 @@ def content_hash(rec: dict, title_ar: str | None = None) -> bytes:
 
 
 def listing_hash(listing: Any, category: str | None) -> bytes:
-    """The content hash of one stored listing, given its category's English name."""
-    return content_hash(record(listing_row(listing, category)), listing.title_ar)
+    """The content hash of one stored listing, given its category's English name: over the
+    record its department's prompt shows (every department shares the block's layout)."""
+    return content_hash(shown_record(listing, category), listing.title_ar)
