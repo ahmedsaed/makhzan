@@ -103,13 +103,16 @@ def test_it_moves_exactly_when_what_the_judge_is_shown_moves():
         assert listing_hash(listing, "Relays") != listing_hash(base, "Relays")
 
 
-def test_policy_p2_puts_h2o_first_and_keeps_p1_as_history():
-    # p1 (Kev >= 0.80, pplx >= 0.95) is kept, never edited; p2 is D25's (owner, 2026-11-27).
+def test_policy_p3_adds_computer_hardwares_marks_and_keeps_p1_p2_as_history():
+    # p1 (Kev >= 0.80, pplx >= 0.95) and p2 (D25, owner, 2026-11-27) are kept, never edited;
+    # p3 is p2 plus computer hardware's own marks (owner, 2026-12-15).
+    p2 = {"h2o": 0.578, "pplx": 0.95}
     assert POLICIES == {
         "p1": {"kev": 0.80, "pplx": 0.95},
-        "p2": {"h2o": 0.578, "pplx": 0.95},
+        "p2": p2,
+        "p3": {**p2, "h2o:computer-hardware": 0.578, "pplx:computer-hardware": 0.92},
     }
-    assert ACTIVE == "p2" and thresholds() == {"h2o": 0.578, "pplx": 0.95}
+    assert ACTIVE == "p3" and thresholds() == POLICIES["p3"]
     assert set(MODELS) == {"h2o", "pplx"}
     assert MODELS["h2o"].model_version == (
         "h2o-lightning-4b-Q4_K_M@5ec969c6edba+llama.cpp-b12767-87d189d403fd+T1.0"

@@ -23,7 +23,8 @@ Each department AI matching can serve has two (`DEFINED`):
 
 Electronics' are named `match` and `audit`, as they always were; another department's
 carry its slug (`match:computer-hardware`), and their stages name that department's prompt
-variants (`prompts`). Same models, same thresholds: a department's prompt is what differs.
+variants (`prompts`) and its own threshold keys (`h2o:computer-hardware`, set by policy p3,
+owner 2026-12-15). Same models: a department's prompt and pass marks are what differ.
 Only the pipelines of departments in `policy.DOMAINS` are registered (`PIPELINES`): one
 outside it has no jobs, no judges and no decisions until it is enabled, so defining it
 changes nothing in production. A pair is offered only to its own department's pipeline
@@ -100,14 +101,15 @@ MATCH, AUDIT = "match", "audit"
 
 
 def _department(domain: str) -> tuple[Pipeline, Pipeline]:
-    """A department's match and audit pipelines, reading its own prompt variants."""
+    """A department's match and audit pipelines, reading its own prompt variants and judged by
+    its own threshold keys (`<judge>:<department>`, from policy p3)."""
     k2, k1 = f"{domain}/K2-150", f"{domain}/K1-full"
     return (
         Pipeline(
             f"{MATCH}:{domain}",
             (
-                Stage("h2o", model="h2o", prompt=k2, threshold="h2o"),
-                Stage("pplx", model="pplx", prompt=k1, threshold="pplx"),
+                Stage("h2o", model="h2o", prompt=k2, threshold=f"h2o:{domain}"),
+                Stage("pplx", model="pplx", prompt=k1, threshold=f"pplx:{domain}"),
             ),
             domain=domain,
         ),

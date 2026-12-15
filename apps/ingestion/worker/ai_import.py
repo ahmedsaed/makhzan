@@ -1,6 +1,6 @@
 """Import a locally scored AI backlog: its scores, then the decisions they make.
 
-    python -m worker.ai_import DIR [--dry-run | --verify] [--policy p2] [--pipeline match]
+    python -m worker.ai_import DIR [--dry-run | --verify] [--policy p3] [--pipeline match]
     python -m worker.ai import DIR ...            # the same, from the AI command
     ./makhzan ai import DIR ...                   # production (scripts/lib/ai_import.sh)
 
@@ -78,7 +78,7 @@ minimums and request hashes the stored scores give, unless a person's
 revocation keeps it from being written (`flow.write_decision`'s guard),
 which is expected and counted. Exit 1 on any mismatch.
 
-`--policy` names the policy the run was approved under (`p2`); the import
+`--policy` names the policy the run was approved under (`p3`); the import
 refuses to run when the code's active policy is another.
 
 `--pipeline` names the deciding pipeline the backlog was scored for: `match`
@@ -626,7 +626,7 @@ async def import_scores(
     directory: Path,
     *,
     dry_run: bool = False,
-    policy: str = "p2",
+    policy: str = "p3",
     chunk: int = CHUNK,
     log=print,
     pipeline_name: str = PIPELINE,
@@ -718,7 +718,7 @@ def _from_file(extra: dict | None, scored_at: datetime | None, line: Line) -> bo
     return line.scored_at is None or scored_at == line.scored_at
 
 
-async def verify(directory: Path, *, policy: str = "p2", pipeline_name: str = PIPELINE) -> Report:
+async def verify(directory: Path, *, policy: str = "p3", pipeline_name: str = PIPELINE) -> Report:
     """What `--verify` checks; changes nothing."""
     _check_policy(policy)
     check_pipeline(pipeline_name)
@@ -801,7 +801,7 @@ def add_arguments(parser: argparse.ArgumentParser) -> None:
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--dry-run", action="store_true", help="report, then roll back")
     mode.add_argument("--verify", action="store_true", help="check what is stored; change nothing")
-    parser.add_argument("--policy", default="p2", help="the policy the run was approved under")
+    parser.add_argument("--policy", default="p3", help="the policy the run was approved under")
     parser.add_argument(
         "--pipeline",
         default=PIPELINE,

@@ -45,6 +45,12 @@ This file starts at `1.0.0`. Everything before it is in the git history and
 
 ### Changed
 
+- **Computer hardware has its own AI pass marks (policy p3).** Its second
+  judge passes at 0.92 instead of 0.95; the first stays at 0.578. Electronics
+  is unchanged: its decisions replay identically under the old and new policy.
+  Nothing is re-scored; existing decisions keep the policy they were made
+  under until they are next written. The import's `--policy` default is now
+  `p3`.
 - **Computer hardware knows more colour names.** Makers' names such as Rose,
   Lilac, Lavender, Mint, Navy, Teal and Graphite now count as colours (Graphite
   as black), and "Arctic" names a white edition unless it is the maker ARCTIC or

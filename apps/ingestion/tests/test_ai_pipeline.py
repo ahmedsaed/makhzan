@@ -102,6 +102,47 @@ def test_one_order_decides_exactly_what_both_would():
                 assert (alone.mins[0][1] < 0.19) == (both.mins[0][1] < 0.19)
 
 
+def test_electronics_decides_the_same_under_p2_and_p3():
+    # p3 only adds computer hardware's keys: every electronics decision and stop mark is p2's.
+    grid = [x / 40 for x in range(41)]
+    for h in grid:
+        for p in grid:
+            for scores in (
+                {"h2o": _orders(h, None)},
+                {"h2o": _orders(h, h)},
+                {"h2o": _orders(0.9, h), "pplx": _orders(p, None)},
+                {"h2o": _orders(0.9, h), "pplx": _orders(p, 1.0)},
+            ):
+                assert decide("match", scores, "p2") == decide("match", scores, "p3")
+    for stage in pipelines.PIPELINES["match"].stages:
+        assert stage.threshold in ("h2o", "pplx")
+        assert pipelines.refuses_alone("match", stage, "p2") == pipelines.refuses_alone(
+            "match", stage, "p3"
+        )
+
+
+def test_computer_hardware_names_its_own_pass_marks(monkeypatch):
+    name = "match:computer-hardware"
+    hardware = pipelines.DEFINED[name]
+    assert [s.threshold for s in hardware.stages] == [
+        "h2o:computer-hardware",
+        "pplx:computer-hardware",
+    ]
+    assert pipelines.DEFINED["audit:computer-hardware"].stages[0].threshold is None
+    monkeypatch.setitem(pipelines.PIPELINES, name, hardware)
+    h2o, pplx = hardware.stages
+    # its own pass marks, the H2O floor shared with electronics
+    assert pipelines.refuses_alone(name, h2o) == 0.19
+    assert pipelines.refuses_alone(name, pplx) == 0.92
+    passed = {"h2o": _orders(0.9, 0.9)}
+    assert decide(name, {**passed, "pplx": _orders(0.93, 0.94)}).outcome == SAME
+    assert decide("match", {**passed, "pplx": _orders(0.93, 0.94)}).outcome == NOT_SAME
+    assert decide(name, {**passed, "pplx": _orders(0.91, None)}).outcome == NOT_SAME
+    # p2 never had computer hardware's keys: recomputing under it is refused, not guessed
+    with pytest.raises(ValueError, match="no threshold 'h2o:computer-hardware'"):
+        decide(name, passed, policy="p2")
+
+
 def test_a_recording_pipeline_needs_both_orders():
     assert transition("audit", {"h2o": _orders(0.01, None)}).stage == "h2o"
     assert pipelines.refuses_alone("audit", pipelines.PIPELINES["audit"].stage("h2o")) is None
