@@ -32,7 +32,9 @@ sets existed; any other check is called on the two listings.
 
 from __future__ import annotations
 
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Iterator, Mapping
+from contextlib import contextmanager
+from contextvars import ContextVar
 from dataclasses import dataclass
 from functools import lru_cache
 from typing import Any
@@ -119,6 +121,39 @@ class VetoSet:
         """The first check that refuses the pair, or None."""
         leaves = {} if leaves is None else leaves
         return next((name for name, check in self.checks if check(a, b, leaves)), None)
+
+
+#: A memo of what the checks read from each listing, by listing object (`remembering`).
+_MEMO: ContextVar[dict | None] = ContextVar("veto_listing_memo", default=None)
+
+
+@contextmanager
+def remembering(memo: dict) -> Iterator[None]:
+    """Within it, what a check derives from one listing's text (computer hardware's
+    `facts`) is read once per listing object and kept in `memo`, which the caller owns and
+    may pass again (the candidate catalogue keeps one for its life). Only for listings
+    whose fields do not change meanwhile, as a catalogue read once; the verdicts are the
+    same as without it."""
+    token = _MEMO.set(memo)
+    try:
+        yield
+    finally:
+        _MEMO.reset(token)
+
+
+def remembered(kind: str, listing: Any, derive: Callable[[Any], Any]) -> Any:
+    """`derive(listing)`, memoised under `remembering` (else computed every time). The
+    memo holds the listing itself, so its id is never reused while the entry lives."""
+    memo = _MEMO.get()
+    if memo is None:
+        return derive(listing)
+    key = (kind, id(listing))
+    hit = memo.get(key)
+    if hit is not None and hit[0] is listing:
+        return hit[1]
+    value = derive(listing)
+    memo[key] = (listing, value)
+    return value
 
 
 #: Today's vetoes, as electronics has always had them (P13 option (a)).

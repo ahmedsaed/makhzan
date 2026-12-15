@@ -40,7 +40,7 @@ from decimal import Decimal
 from functools import lru_cache
 from typing import Any
 
-from makhzan_schemas.ai.vetoes import VetoSet, same_shop
+from makhzan_schemas.ai.vetoes import VetoSet, remembered, same_shop
 
 DOMAIN = "computer-hardware"
 
@@ -458,7 +458,12 @@ def _facts(title: str, sku: str, multi_offer: bool, codes_key: tuple) -> Facts:
 
 
 def facts(listing: Any) -> Facts:
-    """What a listing states, read once per text (cached on the inputs)."""
+    """What a listing states, read once per text (cached on the inputs), and once per
+    listing object under `vetoes.remembering` (the candidate catalogue)."""
+    return remembered("computer-hardware facts", listing, _read_facts)
+
+
+def _read_facts(listing: Any) -> Facts:
     title = listing.title_en or listing.title_ar or ""
     attributes = _attributes(listing)
     sku = str(attributes.get("sku") or "")

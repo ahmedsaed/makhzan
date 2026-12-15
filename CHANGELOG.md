@@ -45,6 +45,13 @@ This file starts at `1.0.0`. Everything before it is in the git history and
 
 ### Changed
 
+- **Finding AI candidates is about twenty times faster, with the same results.**
+  A pass over every computer-hardware listing takes under a minute instead of
+  about 18, and electronics' 17 seconds instead of 69: each listing's title is
+  now compared only with its own department and category, what the checks read
+  from a listing is read once, and the nearest are drawn without sorting every
+  one. On a copy of the production catalogue the candidates, refusals and kept
+  pairs are byte-identical to before.
 - **The AI judges no longer score a pair's second reading order when the first
   already refuses it.** In a deciding stage, an order scored below the stage's
   pass mark, or below the judge's confident-no floor where that is lower, settles

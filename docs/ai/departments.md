@@ -304,9 +304,11 @@ listing taken into another's ten through `mutual`. **218,281 pairs are left to s
 against round 1's 129,539: each listing that round 1 lost to refused neighbours now gets ten
 real candidates instead. At about 3,240 pairs an hour that is **about 67 hours of the desktop
 GPU** (round 1: about 40). Fewer neighbours would cut it, at a cost in recall that has not
-been measured. Choosing the neighbours costs CPU too: every listing as a
-query takes about 18 minutes, against about 4 for the plain ten nearest; the daily run queries
-only new and changed listings.
+been measured. Choosing the neighbours costs CPU too: every listing as a query took about 18
+minutes, against about 4 for the plain ten nearest; since the exact speed-ups of 2026-12-15
+(per-category postings, each listing's facts read once, a heap instead of a sort) it takes
+about 50 seconds (electronics' pass: 17 seconds, from 69), with byte-identical candidates. The
+daily run queries only new and changed listings.
 
 ## 6. Before computer hardware is served
 
@@ -374,7 +376,7 @@ products before the rest.
    worker's log, `baseline` in its counts); the audit starts queueing its rules-merged pairs at
    priority 10.
 3. **Queue the backlog:** `./makhzan ai backlog`. Every listing of both departments is a query
-   (about 18 minutes for computer hardware's, 4 for electronics'); about 218,000
+   (about a minute for computer hardware's, under half a minute for electronics'); about 218,000
    computer-hardware pairs are queued in `match:computer-hardware` at priority 40, behind the
    daily pairs (60). Electronics pairs already decided or queued are not queued again.
 4. **Drain it on the desktop** (docs/ai/worker.md, "Running on the desktop"): the two llama.cpp
