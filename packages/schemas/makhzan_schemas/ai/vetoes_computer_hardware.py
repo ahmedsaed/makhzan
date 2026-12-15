@@ -63,7 +63,7 @@ _COLOURS = {
     "brown": "brown",
     "cyan": "cyan",
     # Makers' colour names, by family (2026-12-15, after "Rose" and "Graphite" listings of one
-    # webcam merged). Graphite is the maker's black (a Logitech or Lenovo "Graphite" is their
+    # webcam merged). Graphite is the maker's black (a maker's "Graphite" is its
     # dark colourway), so it never refuses a pair that names black or nothing. Left out as
     # product or line names in these titles: aqua, sage, sakura, sand, titanium, violet, coral,
     # midnight, charcoal, gold. "Off-white" and "pale grey" already read as white and grey.
@@ -120,10 +120,10 @@ _EDITION_WHITE = re.compile(
     re.I,
 )
 
-#: "Arctic" names a white edition (one maker's "AK4 Digital Arctic", "Aqua V Arctic"), except
+#: "Arctic" names a white edition ("Acme Q4 Arctic" against "Acme Q4"), except
 #: as the first word (the maker ARCTIC: "Arctic Freezer", "Arctic MX-4"), in "Arctic Grey"
 #: (a grey, read as such), in ARCTIC's lines, or after a fan model listed in a case's title
-#: ("4PCS Z20A Arctic" in a black case's list of fans).
+#: ("4PCS Q20A Arctic" in a black case's list of fans).
 _EDITION_ARCTIC = re.compile(
     r"(?<![a-z]\d\da\s)(?<![a-z]\d\da)\barctic\b(?!\s*(?:gr[ae]y|freezer|liquid|mx|alpine|hunter|p\d|f\d))",
     re.I,

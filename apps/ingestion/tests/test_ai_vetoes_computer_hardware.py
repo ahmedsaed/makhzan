@@ -146,15 +146,15 @@ def test_a_colour_name_in_a_switch_or_a_product_line_is_not_the_colour():
 
 
 def test_arctic_names_a_white_edition_but_not_the_maker_arctic():
-    arctic = item("Acme AK4 Digital Arctic ARGB Air CPU Cooler", "cpu-coolers")
-    assert fires("colour", arctic, item("Acme AK4 Digital ARGB Air CPU Cooler", "cpu-coolers"))
-    assert not fires("colour", arctic, item("Acme AK4 Digital White CPU Cooler", "cpu-coolers"))
+    arctic = item("Acme Q4 Digital Arctic ARGB Air CPU Cooler", "cpu-coolers")
+    assert fires("colour", arctic, item("Acme Q4 Digital ARGB Air CPU Cooler", "cpu-coolers"))
+    assert not fires("colour", arctic, item("Acme Q4 Digital White CPU Cooler", "cpu-coolers"))
     maker = item("Arctic Freezer 36 CPU Cooler", "cpu-coolers")
     assert ch.facts(maker).colours == frozenset()
     assert ch.facts(item("Acme Liquid Arctic Freezer 240", "cpu-coolers")).colours == frozenset()
     assert ch.facts(item("Acme 300 Arctic Grey Wireless Mouse", "mice")).colours == {"grey"}
     # a fan model in a case's list of included fans is not the case's colour
-    fans = item("Acme Tower 4 ARGB FANS, 4PCS Z20A Arctic & Galaxy Control", "pc-cases")
+    fans = item("Acme Tower 4 ARGB FANS, 4PCS Q20A Arctic & Fan Control", "pc-cases")
     assert ch.facts(fans).colours == frozenset()
 
 
