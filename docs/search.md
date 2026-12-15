@@ -171,7 +171,8 @@ category are filters: they decide which products are in the results, not their o
 The site shows in-stock, recently checked, new products by default. Condition
 (`condition`: new, used, refurbished, open box) is a filter like the others: the
 default `condition NOT IN [used, refurbished, open_box]` also matches a document
-indexed before the field existed, and `condition=all` lifts it. Listings of
+indexed before the field existed, and `condition=all` lifts it. A listing is not
+new only where its shop says so (its crosswalk's `[condition]`). Listings of
 different conditions are never one product (docs/decisions/0007-listing-condition.md),
 so a used price never sorts as a new product's.
 

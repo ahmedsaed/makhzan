@@ -23,7 +23,7 @@ shop files used stock under its own category, and it hides the stock rather than
    "Condition: Pre-Owned"), and add title rules (`title_rules`). They are tried in that order:
    the product's own attribute, then its category, then the shop's title rules, then a short
    list of built-in title words ("used", "pre-owned", "refurbished", "open box", "مستعمل",
-   ...), then the default. A shop turns the built-in words off with `title_words = false`. A
+   ...) where the shop opts in with `title_words = true`, then the default. A
    listing offered in several conditions takes the least new one, because its lowest price is
    likely the used one.
 3. **Listings of different conditions are never one product.** Grouping treats a difference
@@ -57,13 +57,22 @@ mixed in, even with a badge, would put a used price at the top of every sort by 
 count of what the default hides is shown, as for the in-stock and checked-recently defaults,
 so used stock is one click away.
 
-## The built-in title words
+## The built-in title words: only where a shop opts in
 
-They apply to every shop, so the first deploy marks a few hundred existing listings as not
-new: on the 2026-11-25 catalogue, 543 of 65,324 active listings (512 at one shop whose
+A listing is marked used, refurbished or open box only when its shop exposes it (owner,
+2026-12-15). Structured data the shop publishes, a product attribute, a category or a
+shop-wide default, is always read. Titles are read only at a shop seen to state the
+condition in its titles, which opts in with `title_words = true`; everywhere else they
+are not read, and a shop without a `[condition]` table has every listing new.
+
+Measured before the decision, on the 2026-11-25 catalogue: applied to every shop the words
+would have marked 543 of 65,324 active listings as not new (512 at one shop whose
 second-hand fans say "(USED LIKE NEW)", the rest spread over five shops; 9 refurbished, 1
-open box). No false positives were found after the vetoes for "used for", "used to", "used
-in" and similar. A shop where the words misfire turns them off with `title_words = false`.
+open box), with no false positives found after the vetoes for "used for", "used to", "used
+in" and similar. Precise, but a shop that writes "used" once in a title has not told us
+how it marks condition; opting in shop by shop keeps the fact the shop's. So the first
+deploy changes no existing listing: every one stays new until its shop's crosswalk says
+otherwise.
 
 ## Arabic
 

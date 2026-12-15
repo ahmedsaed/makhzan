@@ -2,7 +2,7 @@
 
 Read per shop (`makhzan_schemas.condition`, the crosswalk's `[condition]`):
 a product attribute, a used category, the shop's title rules, the built-in
-title words, else the shop's default. Listings of different conditions never
+title words where the shop opts in, else the shop's default. Listings of different conditions never
 share a product, so a used price is never a new product's lowest
 (docs/decisions/0007-listing-condition.md).
 """
@@ -71,12 +71,17 @@ def _write(tmp_path, body: str, name: str = "shop") -> None:
     ],
 )
 def test_the_built_in_words_read_a_title(title, condition):
-    assert DEFAULT_RULES.resolve(title=title)[0] == condition
+    rules = parse_condition_table({"title_words": True}, "shop")
+    assert rules.resolve(title=title)[0] == condition
 
 
-def test_a_shop_can_turn_the_built_in_words_off():
-    rules = parse_condition_table({"title_words": False}, "shop")
+@pytest.mark.parametrize("table", [{}, {"title_words": False}, {"default": "new"}])
+def test_titles_are_read_only_where_the_shop_opts_in(table):
+    """Owner, 2026-12-15: a listing is marked not new only where its shop
+    states it; a title only at a shop seen to state it there."""
+    rules = parse_condition_table(table, "shop")
     assert rules.resolve(title="NEMA 17 Stepper Motor Used") == (NEW, "default")
+    assert DEFAULT_RULES.resolve(title="RTX 3060 (Open Box)") == (NEW, "default")
 
 
 # --------------------------------------------------------------------------- #
@@ -101,6 +106,7 @@ def test_the_table_loads(tmp_path):
     assert rules.categories == {"used pcs": USED, "open box deals": Condition.OPEN_BOX}
     assert rules.attributes == {"condition": {"pre-owned": USED, "brand new": NEW}}
     assert rules.reads_categories
+    assert not rules.title_words  # off unless the shop's table says true
 
 
 def test_a_crosswalk_without_the_table_has_none(tmp_path):
@@ -133,6 +139,7 @@ def test_the_first_answer_wins():
             "categories": {"Open Box Deals": "open_box"},
             "attributes": {"Condition": {"Brand New": "new"}},
             "title_rules": [{"to": "refurbished", "match": ["reconditioned"]}],
+            "title_words": True,
         },
         "shop",
     )
@@ -186,7 +193,7 @@ def test_the_registry_hands_the_rules_to_the_adapter(tmp_path, monkeypatch):
     assert adapter.condition_rules.categories["used pcs"] == USED
 
 
-def test_an_adapter_without_a_table_reads_titles_only():
+def test_an_adapter_without_a_table_marks_everything_new():
     assert SourceAdapter.condition_rules is DEFAULT_RULES
 
 
@@ -254,7 +261,7 @@ class Shop(SourceAdapter):
         self._items = items
         self._knows = knows
         self.condition_rules = rules or parse_condition_table(
-            {"categories": {"Used PCs": "used"}}, source_id
+            {"categories": {"Used PCs": "used"}, "title_words": True}, source_id
         )
 
     def source_categories(self, raw):

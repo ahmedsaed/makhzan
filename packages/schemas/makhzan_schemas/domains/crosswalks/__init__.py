@@ -199,8 +199,8 @@ class Crosswalk:
     title_rules: dict[str, tuple[TitleRule, ...]] = field(default_factory=dict)
     #: How the shop's listings get their condition (`makhzan_schemas.condition`):
     #: a whole-shop default, used or open-box categories, a product attribute,
-    #: title rules. None when the file has no `[condition]` table: new unless the
-    #: built-in title words say otherwise. A crosswalk that uses it needs an
+    #: title rules, the built-in title words if it opts in. None when the file
+    #: has no `[condition]` table: every listing new. A crosswalk that uses it needs an
     #: image that reads it.
     condition: ConditionRules | None = None
 

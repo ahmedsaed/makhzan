@@ -566,8 +566,8 @@ class SourceAdapter(ABC):
     title_rules: dict[str, tuple[TitleRule, ...]] = {}
 
     #: How this shop's listings get their condition (new, used, refurbished,
-    #: open box): the crosswalk's `[condition]` table, else new unless the
-    #: title says otherwise (`makhzan_schemas.condition`). Set by the registry,
+    #: open box): the crosswalk's `[condition]` table, else new
+    #: (`makhzan_schemas.condition`). Set by the registry,
     #: read by the pipeline (`condition_of`), so any adapter takes it.
     condition_rules: ConditionRules = DEFAULT_RULES
 

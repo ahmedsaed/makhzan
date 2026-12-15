@@ -93,7 +93,9 @@ The general features, all per shop (CLAUDE.md, "How ingestion works"):
   `skip_categories` (Shopify and WooCommerce only).
 - **Condition:** the crosswalk's `[condition]` marks used, refurbished and open-box
   stock, which is listed as its own products and hidden from search by default
-  (decision 0007). Any department.
+  (decision 0007). Any department. Only where the shop exposes it: an attribute, a
+  category or a whole-shop default, and title words only for a shop that opts in
+  (`title_words = true`).
 - **What is not a price:** `placeholder_prices` stores an amount a shop shows instead of a
   price as no price.
 - **Price breaks and fits:** WooCommerce's `price_breaks` reads quantity-break prices, and

@@ -657,9 +657,12 @@ shop marks it: `default` (a whole shop of used stock), `categories` (`{ "Used
 PCs" = "used" }`), `attributes` (`{ "Condition" = { "Pre-Owned" = "used" } }`,
 read from the raw specs and variation options by `SourceAdapter.product_attributes`),
 `title_rules` (`[{ to = "refurbished", match = [...] }]`, the keyword grammar)
-and `title_words = false` to turn off the built-in words ("used", "pre-owned",
-"refurbished", "open box", "مستعمل", with vetoes for "used for/to/in"). Tried in
-that order, then the default; several values give the least new. **Listings of
+and `title_words = true` to read the built-in words ("used", "pre-owned",
+"refurbished", "open box", "مستعمل", with vetoes for "used for/to/in"), off by
+default. Tried in that order, then the default. **Mark a condition only where
+the shop itself exposes it** (owner, 2026-12-15): structured data (an attribute,
+a category, a whole-shop default) always; title words only at a shop seen to
+state the condition in its titles. No table, every listing new; several values give the least new. **Listings of
 different conditions are never one product**: mpn keys carry `@<condition>`,
 title clusters, rulings and AI pairs never cross it (`AI_CONDITION`,
 `candidates.filter_pairs`), so a used price is never a new product's lowest.

@@ -17,7 +17,9 @@ crosswalk's `[condition]` table), first answer wins:
    mapped (`categories`);
 3. the shop's own title rules (`title_rules`), in the profiles' keyword grammar;
 4. the built-in title words (`TITLE_WORDS`: "used", "pre-owned", "refurbished",
-   "open box", "مستعمل" …), unless the shop turns them off (`title_words`);
+   "open box", "مستعمل" …), only where the shop opts in (`title_words = true`):
+   a shop's condition is marked only where the shop itself states it, and a
+   title is read only at a shop seen to state it there (owner, 2026-12-15);
 5. the shop's default (`default`, "new" when omitted): a shop that sells only
    used stock says so here.
 """
@@ -143,7 +145,7 @@ class ConditionRules:
     categories: dict[str, Condition] = field(default_factory=dict)
     attributes: dict[str, dict[str, Condition]] = field(default_factory=dict)
     title_rules: tuple[ConditionRule, ...] = ()
-    title_words: bool = True
+    title_words: bool = False
 
     def resolve(
         self,
@@ -187,7 +189,7 @@ class ConditionRules:
         return bool(self.categories)
 
 
-#: A shop with no `[condition]` table: new, unless its titles say otherwise.
+#: A shop with no `[condition]` table: every listing new.
 DEFAULT_RULES = ConditionRules()
 
 
@@ -208,7 +210,7 @@ def parse_condition_table(data: object, where: str) -> ConditionRules:
     categories = { "Used Laptops" = "used" } # a shop category, mapped or not
     attributes = { "Condition" = { "Pre-Owned" = "used" } }
     title_rules = [ { to = "refurbished", match = ["reconditioned"] } ]
-    title_words = true                       # the built-in words; true by default
+    title_words = true                       # the built-in words; off by default
     """
     if not isinstance(data, dict):
         raise ValueError(f"{where}: condition must be a table")
@@ -261,7 +263,7 @@ def parse_condition_table(data: object, where: str) -> ConditionRules:
         except ValueError as exc:
             raise ValueError(f"{where}: {exc}") from None
 
-    title_words = data.get("title_words", True)
+    title_words = data.get("title_words", False)
     if not isinstance(title_words, bool):
         raise ValueError(f"{where}: condition.title_words must be true or false")
     return ConditionRules(
