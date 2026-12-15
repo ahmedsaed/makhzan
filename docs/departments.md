@@ -174,8 +174,9 @@ Other rules that apply everywhere:
   - prices are too far apart (`merge_price_ratio`, 4.0 in every profile).
 
   A person's rulings (`grouping_overrides`) outrank all of these.
-- **AI matching serves electronics only.** `policy.DOMAINS = ("electronics",)`
-  (`makhzan_schemas/ai/policy.py:60`). The candidate producers (`ai/candidates.py`) and
+- **AI matching serves electronics and computer hardware** (since 2026-12-15).
+  `policy.DOMAINS = ("electronics", "computer-hardware")`
+  (`makhzan_schemas/ai/policy.py`, `DOMAINS`). The candidate producers (`ai/candidates.py`) and
   the regroup's AI phase (`ai/decisions.py`, `grouping._ai_phase`) read nothing outside it.
   A listing that moves out of electronics takes its AI merge apart at the next regroup.
   Prompts, vetoes and pipelines are per department (`ai/prompts.py`, `ai/vetoes.py`,
@@ -484,14 +485,15 @@ with title inference at scale, form checks and AI matching.
   shop-stated fallback (the owner is designing matching, 2026-12-07). So **its listings do not
   group across shops**: every listing is its own product, unless a person's `must_merge`
   ruling joins two. This is the department where that costs most, with seven shops selling the
-  same parts (CLAUDE.md, "Current state"). **AI matching: built, not served**
+  same parts (CLAUDE.md, "Current state"). **AI matching: served since 2026-12-15**
   (`docs/ai/departments.md`): its own prompt (`ai/prompt_computer_hardware.py`), vetoes
   (`ai/vetoes_computer_hardware.py`: colour, CPU packaging, capacity, kit, speed, wattage,
   model suffix, CPU and graphics chip, bundle, plug, laptop SKU and more; a laptop's or
   desktop's unnamed colour is unknown), candidates within one category chosen among the pairs
   no veto refuses, plus shared maker codes and EANs, and a listing selling several options
-  kept out. It waits for
-  `policy.DOMAINS`, the owner's approval and its backlog's scoring.
+  kept out. Live for the shops already crawled (owner, 2026-12-15); the three shops added
+  that day (`ai_matching = false`) follow once their first crawl is analysed. Its backlog is
+  scored on the desktop.
 - **Search.** 6 judged queries. The department is **live-only**: the local catalogue built
   from a dump lacks its shops, so local runs pass `--skip-department computer-hardware`
   (`docs/DEV.md` §5).
@@ -732,7 +734,7 @@ any department (1.4).
 | electronics | 8 / 37 | 9 | 11 | yes, 46 rules | yes (11) | MPN, miniature bearing, hyphen code | yes | yes | yes | **yes** | 103 | yes |
 | tools | 5 / 31 | 4 | 15 | no rules | no | model code | yes | no | yes | no | 34 | yes |
 | electrical | 9 / 30 | 2 | 9 | no rules | no | none | no | no | opted-in SKUs only | no | 10 | yes |
-| computer-hardware | 7 / 32 | 7 | 7 | no rules | no | none | no | no | **no** | built, not served | 6 | yes |
+| computer-hardware | 7 / 32 | 7 | 7 | no rules | no | none | no | no | **AI only** | **yes** (2026-12-15) | 6 | yes |
 | safety | 2 / 15 | 2 | 7 | yes, 1 rule | no | none | no | no | opted-in SKUs only | no | 9 | yes |
 | seals-bearings | 3 / 14 | 0 | 1 | no rules | no | bearing, O-ring, oil seal | yes | no | not yet (one shop) | no | 8 | no |
 | chemicals | 3 / 9 | 0 | 7 | no rules | no | model code | yes | no | yes | no | 3 | yes |

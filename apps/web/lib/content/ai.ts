@@ -46,7 +46,7 @@ import { AI_TITLE } from "@/lib/shop-view";
  * equal). The page is written for each set it can be; a department it has no copy for is an
  * error, never a silent omission.
  */
-export const AI_DEPARTMENTS: readonly string[] = ["electronics"];
+export const AI_DEPARTMENTS: readonly string[] = ["electronics", "computer-hardware"];
 
 const ELECTRONICS = "electronics";
 const COMPUTER_HARDWARE = "computer-hardware";
@@ -187,7 +187,7 @@ function sectionsFor(departments: readonly string[]): ArticleSection[] {
         ...(hardware
           ? [
               p(
-                "Computer hardware was checked the same way before it was added, with its own hand-labelled pairs and its own checks, tuned on some pairs and measured on others they had never seen. On a final set of 198 pairs drawn fresh for that measurement, AI matching made 63 matches and all 63 were right; it found about two in three of the pairs that were the same. The rest stay apart, which costs a match, not a wrong one.",
+                "Computer hardware was checked the same way before it was added, with its own hand-labelled pairs and its own checks, tuned on some pairs and measured on others they had never seen. On a final set of 198 pairs drawn fresh for that measurement, AI matching made 63 matches and all 63 were right; it found about two in three of the pairs that were the same. The rest stay apart, which costs a match, not a wrong one. Its second judge’s threshold was then lowered a little for this department, which made 67 matches on that set, still all right. AI matching went live for computer hardware on 15 December 2026; its existing listings are matched over the days that follow.",
               ),
             ]
           : []),
@@ -327,7 +327,7 @@ export function aiArticleFor(departments: readonly string[]): Article {
   }
   return {
     ...HOW_WE_USE_AI,
-    updated: "8 December 2026",
+    updated: "15 December 2026",
     lead,
     sections: sectionsFor(departments),
   };

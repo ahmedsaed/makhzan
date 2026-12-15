@@ -182,8 +182,8 @@ reads no decision involving one, neither a "same" nor a judge-floor "no"
 pair's scores but writes no decision. Flipped back, its listings are new to
 `ai_listing_state` and offered then. `make status` SWEEP PROGRESS and the
 dashboard's Crawl page say "no AI matching". AI matching serves electronics
-only today (`policy.DOMAINS`), so for a shop with no electronics listings this
-changes nothing until departments widen: it is a guard. No judge reads its
+and computer hardware (`policy.DOMAINS`, since 2026-12-15), so for a shop with
+listings in neither this changes nothing until departments widen: it is a guard. No judge reads its
 listings, but one the rules grouped with an eligible listing moves with that
 cluster when an AI "same" between eligible listings joins it to another
 (owner, 2026-12-07: acceptable; every veto is still checked against it). An
