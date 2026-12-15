@@ -122,6 +122,42 @@ def test_a_white_edition_named_by_a_word_is_white():
     assert not fires("colour", frost, item("Acme Frost 240 Liquid Cooler Black", "cpu-coolers"))
 
 
+def test_a_makers_colour_name_is_read_in_its_family():
+    rose = item("Acme Cam 100 Full HD Webcam (Rose)", "webcams-streaming")
+    graphite = item("Acme Cam 100 Full HD Webcam - Graphite", "webcams-streaming")
+    assert fires("colour", rose, graphite)
+    # graphite is the maker's black: never apart from black or from no colour named
+    assert not fires("colour", graphite, item("Acme Cam 100 Full HD Webcam", "webcams-streaming"))
+    assert not fires("colour", graphite, item("Acme Cam 100 Webcam Black", "webcams-streaming"))
+    lilac = item("Acme H7 Wireless Headset (Lilac)", "headsets")
+    assert fires("colour", lilac, item("Acme H7 Wireless Headset", "headsets"))
+    assert not fires("colour", lilac, item("Acme H7 Lavender Wireless Headset", "headsets"))
+    mint = item("Acme M2 Silent Mouse Mint", "mice")
+    assert fires("colour", mint, item("Acme M2 Silent Mouse White", "mice"))
+
+
+def test_a_colour_name_in_a_switch_or_a_product_line_is_not_the_colour():
+    pink_switch = item("Acme K104 Keyboard KTT Rose Pink Switches", "keyboards")
+    assert not fires("colour", pink_switch, item("Acme K104 Keyboard", "keyboards"))
+    red_linear = item("Acme K70 RGB Red Linear Switches Mechanical Keyboard", "keyboards")
+    assert not fires("colour", red_linear, item("Acme K70 RGB Mechanical Keyboard", "keyboards"))
+    series = item("Acme Graphite Series 760T White Full Tower Case", "pc-cases")
+    assert ch.facts(series).colours == {"white"}
+
+
+def test_arctic_names_a_white_edition_but_not_the_maker_arctic():
+    arctic = item("Acme AK4 Digital Arctic ARGB Air CPU Cooler", "cpu-coolers")
+    assert fires("colour", arctic, item("Acme AK4 Digital ARGB Air CPU Cooler", "cpu-coolers"))
+    assert not fires("colour", arctic, item("Acme AK4 Digital White CPU Cooler", "cpu-coolers"))
+    maker = item("Arctic Freezer 36 CPU Cooler", "cpu-coolers")
+    assert ch.facts(maker).colours == frozenset()
+    assert ch.facts(item("Acme Liquid Arctic Freezer 240", "cpu-coolers")).colours == frozenset()
+    assert ch.facts(item("Acme 300 Arctic Grey Wireless Mouse", "mice")).colours == {"grey"}
+    # a fan model in a case's list of included fans is not the case's colour
+    fans = item("Acme Tower 4 ARGB FANS, 4PCS Z20A Arctic & Galaxy Control", "pc-cases")
+    assert ch.facts(fans).colours == frozenset()
+
+
 def test_one_colour_named_in_more_words_on_one_side_is_one_colour():
     coded = item("Acme Swift PG27-W Gaming Monitor", "monitors")
     worded = item("Acme Swift PG27 W 27 Inch OLED Silver White Gaming Monitor", "monitors")

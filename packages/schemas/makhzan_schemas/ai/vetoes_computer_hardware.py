@@ -62,6 +62,20 @@ _COLOURS = {
     "orange": "orange",
     "brown": "brown",
     "cyan": "cyan",
+    # Makers' colour names, by family (2026-12-15, after "Rose" and "Graphite" listings of one
+    # webcam merged). Graphite is the maker's black (a Logitech or Lenovo "Graphite" is their
+    # dark colourway), so it never refuses a pair that names black or nothing. Left out as
+    # product or line names in these titles: aqua, sage, sakura, sand, titanium, violet, coral,
+    # midnight, charcoal, gold. "Off-white" and "pale grey" already read as white and grey.
+    "rose": "pink",
+    "magenta": "pink",
+    "lilac": "purple",
+    "lavender": "purple",
+    "mint": "green",
+    "navy": "blue",
+    "teal": "cyan",
+    "turquoise": "cyan",
+    "graphite": "black",
     "أسود": "black",
     "اسود": "black",
     "أبيض": "white",
@@ -71,8 +85,11 @@ _COLOUR_WORD = "|".join(sorted(_COLOURS, key=len, reverse=True))
 # A colour word that is not the product's colour: a switch type, a backlight, an efficiency
 # rating, a maker's product line written with a colour.
 _NOT_COLOUR = re.compile(
-    rf"(?:\b(?:{_COLOUR_WORD})[\s-]*(?:switch(?:es)?|sw|led|leds|backlit|backlight|"
-    rf"light(?:ing)?|edition\s+switch)\b"
+    rf"(?:\b(?:(?:rose|lavender|lilac|mint|navy|teal|turquoise|magenta)[\s-]+)?"
+    rf"(?:{_COLOUR_WORD})[\s-]*(?:(?:optical|mechanical|magnetic|quiet|silent|linear|tactile|"
+    rf"clicky)[\s-]+)?(?:switch(?:es)?|sw|led|leds|"
+    rf"backlit|backlight|light(?:ing)?|edition\s+switch|linear|tactile|clicky)\b"
+    rf"|\bgraphite\s+(?:series|thermal|pad|sheet)\b"
     rf"|\b(?:gateron|outemu|kailh|cherry(?:\s+mx)?|huano|akko|jwk|ttc)\s+(?:pro\s+)?"
     rf"(?:{_COLOUR_WORD})\b"
     rf"|(?:80\s*\+|80\s*plus|plus|cybenetics|rated|certified)\s+(?:{_COLOUR_WORD})\b"
@@ -102,6 +119,16 @@ _EDITION_WHITE = re.compile(
     r"\b(?:snow|ice)\b(?!\s*lake)|\bfrost(?:ed)?\s+(?:edition|white)\b|\barctic\s+white\b",
     re.I,
 )
+
+#: "Arctic" names a white edition (one maker's "AK4 Digital Arctic", "Aqua V Arctic"), except
+#: as the first word (the maker ARCTIC: "Arctic Freezer", "Arctic MX-4"), in "Arctic Grey"
+#: (a grey, read as such), in ARCTIC's lines, or after a fan model listed in a case's title
+#: ("4PCS Z20A Arctic" in a black case's list of fans).
+_EDITION_ARCTIC = re.compile(
+    r"(?<![a-z]\d\da\s)(?<![a-z]\d\da)\barctic\b(?!\s*(?:gr[ae]y|freezer|liquid|mx|alpine|hunter|p\d|f\d))",
+    re.I,
+)
+_ARCTIC_MAKER = re.compile(r"^\W*arctic\b", re.I)
 
 #: Leaves where a listing naming no colour is unknown rather than black (owner, 2026-12-15):
 #: shops leave a laptop's or a pre-built desktop's colour out far more often than they sell two
@@ -379,6 +406,8 @@ def _facts(title: str, sku: str, multi_offer: bool, codes_key: tuple) -> Facts:
     if _CODE_WHITE.search(text) or re.search(r"-(?:wh|wht)$", sku, re.I):
         colours.add("white")
     if _EDITION_WHITE.search(text):
+        colours.add("white")
+    if not _ARCTIC_MAKER.match(text) and _EDITION_ARCTIC.search(text):
         colours.add("white")
 
     # capacities: a kit's sticks first, then the totals

@@ -45,6 +45,12 @@ This file starts at `1.0.0`. Everything before it is in the git history and
 
 ### Changed
 
+- **Computer hardware knows more colour names.** Makers' names such as Rose,
+  Lilac, Lavender, Mint, Navy, Teal and Graphite now count as colours (Graphite
+  as black), and "Arctic" names a white edition unless it is the maker ARCTIC or
+  "Arctic Grey", so a rose webcam is no longer matched with a graphite one.
+  A colour before "linear", "tactile" or "mechanical switches" is a switch, not
+  the product's colour. Electronics is unchanged.
 - **Finding AI candidates is about twenty times faster, with the same results.**
   A pass over every computer-hardware listing takes under a minute instead of
   about 18, and electronics' 17 seconds instead of 69: each listing's title is
