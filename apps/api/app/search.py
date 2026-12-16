@@ -115,10 +115,10 @@ def search_products(
         filters.append(f"domain = {_quoted(domain)}")
     if in_stock:
         filters.append("in_stock = true")
-    # "new" shows new products only, so a used offer's price never reads as a
-    # new product's (makhzan_schemas.condition): the endpoint's and the MCP
-    # tool's default. Unset, or "all", filters nothing.
-    if condition is not None and (by_condition := condition_filter(condition)) is not None:
+    # Only the conditions named. Unset, or "all" (the endpoint's and the MCP tool's
+    # default), filters nothing: a product's offers share one condition
+    # (makhzan_schemas.condition), so a used price is never a new product's.
+    if (by_condition := condition_filter(condition)) is not None:
         filters.append(by_condition)
     if fresh:
         # Hides stale products (rule C2b): a product is fresh when any of its

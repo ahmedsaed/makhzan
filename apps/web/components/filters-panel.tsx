@@ -4,17 +4,17 @@ import { FiltersPill } from "@/components/filters-pill";
 import { FiltersPopover } from "@/components/filters-popover";
 import { PlaceTree } from "@/components/place-tree";
 import { TREE_LABEL } from "@/components/tree-rows";
-import type { Category, SearchResponse } from "@/lib/api";
+import type { Category, Condition, SearchResponse } from "@/lib/api";
 import {
   FILTERS_ID,
   IN_STOCK_ON,
-  NEW_ONLY_ON,
   SEARCH_FORM_ID,
   filtersInForce,
   placeOf,
   type OwnPlace,
 } from "@/lib/filters";
-import { ALL_CONDITIONS, CONDITION_LABELS } from "@/lib/condition";
+import { CONDITIONS, CONDITION_LABELS } from "@/lib/condition";
+import { formatCount } from "@/lib/format";
 import { STALE_AFTER_DAYS } from "@/lib/freshness";
 import { placeTree } from "@/lib/place-tree";
 import {
@@ -47,10 +47,8 @@ const TITLE_ID = "filters-title";
  * the funnel button at the end of the header's search field and, on a phone,
  * by the floating "{place} · Filters" pill: "Searching in" (the shop, when
  * the search is narrowed to one; unticking widens), Availability (In stock,
- * Checked recently), Condition (New only, or the one condition the URL asks
- * for; unticking shows every condition), Shops (2+ shops), Price, and the
- * category tree
- * (components/place-tree.tsx), the same on every page that lists products.
+ * Checked recently), Condition (a box each, all ticked; none ticked reads as all), Shops (2+ shops), Price,
+ * and the category tree (components/place-tree.tsx), the same on every page that lists products.
  * Nothing applies until Show results, or until the panel is closed with
  * something changed (components/filters-popover.tsx).
  *
@@ -71,16 +69,19 @@ const TITLE_ID = "filters-title";
  * shortest form (lib/filters.ts, `normalizeSearch`).
  *
  * `wide` is the page's search run in every department: its facets are the
- * tree's counts (lib/place-tree.ts).
+ * tree's counts (lib/place-tree.ts). `conditions` is how many products each
+ * condition would list (lib/results-query.ts, `conditionCounts`).
  */
 export function FiltersPanel({
   query,
   context,
   wide,
+  conditions,
 }: {
   query: ResultsQuery;
   context: PanelContext;
   wide?: SearchResponse | null;
+  conditions?: Record<Condition, number> | null;
 }) {
   const { taxonomy, own = {}, shopName, pill } = context;
   const picked = placeOf(query);
@@ -157,16 +158,17 @@ export function FiltersPanel({
             </Section>
 
             <Section legend="Condition" data-filter-section="condition">
-              {query.condition === "new" || query.condition === ALL_CONDITIONS ? (
-                <CheckRow name="condition" value={NEW_ONLY_ON} checked={query.condition === "new"}>
-                  New only
+              {CONDITIONS.map((condition) => (
+                <CheckRow
+                  key={condition}
+                  name="condition"
+                  value={condition}
+                  checked={query.conditions.includes(condition)}
+                  hint={conditions ? formatCount(conditions[condition]) : undefined}
+                >
+                  {CONDITION_LABELS[condition]}
                 </CheckRow>
-              ) : (
-                <CheckRow name="condition" value={query.condition} checked>
-                  {CONDITION_LABELS[query.condition]} only
-                </CheckRow>
-              )}
-              <input type="hidden" form={SEARCH_FORM_ID} name="condition" value={ALL_CONDITIONS} />
+              ))}
             </Section>
 
             <Section legend="Shops" data-filter-section="shops">

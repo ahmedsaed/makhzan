@@ -11,8 +11,9 @@ from makhzan_schemas.search import looks_like_identifier
 
 router = APIRouter(tags=["search"])
 
-#: `condition`'s values: one condition, or every one.
-CONDITION_PATTERN = "^({})$".format("|".join([*CONDITIONS, ALL]))
+#: `condition`'s values: every one, or a comma-separated list of them.
+_ONE_CONDITION = "({})".format("|".join(CONDITIONS))
+CONDITION_PATTERN = f"^({ALL}|{_ONE_CONDITION}(,{_ONE_CONDITION})*)$"
 
 
 @router.get("/search")
@@ -33,11 +34,11 @@ async def search(
         ),
     ),
     condition: str = Query(
-        "new",
+        ALL,
         pattern=CONDITION_PATTERN,
         description=(
-            "new (the default): new products only; all: every condition; or one of used, "
-            "refurbished, open_box. A product's offers share one condition"
+            "all (the default): every condition; or a comma-separated list of new, "
+            "used, refurbished, open_box. A product's offers share one condition"
         ),
     ),
     min_price: float | None = Query(None, ge=0),
@@ -81,7 +82,7 @@ async def search(
     )
     body = {
         "query": q,
-        # Which conditions the results hold: "new" unless the caller asked.
+        # Which conditions the results hold: "all" unless the caller asked.
         "condition": condition,
         # Why the ordering changed. The reader narrows attributesToSearchOn for
         # identifier-shaped queries, and a UI that cannot say so leaves the user

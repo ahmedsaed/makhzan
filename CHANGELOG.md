@@ -37,8 +37,7 @@ This file starts at `1.0.0`. Everything before it is in the git history and
   attribute such as "Condition: Pre-Owned", or, at a shop that states it there,
   words in the title. Listings of
   different conditions are never one product, so a used card's price is never a
-  new card's lowest. Search shows new products by default, says how many used
-  ones it hid and links to them; anything not new carries a "Used" (or
+  new card's lowest. Anything not new carries a "Used" (or
   "Refurbished", "Open box") badge on result rows, product pages and offer rows.
   The API and the MCP server return each product's condition and take a
   `condition` filter. Every existing listing stays new until its shop's
@@ -57,6 +56,11 @@ This file starts at `1.0.0`. Everything before it is in the git history and
 
 ### Changed
 
+- **Search shows used, refurbished and open-box products beside new ones, and the filters
+  panel lets you leave any of them out** (owner, 2026-12-16). "Condition" has a checkbox per
+  condition, all ticked, with how many products each adds; until now it was a "New only"
+  box, ticked by default. The API's and the MCP server's `condition` default to `all` to
+  match, and the API takes several, comma-separated.
 - **Every shop in a product's offers has a tab under "What the shops say"** (owner,
   2026-12-16). A shop that gave no description or specs says so in one line; until now it
   was left out, which looked like a mistake. The page still opens on a tab with something

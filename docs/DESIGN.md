@@ -443,10 +443,11 @@ the rows above it show). A row left with fewer than four cards is not shown.
   docs/decisions/0007-listing-condition.md) carries a neutral pill naming it ("Used",
   `components/condition-badge.tsx`: `line-strong` outline on `surface`, `ink-2`, never the
   `badge` colours) under the title in result rows and cards, under the product page's
-  title, and beside the shop on each offer row. Nothing marks a new one. Search shows new
-  products by default; the filters panel's "Condition" section has a "New only" checkbox,
-  and the toolbar says "N more used" (or "not new") as a link to `condition=all`, as it
-  does for out-of-stock products. English only (C4); the Arabic labels wait in
+  title, and beside the shop on each offer row. Nothing marks a new one. Search shows
+  every condition by default (owner, 2026-12-16); the filters panel's "Condition" section
+  has a checkbox each for New, Used, Refurbished and Open box, all ticked and all always
+  shown, each with how many products it adds; unticking one leaves it out, and none
+  ticked reads as all. English only (C4); the Arabic labels wait in
   `makhzan_schemas.condition.LABELS`.
 - **Matched by AI.** An offer AI matching put into the product (the API's per-offer
   `matched_by: "ai"`, `ai_matched_count` on the product) carries a neutral pill (the

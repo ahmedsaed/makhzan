@@ -89,10 +89,11 @@ are in EGP as the shop lists them, and every product and offer carries \
 last_verified_at. An offer not checked for over {STALE_AFTER_DAYS} days is \
 marked stale.
 
-Defaults are the website's: search returns new, in-stock, recently checked \
-products, and get_product shows the offers the product page leads with. Each \
-result says which filters were applied; condition=all, in_stock=false, fresh=false, \
-include_out_of_stock and include_stale widen them.
+Defaults are the website's: search returns in-stock, recently checked \
+products in every condition, and get_product shows the offers the product page leads with. Each \
+result says which filters were applied; in_stock=false, fresh=false, \
+include_out_of_stock and include_stale widen them, and condition=new leaves \
+out used stock.
 
 Condition: every product and offer says new, used, refurbished or open_box. A \
 product's offers share one condition, so a used price is never a new product's \
@@ -389,8 +390,8 @@ def create_server(*, site_url: str, limiter: Limiter, cache: TTLCache | None = N
         title="Search products",
         description=(
             "Search hardware sold by Egyptian shops by part number, name or brand: lowest "
-            "price (EGP), shop count, stock, condition, last check, page URL. Defaults to new, "
-            "in-stock, recently checked products, as the website does. get_product has each "
+            "price (EGP), shop count, stock, condition, last check, page URL. Defaults to "
+            "in-stock, recently checked products, new and used, as the website does. get_product has each "
             "shop's offer."
         ),
         annotations=_annotations("Search products"),
@@ -437,8 +438,8 @@ def create_server(*, site_url: str, limiter: Limiter, cache: TTLCache | None = N
         ] = None,
         condition: Annotated[
             shapes.ConditionFilter,
-            Field(description="Default new; used, refurbished, open_box, or all of them"),
-        ] = "new",
+            Field(description="Default all; or only new, used, refurbished or open_box"),
+        ] = "all",
         min_price: Annotated[float | None, Field(ge=0, le=100_000_000, description="EGP")] = None,
         max_price: Annotated[float | None, Field(ge=0, le=100_000_000, description="EGP")] = None,
         min_shops: Annotated[
@@ -506,7 +507,6 @@ def create_server(*, site_url: str, limiter: Limiter, cache: TTLCache | None = N
                     for name, value, on in (
                         ("in_stock", "false", stock),
                         ("fresh", "false", recent),
-                        ("condition", "all", condition == "new"),
                     )
                     if on
                 ]
@@ -516,7 +516,7 @@ def create_server(*, site_url: str, limiter: Limiter, cache: TTLCache | None = N
                         **args,
                         in_stock=False,
                         fresh=False,
-                        condition="all",
+                        condition=condition,
                         limit=1,
                         intent=False,
                     )

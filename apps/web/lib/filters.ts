@@ -22,7 +22,7 @@ import {
   type RawParams,
   type ResultsQuery,
 } from "@/lib/results-query";
-import { parseCondition } from "@/lib/condition";
+import { conditionParam, everyCondition, parseConditions } from "@/lib/condition";
 import { currentCategory } from "@/lib/redirects";
 import { routes } from "@/lib/routes";
 
@@ -40,10 +40,6 @@ export const SEARCH_FIELD_ANCHOR = "--search-field";
  * submits nothing when unticked, which would read as the default.
  */
 export const IN_STOCK_ON = "true";
-
-/** What a ticked "New only" submits, before an always-present
- *  `condition=all`, as "In stock" does. */
-export const NEW_ONLY_ON = "new";
 
 /** The place a query is narrowed to: its category, else its department. */
 export function placeOf(query: Pick<ResultsQuery, "domain" | "category">): string {
@@ -63,8 +59,8 @@ export type OwnPlace = { shop?: string; place?: string };
  * own path names never count; a place or shop the query adds does, once each
  * (a category counts once, its department with it); then 2+ shops, a price
  * range (one, whatever its ends), In stock or Checked recently set against
- * the page's own default, and a condition other than new only. So /departments/electronics/relays shows nothing,
- * and /search?category=electronics:relays shows 1: the same results, but only
+ * the page's own default, and any condition left out. So
+ * /departments/electronics/relays shows nothing, and /search?category=electronics:relays shows 1: the same results, but only
  * one of them is a page that is Relays.
  */
 export function filtersInForce(query: ResultsQuery, own: OwnPlace = {}): number {
@@ -76,7 +72,7 @@ export function filtersInForce(query: ResultsQuery, own: OwnPlace = {}): number 
     query.minPrice !== undefined || query.maxPrice !== undefined ? true : undefined,
     query.inStockOnly ? undefined : true,
     query.freshOnly === query.freshByDefault ? undefined : true,
-    query.condition === "new" ? undefined : true,
+    everyCondition(query.conditions) ? undefined : true,
   ].filter((value) => value !== undefined).length;
 }
 
@@ -102,11 +98,12 @@ const ORDER = [
  * repeated parameter), and with JavaScript the header rewrites it with this
  * before navigating.
  *
- * - The first value of each parameter wins; empty values go.
+ * - The first value of each other parameter wins; empty values go.
  * - `place`, the category picker's, becomes `domain` or `category`.
  * - A retired category (lib/redirects.ts) becomes the one that holds it now.
  * - `in_stock` is kept only when it asks for everything.
- * - `condition` is kept only when it asks for more than new products.
+ * - `condition`, one value per ticked box, becomes one list, kept only when a
+ *   box is unticked.
  * - `stale` is kept only against the default of the page it lands on: a stale
  *   shop's (`freshByDefaultWithShop`, false) when the search keeps that shop,
  *   else recently checked only.
@@ -121,8 +118,10 @@ export function normalizeSearch(
   }: { freshByDefaultWithShop?: boolean; listAll?: boolean } = {},
 ): URLSearchParams {
   const first = new Map<string, string>();
+  const condition: string[] = [];
   for (const [key, raw] of entries) {
     const value = raw.trim();
+    if (key === "condition") condition.push(value);
     if (!first.has(key)) first.set(key, value);
   }
   // The picker's choice is the place, even an empty one (every department):
@@ -142,9 +141,9 @@ export function normalizeSearch(
   if (stock === SHOW_ALL_STOCK || stock === "false") first.set("in_stock", SHOW_ALL_STOCK);
   else first.delete("in_stock");
 
-  const condition = parseCondition(first.get("condition"));
-  if (condition === "new") first.delete("condition");
-  else first.set("condition", condition);
+  const conditions = parseConditions(condition);
+  if (everyCondition(conditions)) first.delete("condition");
+  else first.set("condition", conditionParam(conditions));
 
   const stale = first.get("stale")?.toLowerCase();
   const freshByDefault = first.has("shop") ? freshByDefaultWithShop : true;
