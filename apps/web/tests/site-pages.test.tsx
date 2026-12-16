@@ -8,16 +8,18 @@ import { join } from "node:path";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { Category, Stats } from "@/lib/api";
-import { aboutLead, aboutSections, CATALOGUE_FALLBACK, catalogueLine } from "@/lib/content/about";
-import { contactRoutes, HELLO_EMAIL } from "@/lib/content/contact";
+import { aboutArticle, CATALOGUE_FALLBACK, catalogueLine } from "@/lib/content/about";
+import { contactArticle, HELLO_EMAIL } from "@/lib/content/contact";
 import { CONTACT_EMAIL, crawlArticle } from "@/lib/content/crawling";
-import { faqGroups, faqJsonLd } from "@/lib/content/faq";
-import { privacySections } from "@/lib/content/privacy";
+import { faqArticle, faqGroups, faqJsonLd } from "@/lib/content/faq";
+import { privacyArticle } from "@/lib/content/privacy";
 import { hrefsOf, plainText, type Rich } from "@/lib/content/prose";
-import { TERMS_UPDATED, termsLead, termsSections } from "@/lib/content/terms";
+import { termsArticle } from "@/lib/content/terms";
 import { STALE_AFTER_DAYS } from "@/lib/freshness";
 import { EMAIL_KEPT_DAYS, REASONS } from "@/lib/report";
 import { routes } from "@/lib/routes";
+
+import { proseOf } from "./article-copy";
 
 const api = vi.hoisted(() => ({
   fetchCategories: vi.fn<() => Promise<Category[]>>(),
@@ -39,22 +41,16 @@ const cat = (domain: string, slug: string, count: number): Category => ({
   count,
 });
 
+const PAGES = [aboutArticle, faqArticle, contactArticle, termsArticle];
 /** Every rich paragraph of the four pages' copy. */
-const ALL_RICH: Rich[] = [
-  [aboutLead],
-  ...aboutSections.flatMap((s) => [...(s.before ?? []), ...(s.after ?? [])]),
-  ...faqGroups.flatMap((g) => g.items.flatMap((item) => item.answer)),
-  ...contactRoutes.map((r) => r.body),
-  termsLead,
-  ...termsSections.flatMap((s) => s.blocks.flatMap((b) => (b.kind === "p" ? [b.text] : b.items))),
-];
-const COPY = JSON.stringify([aboutSections, faqGroups, contactRoutes, termsLead, termsSections]);
+const ALL_RICH: Rich[] = PAGES.flatMap(proseOf);
+const COPY = JSON.stringify(PAGES);
 const FAQ_TEXT = faqGroups
   .flatMap((g) => g.items.flatMap((item) => [item.question, ...item.answer.map(plainText)]))
   .join("\n");
-const ABOUT_TEXT = JSON.stringify(aboutSections);
+const ABOUT_TEXT = JSON.stringify(aboutArticle);
 
-/** The site's pages a reading page may link to. */
+/** The site's pages these may link to. */
 const OUR_PAGES = new Set([
   routes.home(),
   routes.howWeCrawl(),
@@ -103,7 +99,7 @@ describe("catalogueLine", () => {
 
 describe("the about page", () => {
   async function renderAbout() {
-    const { default: AboutPage } = await import("@/app/(site)/about/page");
+    const { default: AboutPage } = await import("@/app/(site)/(articles)/about/page");
     render(await AboutPage());
   }
   const size = () => document.querySelector("[data-catalogue-size]");
@@ -176,7 +172,7 @@ describe("the FAQ", () => {
   });
 
   it("renders each question as <details> with its id, closed until opened", async () => {
-    const { default: FaqPage } = await import("@/app/(site)/faq/page");
+    const { default: FaqPage } = await import("@/app/(site)/(articles)/faq/page");
     const { container } = render(<FaqPage />);
     const details = container.querySelectorAll("details");
     expect(details).toHaveLength(items.length);
@@ -185,13 +181,13 @@ describe("the FAQ", () => {
       expect(details[i].open).toBe(false);
       expect(details[i].querySelector("summary")).toHaveTextContent(item.question);
     }
-    expect(screen.getAllByRole("heading", { level: 2 }).map((h) => h.textContent)).toEqual(
-      faqGroups.map((g) => g.title),
-    );
+    expect(
+      [...container.querySelectorAll("section h2")].map((heading) => heading.textContent),
+    ).toEqual(faqGroups.map((g) => g.title));
   });
 
   it("names each group's section by its visible heading, not a copy of it", async () => {
-    const { default: FaqPage } = await import("@/app/(site)/faq/page");
+    const { default: FaqPage } = await import("@/app/(site)/(articles)/faq/page");
     const { container } = render(<FaqPage />);
     const sections = [...container.querySelectorAll("section")];
     expect(sections).toHaveLength(faqGroups.length);
@@ -205,7 +201,7 @@ describe("the FAQ", () => {
   });
 
   it("carries FAQPage structured data with every question and its plain answer", async () => {
-    const { default: FaqPage } = await import("@/app/(site)/faq/page");
+    const { default: FaqPage } = await import("@/app/(site)/(articles)/faq/page");
     const { container } = render(<FaqPage />);
     const script = container.querySelector('script[type="application/ld+json"]')!;
     const data = JSON.parse(script.innerHTML);
@@ -242,7 +238,7 @@ describe("the FAQ", () => {
   });
 
   it("draws the report button as an illustration, not a button", async () => {
-    const { default: FaqPage } = await import("@/app/(site)/faq/page");
+    const { default: FaqPage } = await import("@/app/(site)/(articles)/faq/page");
     const { container } = render(<FaqPage />);
     const flag = container.querySelector("[data-flag-illustration]")!;
     expect(flag).toHaveTextContent("Report a problem");
@@ -253,10 +249,9 @@ describe("the FAQ", () => {
 
 describe("the contact page", () => {
   it("routes each need to the right place", async () => {
-    const { default: ContactPage } = await import("@/app/(site)/contact/page");
+    const { default: ContactPage } = await import("@/app/(site)/(articles)/contact/page");
     const { container } = render(<ContactPage />);
-    const card = (id: string) =>
-      container.querySelector<HTMLElement>(`[data-contact-route="${id}"]`)!;
+    const card = (id: string) => container.querySelector<HTMLElement>(`section#${id}`)!;
 
     expect(card("wrong").querySelector("[data-flag-illustration]")).not.toBeNull();
     expect(within(card("wrong")).queryByRole("link")).toBeNull();
@@ -281,10 +276,10 @@ describe("the contact page", () => {
 
 describe("the terms", () => {
   it("say when they were last updated", async () => {
-    const { default: TermsPage } = await import("@/app/(site)/terms/page");
+    const { default: TermsPage } = await import("@/app/(site)/(articles)/terms/page");
     render(<TermsPage />);
-    expect(TERMS_UPDATED).toBe("13 November 2026");
-    expect(screen.getByText(`Last updated ${TERMS_UPDATED}`)).toBeVisible();
+    expect(termsArticle.updated).toBe("13 November 2026");
+    expect(screen.getByText(`Last updated ${termsArticle.updated}`)).toBeVisible();
     expect(screen.getByRole("heading", { level: 1, name: "Terms of use" })).toBeVisible();
     expect(screen.getByRole("link", { name: "robots.txt" })).toHaveAttribute("href", "/robots.txt");
   });
@@ -317,16 +312,17 @@ describe("all four pages", () => {
 
 describe("links to /contact", () => {
   it("from /privacy", () => {
-    const who = privacySections.find((s) => s.id === "who")!;
-    const rich = who.blocks.flatMap((b) => (b.kind === "rich" ? [b.parts] : []));
-    expect(rich.flatMap(hrefsOf)).toContain("/contact");
+    expect(proseOf(privacyArticle).flatMap(hrefsOf)).toContain("/contact");
   });
 
   it("from /how-we-crawl, without naming Cloudflare", () => {
     const contact = crawlArticle.sections.find((s) => s.id === "contact")!;
     const rich = contact.blocks.flatMap((b) => (b.kind === "p" ? [b.text] : []));
     expect(rich.flatMap(hrefsOf)).toContain("/contact");
-    const page = readFileSync(join(__dirname, "..", "app/(site)/how-we-crawl/page.tsx"), "utf8");
+    const page = readFileSync(
+      join(__dirname, "..", "app/(site)/(articles)/how-we-crawl/page.tsx"),
+      "utf8",
+    );
     expect(page).not.toMatch(/cloudflare/i);
   });
 });

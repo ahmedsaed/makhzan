@@ -55,7 +55,12 @@ test("the icons, the manifest, the sitemap and robots.txt respond", async ({ req
   const sitemap = await request.get("/sitemap/0.xml");
   expect(sitemap.status()).toBe(200);
   const xml = await sitemap.text();
-  for (const path of ["/", "/departments", "/departments/electronics", "/departments/electronics/ics"]) {
+  for (const path of [
+    "/",
+    "/departments",
+    "/departments/electronics",
+    "/departments/electronics/ics",
+  ]) {
     expect(xml, path).toContain(`<loc>${SITE}${path === "/" ? "" : path}`);
   }
   expect(xml).toContain(`<loc>${SITE}/shops/shop-a</loc>`);
@@ -106,7 +111,9 @@ test("the icons, the manifest, the sitemap and robots.txt respond", async ({ req
   expect(text).toMatch(/User-agent: Claude-SearchBot\nUser-agent: Bingbot\n[^]*?Crawl-delay: 5\n/);
   expect(text.match(/Disallow: \/departments\*\?stale=/g)).toHaveLength(2);
   // Search engines and answer agents are not named: the * group is theirs.
-  expect(text).not.toMatch(/User-agent: (Googlebot|OAI-SearchBot|ChatGPT-User|Claude-User|PerplexityBot)\n/);
+  expect(text).not.toMatch(
+    /User-agent: (Googlebot|OAI-SearchBot|ChatGPT-User|Claude-User|PerplexityBot)\n/,
+  );
 });
 
 test("the head links the icons and the manifest", async ({ page }) => {
@@ -165,7 +172,12 @@ test("a product card renders with its photo, and without one it cannot get", asy
 });
 
 test("every kind of page has a card, and search is not indexed", async ({ page, request }) => {
-  for (const path of ["/", "/departments/electronics", "/departments/electronics/ics", "/shops/shop-a"]) {
+  for (const path of [
+    "/",
+    "/departments/electronics",
+    "/departments/electronics/ics",
+    "/shops/shop-a",
+  ]) {
     await page.goto(path);
     const image = await meta(page, "og:image");
     expect(image, path).toMatch(new RegExp(`^${SITE}/`));

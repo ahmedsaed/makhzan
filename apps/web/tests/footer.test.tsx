@@ -1,6 +1,6 @@
 /**
  * The footer: three labelled groups of links (the owner's choice over one
- * row), the theme toggle and "Made by Merope".
+ * row), the theme toggle, and "Made by Merope" under the logo.
  */
 import { render, screen, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
@@ -77,6 +77,10 @@ describe("the site footer", () => {
       "href",
       "https://merope.dev",
     );
+    // Under the logo, not beside the theme toggle.
+    const brand = within(footer).getByRole("link", { name: "makhzan, home" }).parentElement!;
+    expect(brand).toHaveTextContent("Made by Merope");
+    expect(brand).not.toContainElement(theme);
   });
 
   it("makes every link 44 px tall (S4)", () => {

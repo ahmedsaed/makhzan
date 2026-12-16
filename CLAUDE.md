@@ -1195,6 +1195,12 @@ behind each layout decision, the page tree and URLs, the style tokens, and rules
 (C1–S8) that tests enforce. Read it before touching the frontend. What comes next
 (projects, blog, accounts, supplier pages) is `docs/PRODUCT.md`.
 
+**Every static page is an article** (the owner's rule, 2026-12-16; docs/DESIGN.md,
+"Articles"): an entry in `lib/content/articles.ts`, its copy as data in `lib/content/`, and a
+route in `app/(site)/(articles)/` that renders `ArticleLayout`. Never give one a layout or
+markup of its own: if it needs something new, add a block to `lib/content/article.ts` and
+`components/article`. `tests/articles.test.tsx` fails a static page outside the system.
+
 `apps/web` has vitest unit tests and Playwright e2e specs under `apps/web/tests`
 (`pnpm exec vitest run`, `pnpm exec playwright test`); they are not part of
 `make test`, which is the Python suites. Run them when touching the frontend —

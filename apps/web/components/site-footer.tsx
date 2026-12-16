@@ -1,45 +1,26 @@
 import { Link } from "@/components/link";
 import { Logo } from "@/components/logo";
 import { ThemeToggle } from "@/components/theme-toggle";
-import { ARTICLES } from "@/lib/content/articles";
+import { ARTICLE_GROUPS, ARTICLES, articleLabel } from "@/lib/content/articles";
 import { routes } from "@/lib/routes";
-
-/** The articles a footer group lists (lib/content/articles.ts), as links. */
-const articlesIn = (group: (typeof ARTICLES)[number]["footer"]) =>
-  ARTICLES.filter((a) => a.footer === group).map((a) => ({ label: a.title, href: a.href }));
 
 /**
  * The footer's links, in three labelled groups (the owner's choice over one
  * long row, November 2026): makhzan itself; the pages a supplier needs, on
  * every page because a shop owner can arrive anywhere; and the legal pages.
- * Articles are listed from the registry, after their group's first page.
+ * Every one is an article, listed from the registry in its order.
  */
-export const FOOTER_GROUPS = [
-  {
-    title: "makhzan",
-    links: [
-      { label: "About", href: routes.about() },
-      ...articlesIn("makhzan"),
-      { label: "FAQ", href: routes.faq() },
-      { label: "Contact", href: routes.contact() },
-    ],
-  },
-  {
-    title: "For shops",
-    links: [{ label: "For suppliers", href: routes.forSuppliers() }, ...articlesIn("For shops")],
-  },
-  {
-    title: "Legal",
-    links: [
-      { label: "Privacy", href: routes.privacy() },
-      { label: "Terms", href: routes.terms() },
-    ],
-  },
-] as const;
+export const FOOTER_GROUPS = ARTICLE_GROUPS.map((title) => ({
+  title,
+  links: ARTICLES.filter((a) => a.footer === title).map((a) => ({
+    label: articleLabel(a),
+    href: a.href,
+  })),
+}));
 
 /**
- * On a phone: the logo, two columns of groups, then the theme toggle and
- * "Made by Merope". From `md`, the groups sit in a row beside the logo and
+ * On a phone: the logo with "Made by Merope" under it, two columns of groups,
+ * then the theme toggle. From `md`, the groups sit in a row beside the logo and
  * the toggle moves to the right, on the logo's line at the top rather than
  * centred on the groups. Every link is 44 px tall on a phone (S4); from `md`,
  * where S4 does not apply, 32 px, so the groups sit closer.
@@ -55,13 +36,17 @@ export function SiteFooter() {
   return (
     <footer data-site-footer className="mt-12 border-t border-line bg-surface">
       <div className="mx-auto flex max-w-7xl flex-wrap items-start gap-x-6 gap-y-3 px-4 py-6 text-sm md:px-6">
-        <Link
-          href={routes.home()}
-          aria-label="makhzan, home"
-          className="mt-1 flex h-11 shrink-0 items-center"
-        >
-          <Logo className="text-lg" />
-        </Link>
+        <div className="mt-1 shrink-0 md:me-8">
+          <Link href={routes.home()} aria-label="makhzan, home" className="flex h-11 items-center">
+            <Logo className="text-lg" />
+          </Link>
+          <p className="text-ink-2">
+            Made by{" "}
+            <a href="https://merope.dev" className="text-link underline">
+              Merope
+            </a>
+          </p>
+        </div>
         <nav
           aria-label="Footer"
           className="grid flex-[1_1_100%] grid-cols-2 gap-x-6 gap-y-1 md:flex-[0_1_auto] md:grid-cols-[repeat(3,auto)] md:gap-x-14"
@@ -92,14 +77,8 @@ export function SiteFooter() {
             );
           })}
         </nav>
-        <div className="flex flex-[1_1_100%] flex-wrap items-center gap-x-6 gap-y-3 md:mt-1 md:h-11 md:flex-[1_1_auto] md:justify-end">
+        <div className="flex flex-[1_1_100%] items-center md:mt-1 md:h-11 md:flex-[1_1_auto] md:justify-end">
           <ThemeToggle />
-          <p className="text-ink-2">
-            Made by{" "}
-            <a href="https://merope.dev" className="text-link underline">
-              Merope
-            </a>
-          </p>
         </div>
       </div>
     </footer>

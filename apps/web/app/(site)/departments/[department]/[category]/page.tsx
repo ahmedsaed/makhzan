@@ -45,7 +45,8 @@ export default async function CategoryPage({
   const categories = await fetchCategories(department).catch(() => null);
   // Without the taxonomy there is no telling whether the category exists, so
   // the page degrades to the department's "not answering" state rather than a 404.
-  if (!categories) return <DepartmentBrowse department={department} categories={null} params={{}} />;
+  if (!categories)
+    return <DepartmentBrowse department={department} categories={null} params={{}} />;
   const category = categories.find((c) => c.ref === ref);
   if (!category) notFound();
 

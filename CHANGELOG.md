@@ -65,6 +65,10 @@ This file starts at `1.0.0`. Everything before it is in the git history and
   2026-12-16). A shop that gave no description or specs says so in one line; until now it
   was left out, which looked like a mistake. The page still opens on a tab with something
   in it, unless the visitor picked that shop.
+- **About, FAQ, Contact, For suppliers, Privacy and Terms now read like How we crawl**
+  (owner, 2026-12-16): a contents list beside the text, "Last updated", and links to the
+  related pages. Every static page is drawn by the one article system, and a test keeps it
+  so. In the footer, "Made by Merope" sits under the logo.
 - **The admin's AI page is laid out per department, and shows what is being scored now and
   what comes next** (owner, 2026-12-16). Each department served has its own section: its
   pipelines and stage chains, its decisions with what the last live regroup found of its

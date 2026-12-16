@@ -14,20 +14,16 @@
  * Owner's decisions (November 2026): a buyer may suggest a shop to hello@;
  * makhzan's data is not offered for reuse (no API, no licence).
  */
+import type { Article, ArticleQuestion } from "@/lib/content/article";
+import { FAQ } from "@/lib/content/articles";
 import { HELLO_EMAIL, REPORT_LABEL } from "@/lib/content/contact";
-import { plainText, type Rich } from "@/lib/content/prose";
+import { plainText } from "@/lib/content/prose";
 import { STALE_AFTER_DAYS } from "@/lib/freshness";
 import { EMAIL_KEPT_DAYS, REASONS, type ReasonKey } from "@/lib/report";
 import { routes } from "@/lib/routes";
 
-export type FaqItem = { id: string; question: string; answer: Rich[] };
-export type FaqGroup = { title: string; items: FaqItem[] };
-
-export const faqLead: Rich = [
-  "Short answers to what people ask most. Not here? See ",
-  { link: "Contact", href: routes.contact() },
-  ".",
-];
+/** A group of questions: a section of the page, `id` its anchor. */
+export type FaqGroup = { id: string; title: string; items: ArticleQuestion[] };
 
 /** A reason's title as the report form shows it. */
 function reason(key: ReasonKey): string {
@@ -36,6 +32,7 @@ function reason(key: ReasonKey): string {
 
 export const faqGroups: FaqGroup[] = [
   {
+    id: "buying",
     title: "Buying",
     items: [
       {
@@ -73,6 +70,7 @@ export const faqGroups: FaqGroup[] = [
     ],
   },
   {
+    id: "what-you-see",
     title: "What you see",
     items: [
       {
@@ -123,6 +121,7 @@ export const faqGroups: FaqGroup[] = [
     ],
   },
   {
+    id: "shops",
     title: "Shops",
     items: [
       {
@@ -141,6 +140,7 @@ export const faqGroups: FaqGroup[] = [
     ],
   },
   {
+    id: "makhzan",
     title: "makhzan",
     items: [
       {
@@ -187,6 +187,23 @@ export const faqGroups: FaqGroup[] = [
     ],
   },
 ];
+
+export const faqArticle: Article = {
+  ...FAQ,
+  updated: "8 December 2026",
+  lead: [
+    [
+      "Short answers to what people ask most. Not here? See ",
+      { link: "Contact", href: routes.contact() },
+      ".",
+    ],
+  ],
+  sections: faqGroups.map(({ id, title, items }) => ({
+    id,
+    title,
+    blocks: [{ kind: "questions", items }],
+  })),
+};
 
 /**
  * schema.org FAQPage for the page (`url` its absolute address): every

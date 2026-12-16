@@ -19,7 +19,7 @@ vi.mock("@/lib/api", async (original) => ({
   ...api,
 }));
 
-const { default: HowWeCrawlPage } = await import("@/app/(site)/how-we-crawl/page");
+const { default: HowWeCrawlPage } = await import("@/app/(site)/(articles)/how-we-crawl/page");
 const { GET } = await import("@/app/crawler-addresses.json/route");
 
 const PUBLISHED: CrawlerAddresses = {

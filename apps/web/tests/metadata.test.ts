@@ -295,13 +295,13 @@ describe("sitemapEntries", () => {
       "/departments/tools/calipers",
       "/shops",
       "/shops/shop-a",
-      "/how-we-crawl",
+      "/about",
       "/how-we-use-ai",
       "/for-ai-assistants",
-      "/for-suppliers",
-      "/about",
       "/faq",
       "/contact",
+      "/for-suppliers",
+      "/how-we-crawl",
       "/privacy",
       "/terms",
     ]);
@@ -339,8 +339,12 @@ describe("breadcrumbJsonLd", () => {
 
 describe("pagedPath", () => {
   it("keeps a positive offset and drops everything else", () => {
-    expect(pagedPath("/departments/x", { offset: "24", sort: "price_asc" })).toBe("/departments/x?offset=24");
-    expect(pagedPath("/departments/x", { sort: "price_asc", in_stock: "all" })).toBe("/departments/x");
+    expect(pagedPath("/departments/x", { offset: "24", sort: "price_asc" })).toBe(
+      "/departments/x?offset=24",
+    );
+    expect(pagedPath("/departments/x", { sort: "price_asc", in_stock: "all" })).toBe(
+      "/departments/x",
+    );
     expect(pagedPath("/departments/x", { offset: "0" })).toBe("/departments/x");
     expect(pagedPath("/departments/x", { offset: "abc" })).toBe("/departments/x");
     expect(pagedPath("/departments/x", { offset: ["48", "72"] })).toBe("/departments/x?offset=48");

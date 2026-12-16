@@ -68,9 +68,9 @@ Measured on 60.9k active listings (November 2026).
 ├── /privacy                    What makhzan keeps about visitors, why and for how long (PDPL, Law 151 of 2020)
 └── /terms                      Terms of use, with "Last updated"
 
-Everywhere: header (logo, search, Departments, Shops), footer (three labelled
-groups: makhzan — About, How we use AI, FAQ, Contact; For shops — For suppliers, How we crawl;
-Legal — Privacy, Terms; then the theme toggle and Made by Merope), 404 and error
+Everywhere: header (logo, search, Departments, Shops), footer (the logo with "Made by
+Merope" under it; three labelled groups, built from the article registry: makhzan, For
+shops, Legal; then the theme toggle), 404 and error
 pages.
 ```
 
@@ -642,26 +642,35 @@ link going to `/how-we-crawl#activity`; for a paused shop only "makhzan is not r
 site at the moment." The line is left out, and the page still renders, when the activity
 cannot be fetched. Then "Own this shop? Add your details."
 
-**Articles** (/how-we-crawl, /how-we-use-ai): long, living policy pages written as prose,
-kept true rather than dated, and drawn by one system (`components/article`). A contents
-list built from the article's sections (a sticky chip row on phones that scrolls inside
-itself, a sticky rail from `lg` with the section in view marked; plain links without
-JavaScript) beside one 48 rem reading column: the h1, "Last updated", a lead, the
-sections (h2, then paragraphs, lists, quotes, h3s with their own anchors, snippets to
-copy whose buttons appear only with JavaScript), and "More from makhzan", a card per other
-article. The reading pages (about, FAQ, contact, terms, privacy) are not articles and stay
-on `ContentPage`.
+**Articles: every static page is one** (the owner's rule, 2026-12-16). /about,
+/how-we-use-ai, /for-ai-assistants, /faq, /contact, /for-suppliers, /how-we-crawl,
+/privacy and /terms are drawn by one system (`components/article`), and none has a layout
+of its own. A contents list built from the article's sections (a sticky chip row on phones
+that scrolls inside itself, a sticky rail from `lg` with the section in view marked; plain
+links without JavaScript) beside one 48 rem reading column: the h1, "Last updated", a lead,
+the sections (h2, then blocks), and "More from makhzan", a card for each other page of its
+footer group.
 
-*Adding an article:* (1) an entry in `apps/web/lib/content/articles.ts` (URL from
-`lib/routes.ts`, title, description, footer group), which lists it in the footer, sitemap 0
-and every other article's "More from makhzan"; (2) its copy in
-`lib/content/<name>.ts` as an `Article` (`lib/content/article.ts`): `updated`, `lead` and
-`sections` of blocks, each fact stated once; anything live is a `slot` the page fills;
-(3) `app/(site)/<path>/page.tsx`: `metadata = articleMetadata(article)`, render
-`<ArticleLayout article={article} />` (plus `slots` and `fill` if it has any), and
-`dynamic = "force-dynamic"`; (4) add it to `ALL` in `tests/articles.test.tsx`, which
-checks its route, anchors and contents, and give it a copy test as the two have. Bump
-`updated` whenever its copy changes.
+Where it lives: the registry `lib/content/articles.ts` (the footer, sitemap 0 and "More
+from makhzan" are built from it, in its order), the copy as data in `lib/content/<name>.ts`,
+and the routes in the group `app/(site)/(articles)/`, whose layout makes them render per
+request. The blocks (`lib/content/article.ts`): paragraphs, lists, quotes, h3s with their
+own anchors, snippets to copy (their buttons appear only with JavaScript), numbered steps,
+a callout, a table (each row a block on a phone), an action button (a page of ours or an
+email), links set apart, questions (`<details>`, each with an anchor), and a `slot` for
+anything live. **A page that needs something new gets a new block, never its own markup.**
+`tests/articles.test.tsx` fails a static page outside the group, missing from the registry,
+or not drawn by `ArticleLayout`.
+
+*Adding one:* (1) an entry in `apps/web/lib/content/articles.ts` (URL from
+`lib/routes.ts`, title, description, footer group; `heading`, `label` and `sitemap` when
+the defaults do not fit); (2) its copy in `lib/content/<name>.ts` as an `Article`:
+`updated`, `lead` and `sections` of blocks, each fact stated once; anything live is a
+`slot` the page fills; (3) `app/(site)/(articles)/<path>/page.tsx`: `metadata =
+articleMetadata(article)` and render `<ArticleLayout article={article} />` (plus `slots`
+and `fill` if it has any); (4) add it to `ALL` in `tests/articles.test.tsx`, which checks
+its route, anchors and contents, and give its claims a copy test. Bump `updated` whenever
+its copy changes.
 
 **How we crawl** is an article (rewritten as prose, December 2026): what we read; how to
 recognise us (the example request with its User-Agent, From and Web Bot Auth signature
@@ -694,17 +703,18 @@ servers. A shop removed at its request is retired with its runs, so it is simply
 When the API cannot answer, the policy still renders and the section says the figures can't
 be shown right now.
 
-**About, FAQ, Contact, Terms** (the approved mockup of November 2026) are laid out as
-/privacy: one `max-w-2xl` column, an h1, a lead, h2 sections; their copy lives in
-`apps/web/lib/content/{about,faq,contact,terms}.ts`. About shows the catalogue's size
+**About, FAQ, Contact, For suppliers, Privacy, Terms** are articles too (until 2026-12-16
+each was laid out apart). About shows the catalogue's size
 live ("Today: N products from N shops in N departments", from `/stats` and
 `/categories`, cached five minutes); when the API cannot answer, or answers zero, it
 says "It lists products from shops across Egypt" instead, never an error or a zero.
-The FAQ's questions are `<details>` in four labelled groups, each with an id to link
-to, and open without JavaScript. Contact routes and does not collect: report a problem
+The FAQ's questions are `<details>` in four sections, each with an id to link
+to, and open without JavaScript. Contact has a section per need, and routes rather than
+collects: report a problem
 (the flag button drawn inline as an illustration, not a working button), For suppliers,
-crawler@ for personal data, hello@merope.dev for anything else. The other three fetch
-nothing. /privacy and /how-we-crawl each link to /contact.
+crawler@ for personal data, hello@merope.dev for anything else. For suppliers has a
+section per request, leaving first, each with a button that opens a prefilled email. Only
+About fetches anything. /privacy and /how-we-crawl each link to /contact.
 
 **Desktop.** Search results run the full width under the toolbar, their filters in the
 panel under the header's field, and department pages get the tree beside them;

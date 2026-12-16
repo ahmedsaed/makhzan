@@ -1,23 +1,69 @@
 /**
  * The article system (lib/content/article.ts, components/article): every
  * registered article has copy, a route, unique anchors and contents that match
- * its sections, and the footer, sitemap and "More from makhzan" list them all.
+ * its sections, and the footer, sitemap and "More from makhzan" list them.
+ *
+ * And the rule that every static page is one (docs/DESIGN.md, "Articles"): a
+ * static page anywhere else, or one that lays itself out, fails here.
  */
 import { render, screen, within } from "@testing-library/react";
-import { existsSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 
 import { ArticleLayout } from "@/components/article/article-layout";
 import { SiteFooter } from "@/components/site-footer";
+import { aboutArticle } from "@/lib/content/about";
 import { agentsArticle } from "@/lib/content/agents";
 import { aiArticle } from "@/lib/content/ai";
 import { type Article, articleContents, articleIds } from "@/lib/content/article";
-import { ARTICLES } from "@/lib/content/articles";
+import { ARTICLES, articleLabel } from "@/lib/content/articles";
+import { contactArticle } from "@/lib/content/contact";
 import { crawlArticle } from "@/lib/content/crawling";
+import { faqArticle } from "@/lib/content/faq";
+import { privacyArticle } from "@/lib/content/privacy";
+import { suppliersArticle } from "@/lib/content/supplier-requests";
+import { termsArticle } from "@/lib/content/terms";
 
 /** Every article's copy. A new article joins this list and the registry. */
-const ALL: Article[] = [crawlArticle, aiArticle, agentsArticle];
+const ALL: Article[] = [
+  aboutArticle,
+  aiArticle,
+  agentsArticle,
+  faqArticle,
+  contactArticle,
+  suppliersArticle,
+  crawlArticle,
+  privacyArticle,
+  termsArticle,
+];
+
+const SITE = join(__dirname, "..", "app/(site)");
+const GROUP = join(SITE, "(articles)");
+/** The pages of `app/(site)` that are the catalogue, not static: a new folder
+ *  beside them is either one of these or belongs in `(articles)`. */
+const CATALOGUE = ["departments", "products", "search", "shops"];
+
+const folders = (path: string) =>
+  readdirSync(path, { withFileTypes: true })
+    .filter((entry) => entry.isDirectory())
+    .map((entry) => entry.name)
+    .sort();
+
+describe("every static page is an article", () => {
+  it("lives in the (articles) group, with an entry in the registry", () => {
+    expect(folders(SITE).filter((name) => !/^[(@]/.test(name))).toEqual(CATALOGUE);
+    expect(folders(SITE).filter((name) => name.startsWith("("))).toEqual(["(articles)"]);
+    expect(folders(GROUP)).toEqual(ARTICLES.map((a) => a.href.slice(1)).sort());
+  });
+
+  it.each(folders(GROUP))("%s is drawn by ArticleLayout, with no layout of its own", (name) => {
+    const page = readFileSync(join(GROUP, name, "page.tsx"), "utf8");
+    expect(page).toContain("<ArticleLayout");
+    expect(page).toContain("articleMetadata(");
+    expect(page).not.toMatch(/components\/section|<h1|<main/);
+  });
+});
 
 describe("the article registry", () => {
   it("has copy for every registered article, and an entry for every article's copy", () => {
@@ -31,7 +77,7 @@ describe("the article registry", () => {
 
   it("gives every article a route of its own", () => {
     for (const { href } of ARTICLES) {
-      expect(existsSync(join(__dirname, "..", "app/(site)", href, "page.tsx")), href).toBe(true);
+      expect(existsSync(join(GROUP, href, "page.tsx")), href).toBe(true);
     }
   });
 
@@ -39,7 +85,7 @@ describe("the article registry", () => {
     render(<SiteFooter />);
     for (const article of ARTICLES) {
       const list = screen.getByRole("list", { name: article.footer });
-      expect(within(list).getByRole("link", { name: article.title })).toHaveAttribute(
+      expect(within(list).getByRole("link", { name: articleLabel(article) })).toHaveAttribute(
         "href",
         article.href,
       );
@@ -71,13 +117,24 @@ describe.each(ALL.map((a) => [a.href, a] as const))("the article %s", (_, articl
     );
   });
 
-  it("links every other article at its foot, and not itself", () => {
+  it("has one h1, its heading", () => {
+    render(<ArticleLayout article={article} />);
+    expect(screen.getAllByRole("heading", { level: 1 }).map((h) => h.textContent)).toEqual([
+      article.heading ?? article.title,
+    ]);
+  });
+
+  it("links the rest of its group at its foot, and not itself", () => {
     render(<ArticleLayout article={article} />);
     const more = screen.getByRole("navigation", { name: "More from makhzan" });
     expect(
       within(more)
         .getAllByRole("link")
         .map((a) => a.getAttribute("href")),
-    ).toEqual(ARTICLES.filter((a) => a.href !== article.href).map((a) => a.href));
+    ).toEqual(
+      ARTICLES.filter((a) => a.footer === article.footer && a.href !== article.href).map(
+        (a) => a.href,
+      ),
+    );
   });
 });

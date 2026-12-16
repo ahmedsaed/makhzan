@@ -368,9 +368,9 @@ test("for suppliers offers four requests, each an email to the crawler's address
   page,
 }) => {
   await page.goto("/for-suppliers");
-  const requests = page.locator("[data-request]");
+  const requests = page.locator("article section", { has: page.locator('a[href*="?subject="]') });
   await expect(requests).toHaveCount(4);
-  await expect(requests.first()).toHaveAttribute("data-request", "remove");
+  await expect(requests.first()).toHaveAttribute("id", "remove");
   await expect(requests.first()).toContainText("within 7 days");
 
   for (const [id, subject] of [
@@ -378,9 +378,7 @@ test("for suppliers offers four requests, each an email to the crawler's address
     ["add", "Add my shop to makhzan"],
     ["correct", "Correct my shop's details on makhzan"],
   ]) {
-    const href = await page
-      .locator(`[data-request="${id}"] a[href^="mailto:"]`)
-      .getAttribute("href");
+    const href = await page.locator(`section#${id} a[href^="mailto:"]`).getAttribute("href");
     expect(href).not.toBeNull();
     const url = new URL(href!);
     expect(url.pathname).toBe("crawler@makhzan.merope.dev");

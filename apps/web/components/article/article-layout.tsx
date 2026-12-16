@@ -1,3 +1,4 @@
+import { Mail } from "lucide-react";
 import { Fragment, type ReactNode } from "react";
 
 import { Link } from "@/components/link";
@@ -9,11 +10,13 @@ import {
   type ArticleSection as Section,
   articleContents,
 } from "@/lib/content/article";
-import { ARTICLES } from "@/lib/content/articles";
+import { ARTICLES, articleLabel } from "@/lib/content/articles";
 import type { Rich } from "@/lib/content/prose";
 import { cn } from "@/lib/utils";
 
 import { Contents } from "./contents";
+import { OpenFromHash } from "./open-from-hash";
+import { Questions } from "./questions";
 import { Snippet } from "./snippet";
 
 /** What a page gives an article that its copy cannot hold. */
@@ -24,6 +27,8 @@ export type ArticleExtras = {
   fill?: (text: string) => string;
 };
 
+/** A lead paragraph, for a page filling a slot among them. */
+export const ARTICLE_LEAD = "mt-3 max-w-[40rem] text-[17px] leading-relaxed text-ink";
 const BODY = "text-[15px] leading-relaxed text-ink-2";
 /** Clear of the sticky contents row on a phone; a little air above from `lg`. */
 export const ARTICLE_ANCHOR = "scroll-mt-[72px] lg:scroll-mt-6";
@@ -32,8 +37,10 @@ const same = (text: string) => text;
 /**
  * An article (lib/content/article.ts): the contents rail beside one 48 rem
  * reading column holding the h1, when it was last updated, the lead, the
- * sections in order, and links to the other articles. Server-rendered and
- * whole without JavaScript; only the rail's marking and the copy buttons need it.
+ * sections in order, and links to the rest of its group. Every static page of
+ * the site is drawn by this and nothing else. Server-rendered and whole without
+ * JavaScript; only the rail's marking, the copy buttons and opening a linked
+ * question need it.
  */
 export function ArticleLayout({
   article,
@@ -48,13 +55,19 @@ export function ArticleLayout({
       >
         <Contents items={articleContents(article)} />
         <article className="min-w-0">
-          <h1 className="text-[clamp(28px,5vw,36px)] leading-tight">{article.title}</h1>
+          <h1 className="text-[clamp(28px,5vw,36px)] leading-tight">
+            {article.heading ?? article.title}
+          </h1>
           <p className="mt-1.5 text-sm text-ink-2">Last updated {article.updated}</p>
-          {article.lead.map((parts, i) => (
-            <p key={i} className="mt-3 max-w-[40rem] text-[17px] leading-relaxed text-ink">
-              <Prose parts={filled(parts, fill)} />
-            </p>
-          ))}
+          {article.lead.map((part, i) =>
+            "slot" in part ? (
+              <Fragment key={i}>{slots[part.slot] ?? null}</Fragment>
+            ) : (
+              <p key={i} className={ARTICLE_LEAD}>
+                <Prose parts={filled(part, fill)} />
+              </p>
+            ),
+          )}
           {article.sections.map((section) =>
             section.slot ? (
               <Fragment key={section.id}>{slots[section.slot] ?? null}</Fragment>
@@ -63,11 +76,15 @@ export function ArticleLayout({
             ),
           )}
           <MoreArticles current={article.href} />
+          {hasQuestions(article) && <OpenFromHash />}
         </article>
       </div>
     </Container>
   );
 }
+
+const hasQuestions = (article: Article) =>
+  article.sections.some((section) => section.blocks.some((block) => block.kind === "questions"));
 
 export function ArticleSection({
   section,
@@ -160,14 +177,112 @@ function Block({
       );
     case "snippet":
       return <Snippet text={fill(block.snippet)} name={block.name} />;
+    case "steps":
+      return (
+        <ol className="mt-4 overflow-hidden rounded-card border border-line bg-surface">
+          {block.items.map((step, i) => (
+            <li
+              key={step.title}
+              className="flex gap-3 border-b border-line px-4 py-3.5 last:border-b-0"
+            >
+              <span
+                aria-hidden="true"
+                className="grid size-7 shrink-0 place-items-center rounded-full bg-chip-on font-display text-sm font-bold text-chip-on-ink"
+              >
+                {i + 1}
+              </span>
+              <div className="min-w-0">
+                <h3 className="font-sans text-[15px] font-semibold tracking-normal text-ink">
+                  {step.title}
+                </h3>
+                <p className="mt-0.5 text-sm leading-relaxed text-ink-2">
+                  <Prose parts={filled(step.text, fill)} />
+                </p>
+              </div>
+            </li>
+          ))}
+        </ol>
+      );
+    case "callout":
+      return (
+        <p className="mt-4 rounded-card border border-line-strong bg-surface px-4 py-3.5 font-medium text-ink">
+          {fill(block.text)}
+        </p>
+      );
+    case "table":
+      return (
+        <dl
+          data-article-table
+          className="mt-4 overflow-hidden rounded-card border border-line bg-surface text-[15px]"
+        >
+          {block.rows.map((row) => (
+            <div
+              key={row.what}
+              className="grid gap-1 border-b border-line px-3.5 py-3 last:border-b-0 sm:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] sm:gap-4"
+            >
+              <dt className="font-semibold text-ink">{row.what}</dt>
+              <dd className="leading-relaxed text-ink-2">{fill(row.text)}</dd>
+            </div>
+          ))}
+        </dl>
+      );
+    case "action":
+      return <Action action={block} />;
+    case "links":
+      return (
+        <p className="mt-1 flex flex-wrap items-center gap-x-3">
+          {block.items.map((link, i) => (
+            <Fragment key={link.href}>
+              {i > 0 && (
+                <span aria-hidden="true" className="text-ink-3">
+                  ·
+                </span>
+              )}
+              <Link
+                href={link.href}
+                className="inline-flex h-11 items-center text-sm font-semibold text-link hover:underline"
+              >
+                {link.label}
+              </Link>
+            </Fragment>
+          ))}
+        </p>
+      );
+    case "questions":
+      return <Questions items={block.items} />;
     case "slot":
       return <>{slots[block.name] ?? null}</>;
   }
 }
 
-/** The other articles, at the foot of each: title and description. */
+/** A section's button: a page of ours, or an email with its icon. */
+function Action({ action }: { action: Extract<ArticleBlock, { kind: "action" }> }) {
+  const email = action.href.startsWith("mailto:");
+  const className = cn(
+    "mt-3.5 inline-flex h-11 items-center justify-center gap-2 rounded-control px-4 text-sm font-semibold",
+    action.primary
+      ? "bg-action text-action-ink"
+      : "border-[1.5px] border-line-strong bg-surface text-ink hover:border-ink-3",
+  );
+  if (!email) {
+    return (
+      <Link href={action.href} aria-label={action.name} className={className}>
+        {action.label}
+      </Link>
+    );
+  }
+  return (
+    <a href={action.href} aria-label={action.name} className={className}>
+      <Mail aria-hidden="true" className="size-4" />
+      {action.label}
+    </a>
+  );
+}
+
+/** The rest of the article's footer group, at its foot: name and description. */
 export function MoreArticles({ current }: { current: string }) {
-  const others = ARTICLES.filter((a) => a.href !== current);
+  const group = ARTICLES.find((a) => a.href === current)?.footer;
+  const others = ARTICLES.filter((a) => a.footer === group && a.href !== current);
   if (others.length === 0) return null;
   return (
     <nav aria-labelledby="more-articles" className="mt-12 border-t border-line pt-6">
@@ -181,7 +296,7 @@ export function MoreArticles({ current }: { current: string }) {
               href={a.href}
               className="block rounded-card border border-line bg-surface p-4 hover:border-line-strong"
             >
-              <span className="block font-semibold text-link">{a.title}</span>
+              <span className="block font-semibold text-link">{articleLabel(a)}</span>
               <span className="mt-1 block text-sm leading-relaxed text-ink-2">{a.description}</span>
             </Link>
           </li>

@@ -17,6 +17,3 @@ export default function ForAiAssistantsPage() {
   const origin = siteUrl().origin;
   return <ArticleLayout article={agentsArticle} fill={(text) => text.replaceAll(SITE, origin)} />;
 }
-
-/** Per request, so the endpoint and canonical link use the runtime SITE_URL (as /how-we-crawl). */
-export const dynamic = "force-dynamic";
