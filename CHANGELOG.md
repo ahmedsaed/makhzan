@@ -51,6 +51,13 @@ This file starts at `1.0.0`. Everything before it is in the git history and
 
 ### Changed
 
+- **A graphics card's OC version no longer matches the plain card** (owner, 2026-12-16).
+  The first audit of live computer-hardware merges found OC cards joined to titles that do
+  not say OC (one pair 85,000 against 68,000 EGP); makers sell both under their own SKUs.
+  OC on one side only is now a difference for graphics cards ("OC", "Overclocked", or an
+  ASUS "O16G" code); standing merges it refuses come apart at the next regroup. On the
+  labelled pairs it splits 3 of 76 graphics-card pairs labelled the same, where a shop left
+  OC out; 10 of 124 live graphics-card merges had OC on one side only.
 - **The admin's Overview and Crawl pages reuse the product-details summary for five
   minutes.** On production, while a rebuild ran, its coverage and product-page queue
   counts took seconds a view (they read every active listing's attributes). Pausing or
