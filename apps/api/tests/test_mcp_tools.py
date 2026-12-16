@@ -93,13 +93,13 @@ async def test_search_applies_the_websites_defaults_and_says_so(server, backend)
         "shop": None,
         "in_stock": True,
         "fresh": True,
-        "condition": "new",
+        "condition": "all",
         "sort": None,
         "limit": 10,
         "offset": 0,
     }
     body = result.structured_content
-    assert body["filters"] == {"in_stock": True, "fresh": True, "condition": "new"}
+    assert body["filters"] == {"in_stock": True, "fresh": True, "condition": "all"}
     assert body["identifier_query"] is True
     assert body["total"] == 37 and body["next_offset"] == 1
     [row] = body["results"]
@@ -161,12 +161,12 @@ async def test_within_a_shop_whose_data_is_old_stale_products_are_shown_by_defau
     assert old.structured_content["filters"] == {
         "in_stock": True,
         "fresh": False,
-        "condition": "new",
+        "condition": "all",
     }
     assert new.structured_content["filters"] == {
         "in_stock": True,
         "fresh": True,
-        "condition": "new",
+        "condition": "all",
     }
     assert pinned.structured_content["filters"]["fresh"] is True
     assert [c["shop"] for c in backend.calls] == ["old-shop", "new-shop", "old-shop"]
@@ -699,14 +699,25 @@ def test_links_to_our_own_pages_are_tagged_for_our_analytics():
     assert str(parse_product_id(links.product(UUID, "Transformer 3A"))) == UUID
 
 
-async def test_search_shows_new_only_unless_asked_and_marks_what_is_not_new(server, backend):
+async def test_search_shows_every_condition_unless_asked_and_marks_what_is_not_new(server, backend):
     backend.results = [{"estimatedTotalHits": 1, "hits": [hit(condition="used")]}]
     async with Client(server) as client:
         default = await call(client, "search_products", {"query": "rtx 3060"})
-        every = await call(client, "search_products", {"query": "rtx 3060", "condition": "all"})
+        new = await call(client, "search_products", {"query": "rtx 3060", "condition": "new"})
 
-    assert [c["condition"] for c in backend.calls] == ["new", "all"]
-    assert default.structured_content["filters"]["condition"] == "new"
-    assert every.structured_content["filters"]["condition"] == "all"
-    [row] = every.structured_content["results"]
+    assert [c["condition"] for c in backend.calls] == ["all", "new"]
+    assert default.structured_content["filters"]["condition"] == "all"
+    assert new.structured_content["filters"]["condition"] == "new"
+    [row] = default.structured_content["results"]
     assert row["condition"] == "used"
+
+
+async def test_an_empty_search_for_one_condition_counts_only_that_condition(server, backend):
+    """The note's count is what its retry would find, so it keeps the condition."""
+    backend.results = [
+        {"estimatedTotalHits": 0, "hits": []},
+        {"estimatedTotalHits": 2, "hits": [hit(condition="used")]},
+    ]
+    async with Client(server) as client:
+        await call(client, "search_products", {"query": "rare part", "condition": "used"})
+    assert [c["condition"] for c in backend.calls] == ["used", "used"]

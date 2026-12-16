@@ -21,8 +21,8 @@
  *                  everything. `hide` asks for the filter where the page's
  *                  own default is to show them: a stale shop's own page,
  *                  which shows its products anyway (see `parseResultsQuery`).
- *   condition      absent → new products only; `all` → every condition;
- *                  `used`, `refurbished` or `open_box` → that one only
+ *   condition      absent (or `all`) → every condition; `new`, `used`,
+ *                  `refurbished` or `open_box` → that one only
  *                  (lib/condition.ts). A product's offers share one.
  *   min_suppliers  `2` → sold by 2+ shops (2..50, the API's cap)
  *   min_price, max_price   EGP, on the product's cheapest offer
@@ -99,7 +99,7 @@ export type ResultsQuery = {
   /** What a URL without `stale` means on this page, so a link can toggle the
    *  filter by adding or removing the parameter rather than pinning it. */
   freshByDefault: boolean;
-  /** "new" unless the URL asks for every condition or another one. */
+  /** "all" unless the URL asks for one condition. */
   condition: ConditionFilter;
   minSuppliers?: number;
   minPrice?: number;
@@ -206,8 +206,9 @@ export type ResultsData = {
    *  included (lib/place-tree.ts). The main search when it is narrowed to no
    *  place already. */
   wide: SearchResponse | null;
-  /** The same search in every condition, for how many products the
-   *  new-only default hides; only when that default is on. */
+  /** The same search in every condition: its `condition` facet is every count
+   *  the panel's Condition rows show. The main search when no condition is
+   *  picked. */
   allConditions?: SearchResponse | null;
 };
 
@@ -243,13 +244,19 @@ export async function fetchResults(query: ResultsQuery): Promise<ResultsData> {
           () => null,
         )
       : null,
-    // And how many used, refurbished or open-box products the new-only
-    // default hides, split by the `condition` facet. Every other filter kept.
-    query.condition === "new"
+    // Likewise the Condition rows: with one picked, the main search's facet
+    // holds only that one, and the others must keep their counts.
+    query.condition !== ALL_CONDITIONS
       ? searchProducts({ ...params, ...countOnly, condition: ALL_CONDITIONS }).catch(() => null)
       : null,
   ]);
-  return { result, unfiltered, everything, wide: wide ?? result, allConditions };
+  return {
+    result,
+    unfiltered,
+    everything,
+    wide: wide ?? result,
+    allConditions: query.condition === ALL_CONDITIONS ? result : allConditions,
+  };
 }
 
 /** The toolbar's count. With the default stock filter on it says so, so a
@@ -312,20 +319,21 @@ export function hiddenCounts(query: ResultsQuery, data: ResultsData): HiddenCoun
 }
 
 /**
- * What the new-only default hides: how many products, and what to call them
- * ("used" when every one of them is, else "not new"). Read off the
- * `condition` facet of the same search in every condition.
+ * How many products each condition would list, for the filters panel's
+ * Condition rows: the `condition` facet of the same search in every condition.
+ * Null when it could not be counted. New is the rest of the total, not the
+ * facet's own "new": a document indexed before conditions existed has none,
+ * and is new (makhzan_schemas.search.condition_filter).
  */
-export function hiddenNotNew(
-  query: ResultsQuery,
-  data: ResultsData,
-): { count: number; label: string } {
-  const facet = query.condition === "new" ? data.allConditions?.facets?.condition : undefined;
-  if (!facet) return { count: 0, label: "used" };
-  const hidden = Object.entries(facet).filter(([condition, n]) => condition !== "new" && n > 0);
-  const count = hidden.reduce((sum, [, n]) => sum + n, 0);
-  const onlyUsed = hidden.every(([condition]) => condition === "used");
-  return { count, label: onlyUsed ? "used" : "not new" };
+export function conditionCounts(
+  data: Pick<ResultsData, "allConditions">,
+): Record<ConditionFilter, number> | null {
+  const facet = data.allConditions?.facets?.condition;
+  if (!facet) return null;
+  const total = facetTotal(data.allConditions);
+  const { used = 0, refurbished = 0, open_box = 0 } = facet;
+  const rest = Math.max(0, total - used - refurbished - open_box);
+  return { [ALL_CONDITIONS]: total, new: rest, used, refurbished, open_box };
 }
 
 /** The hrefs every results page needs, built from the current URL so anything
@@ -350,10 +358,6 @@ export function resultsLinks(pathname: string, raw: RawParams, query: ResultsQue
     showEverything: withParams(pathname, raw, {
       in_stock: SHOW_ALL_STOCK,
       stale: query.freshByDefault ? SHOW_STALE : null,
-    }),
-    /** New only, or every condition: what the filter's toggle flips to. */
-    condition: withParams(pathname, raw, {
-      condition: query.condition === "new" ? ALL_CONDITIONS : null,
     }),
     twoShops: withParams(pathname, raw, {
       min_suppliers: query.minSuppliers ? null : "2",

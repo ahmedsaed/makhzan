@@ -33,10 +33,10 @@ async def search(
         ),
     ),
     condition: str = Query(
-        "new",
+        ALL,
         pattern=CONDITION_PATTERN,
         description=(
-            "new (the default): new products only; all: every condition; or one of used, "
+            "all (the default): every condition; or one of new, used, "
             "refurbished, open_box. A product's offers share one condition"
         ),
     ),
@@ -81,7 +81,7 @@ async def search(
     )
     body = {
         "query": q,
-        # Which conditions the results hold: "new" unless the caller asked.
+        # Which conditions the results hold: "all" unless the caller asked.
         "condition": condition,
         # Why the ordering changed. The reader narrows attributesToSearchOn for
         # identifier-shaped queries, and a UI that cannot say so leaves the user

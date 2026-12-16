@@ -44,7 +44,7 @@ async def test_returns_hits_in_a_paging_envelope(client, backend):
 
     assert body == {
         "query": "LM358",
-        "condition": "new",
+        "condition": "all",
         "identifier_query": True,
         "category_intent": None,
         "total": 137,
@@ -91,7 +91,7 @@ async def test_filters_are_forwarded_verbatim(client, backend):
         "domain": "tools",
         "in_stock": True,
         "fresh": True,
-        "condition": "new",
+        "condition": "all",
         "min_price": 50.0,
         "max_price": 500.0,
         "min_suppliers": None,
@@ -117,8 +117,8 @@ async def test_defaults_when_nothing_is_supplied(client, backend):
         # sends fresh=true itself for its hidden-by-default stale products.
         "fresh": False,
         # Unlike them, new only: a used price must not read as a new
-        # product's (makhzan_schemas.condition); condition=all lifts it.
-        "condition": "new",
+        # product's (makhzan_schemas.condition), whichever conditions show.
+        "condition": "all",
         "min_price": None,
         "max_price": None,
         "min_suppliers": None,
@@ -292,3 +292,12 @@ async def test_a_condition_is_forwarded_and_reported(client, backend, condition)
 @pytest.mark.parametrize("condition", ["second-hand", "NEW", "new,used", ""])
 async def test_an_unknown_condition_is_refused(client, backend, condition):
     assert (await client.get(f"/search?condition={condition}")).status_code == 422
+
+
+def test_each_condition_filters_to_itself_and_all_filters_nothing():
+    from makhzan_schemas.search import condition_filter
+
+    assert condition_filter("all") is None and condition_filter(None) is None
+    # A document indexed before conditions existed has none, and is new.
+    assert condition_filter("new") == 'condition NOT IN ["used", "refurbished", "open_box"]'
+    assert condition_filter("used") == 'condition = "used"'

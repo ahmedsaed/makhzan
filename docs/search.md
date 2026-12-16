@@ -168,10 +168,10 @@ in the same request: about 3 ms at the median, measured locally.
 
 In stock, Checked recently, the price range, 2+ shops, the shop, the department and the
 category are filters: they decide which products are in the results, not their order.
-The site shows in-stock, recently checked, new products by default. Condition
-(`condition`: new, used, refurbished, open box) is a filter like the others: the
-default `condition NOT IN [used, refurbished, open_box]` also matches a document
-indexed before the field existed, and `condition=all` lifts it. A listing is not
+The site shows in-stock, recently checked products by default, in every condition. Condition
+(`condition`: new, used, refurbished, open box) is a filter like the others:
+`condition=new`, sent as `condition NOT IN [used, refurbished, open_box]` also matches a document
+indexed before the field existed. A listing is not
 new only where its shop says so (its crosswalk's `[condition]`). Listings of
 different conditions are never one product (docs/decisions/0007-listing-condition.md),
 so a used price never sorts as a new product's.

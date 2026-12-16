@@ -4,8 +4,8 @@
  * never puts two conditions in one product, so a used price never reads as a
  * new product's lowest (docs/decisions/0007-listing-condition.md).
  *
- * Results show new products unless the URL asks for others (`condition`,
- * lib/results-query.ts); anything not new carries a badge wherever it is
+ * Results show every condition unless the URL asks for one (`condition`,
+ * lib/results-query.ts; the owner's decision, 2026-12-16); anything not new carries a badge wherever it is
  * shown (components/condition-badge.tsx). English only, as the interface is
  * (docs/DESIGN.md, C4).
  */
@@ -37,9 +37,8 @@ export function conditionBadge(item: { condition?: Condition | null }): string |
   return condition === "new" ? null : CONDITION_LABELS[condition];
 }
 
-/** A URL's `condition`, read: new unless it names another condition or all. */
+/** A URL's `condition`, read: every one unless it names one. */
 export function parseCondition(value: string | undefined): ConditionFilter {
   const lowered = value?.toLowerCase();
-  if (lowered === ALL_CONDITIONS) return ALL_CONDITIONS;
-  return CONDITIONS.find((c) => c === lowered) ?? "new";
+  return CONDITIONS.find((c) => c === lowered) ?? ALL_CONDITIONS;
 }

@@ -666,8 +666,9 @@ state the condition in its titles. No table, every listing new; several values g
 different conditions are never one product**: mpn keys carry `@<condition>`,
 title clusters, rulings and AI pairs never cross it (`AI_CONDITION`,
 `candidates.filter_pairs`), so a used price is never a new product's lowest.
-Search defaults to new on the site, the REST endpoint and MCP (`condition=all`
-lifts it); similar products and the home page keep to it. A pass that names no
+Search defaults to every condition on the site, the REST endpoint and MCP (owner,
+2026-12-16; `condition=new` narrows it); similar products keep to the product's own
+condition, and the home page shows new only. A pass that names no
 category leaves a category-decided condition alone. Prefer `[condition]` to
 `skip_categories` for a shop's used stock: it is listed, badged and kept apart
 rather than dropped. An image older than the key rejects it, so publish the code

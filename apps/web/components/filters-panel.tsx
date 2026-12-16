@@ -8,13 +8,18 @@ import type { Category, SearchResponse } from "@/lib/api";
 import {
   FILTERS_ID,
   IN_STOCK_ON,
-  NEW_ONLY_ON,
   SEARCH_FORM_ID,
   filtersInForce,
   placeOf,
   type OwnPlace,
 } from "@/lib/filters";
-import { ALL_CONDITIONS, CONDITION_LABELS } from "@/lib/condition";
+import {
+  ALL_CONDITIONS,
+  CONDITIONS,
+  CONDITION_LABELS,
+  type ConditionFilter,
+} from "@/lib/condition";
+import { formatCount } from "@/lib/format";
 import { STALE_AFTER_DAYS } from "@/lib/freshness";
 import { placeTree } from "@/lib/place-tree";
 import {
@@ -47,10 +52,8 @@ const TITLE_ID = "filters-title";
  * the funnel button at the end of the header's search field and, on a phone,
  * by the floating "{place} · Filters" pill: "Searching in" (the shop, when
  * the search is narrowed to one; unticking widens), Availability (In stock,
- * Checked recently), Condition (New only, or the one condition the URL asks
- * for; unticking shows every condition), Shops (2+ shops), Price, and the
- * category tree
- * (components/place-tree.tsx), the same on every page that lists products.
+ * Checked recently), Condition (all of them, or one), Shops (2+ shops), Price,
+ * and the category tree (components/place-tree.tsx), the same on every page that lists products.
  * Nothing applies until Show results, or until the panel is closed with
  * something changed (components/filters-popover.tsx).
  *
@@ -71,16 +74,19 @@ const TITLE_ID = "filters-title";
  * shortest form (lib/filters.ts, `normalizeSearch`).
  *
  * `wide` is the page's search run in every department: its facets are the
- * tree's counts (lib/place-tree.ts).
+ * tree's counts (lib/place-tree.ts). `conditions` is how many products each
+ * condition would list (lib/results-query.ts, `conditionCounts`).
  */
 export function FiltersPanel({
   query,
   context,
   wide,
+  conditions,
 }: {
   query: ResultsQuery;
   context: PanelContext;
   wide?: SearchResponse | null;
+  conditions?: Record<ConditionFilter, number> | null;
 }) {
   const { taxonomy, own = {}, shopName, pill } = context;
   const picked = placeOf(query);
@@ -157,16 +163,17 @@ export function FiltersPanel({
             </Section>
 
             <Section legend="Condition" data-filter-section="condition">
-              {query.condition === "new" || query.condition === ALL_CONDITIONS ? (
-                <CheckRow name="condition" value={NEW_ONLY_ON} checked={query.condition === "new"}>
-                  New only
-                </CheckRow>
-              ) : (
-                <CheckRow name="condition" value={query.condition} checked>
-                  {CONDITION_LABELS[query.condition]} only
-                </CheckRow>
-              )}
-              <input type="hidden" form={SEARCH_FORM_ID} name="condition" value={ALL_CONDITIONS} />
+              {([ALL_CONDITIONS, ...CONDITIONS] as const).map((condition) => (
+                <RadioRow
+                  key={condition}
+                  name="condition"
+                  value={condition}
+                  checked={query.condition === condition}
+                  count={conditions?.[condition]}
+                >
+                  {condition === ALL_CONDITIONS ? "Any condition" : CONDITION_LABELS[condition]}
+                </RadioRow>
+              ))}
             </Section>
 
             <Section legend="Shops" data-filter-section="shops">
@@ -263,6 +270,37 @@ function CheckRow({
       />
       <span className="min-w-0 flex-1 leading-snug">{children}</span>
       {hint && <span className={HINT}>{hint}</span>}
+    </label>
+  );
+}
+
+/** One choice of a group where exactly one is picked, with how many products
+ *  picking it would list. */
+function RadioRow({
+  name,
+  value,
+  checked,
+  count,
+  children,
+}: {
+  name: string;
+  value: string;
+  checked: boolean;
+  count?: number;
+  children: React.ReactNode;
+}) {
+  return (
+    <label className={ROW}>
+      <input
+        type="radio"
+        form={SEARCH_FORM_ID}
+        name={name}
+        value={value}
+        defaultChecked={checked}
+        className={BOX}
+      />
+      <span className="min-w-0 flex-1 leading-snug">{children}</span>
+      {count !== undefined && <span className={cn(HINT, "tabular")}>{formatCount(count)}</span>}
     </label>
   );
 }

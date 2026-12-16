@@ -130,7 +130,7 @@ async def test_both_protocol_eras_are_served_statelessly(backend, mode):
     assert result.structured_content["filters"] == {
         "in_stock": True,
         "fresh": True,
-        "condition": "new",
+        "condition": "all",
     }
 
 

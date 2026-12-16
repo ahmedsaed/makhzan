@@ -75,6 +75,8 @@ export default async function HomePage() {
       q: "",
       minSuppliers: 2,
       inStock: true,
+      // The home page shows new products only (decision 0007).
+      condition: "new",
       sort: "supplier_count:desc",
       limit: CANDIDATES,
     }).catch(() => null),

@@ -153,7 +153,7 @@ FILTERABLE_ATTRIBUTES = [
     "domain",
     "in_stock",
     # New, used, refurbished or open box (makhzan_schemas.condition). Search
-    # shows new products unless asked (`condition_filter`).
+    # shows every condition unless asked for one (`condition_filter`).
     "condition",
     "currency",
     "min_price",
@@ -181,8 +181,7 @@ FILTERABLE_ATTRIBUTES = [
 #: under its leaf and each ancestor), so the web's category tree can show a
 #: group's count without summing its children itself; `category_ref` stays for
 #: the leaves alone ("Top categories").
-#: `condition` counts what the new-only default hides, from a search in every
-#: condition (the site's "N more used").
+#: `condition` counts each condition's products, for the filters panel's rows.
 FACET_ATTRIBUTES = ["domain", "category_ref", "category_refs", "in_stock", "condition"]
 
 #: Meilisearch returns at most 100 values per facet by default, and the
@@ -233,17 +232,17 @@ def looks_like_identifier(query: str) -> bool:
 
 
 def condition_filter(condition: str | None) -> str | None:
-    """The Meilisearch filter for a search's `condition`: "new" (the default)
-    shows new products only, "all" every condition, any other one that one.
+    """The Meilisearch filter for a search's `condition`: that one only, or None
+    for every condition ("all", the default, or unset).
 
     New is written as "none of the others" rather than `condition = "new"`: a
     document indexed before conditions existed has no `condition`, and is new.
     """
-    if condition in (None, Condition.NEW):
+    if condition in (None, ALL):
+        return None
+    if condition == Condition.NEW:
         others = ", ".join(f'"{c.value}"' for c in NOT_NEW)
         return f"condition NOT IN [{others}]"
-    if condition == ALL:
-        return None
     return f'condition = "{Condition(condition).value}"'
 
 

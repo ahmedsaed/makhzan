@@ -135,7 +135,7 @@ class SearchFilters(Filters):
     """A search's filters: stock, freshness and the condition shown."""
 
     condition: ConditionFilter = Field(
-        "new", description="new unless asked; a product's offers share one condition"
+        "all", description="all unless asked; a product's offers share one condition"
     )
 
 
