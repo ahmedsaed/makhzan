@@ -885,19 +885,9 @@ def test_skip_categories_and_placeholder_prices_are_set_from_config():
 
 async def test_a_skipped_title_is_never_stored(clock):
     shop = _PricedShop({"new": ("10 EGP", "Laptops"), "used": ("20 EGP", "Laptops")})
+    shop.skip_titles = frozenset({"widget used"})
     await run_source(shop.source_id, shop)
-    title = (await _listings())["used"].title_en
-    other = _PricedShop({"new": ("10 EGP", "Laptops"), "used": ("20 EGP", "Laptops")})
-    other.source_id = "skips-titles"
-    other.skip_titles = frozenset({title.lower()})
-    await run_source(other.source_id, other)
-    async with SessionLocal() as session:
-        stored = set(
-            await session.scalars(
-                select(Listing.external_id).where(Listing.source == "skips-titles")
-            )
-        )
-    assert stored == {"new"}
+    assert set(await _listings()) == {"new"}
 
 
 def test_skip_titles_are_folded_and_checked():
