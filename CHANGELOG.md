@@ -54,7 +54,9 @@ This file starts at `1.0.0`. Everything before it is in the git history and
 - **The admin's Overview and Crawl pages reuse the product-details summary for five
   minutes.** On production, while a rebuild ran, its coverage and product-page queue
   counts took seconds a view (they read every active listing's attributes). Pausing or
-  resuming a shop reads it again at once; `make status` always reads it fresh.
+  resuming a shop reads it again at once; `make status` always reads it fresh. The
+  product-page queue count behind it also reads each listing's attributes once, without
+  the stored page text, about four times faster on production (identical counts).
 - **The admin's AI view loads in a fraction of the time.** Measured against a production
   backup with a queue of about 320k jobs: 2.9 s a view before, 1.8 s when its counts are
   read and 0.18 s otherwise. "Re-scores due" (`makhzan_schemas.ai.status`, also

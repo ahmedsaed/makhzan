@@ -56,6 +56,7 @@ import httpx
 from makhzan_schemas.enums import ListingStatus, StockSignal
 from makhzan_schemas.models import Listing, Product
 from sqlalchemy import DateTime, Float, Interval, and_, case, cast, func, literal, or_, select
+from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from worker.http import CycleFetcher, HostBackingOff, RequestCapReached, current_request_log
@@ -216,9 +217,16 @@ def importance():
 
 
 def _conditions(
-    source_id: str, settings: DetailsSettings, now: datetime, *, adaptive: bool = False
+    source_id: str,
+    settings: DetailsSettings,
+    now: datetime,
+    *,
+    adaptive: bool = False,
+    cols=Listing,
 ) -> dict:
-    a = Listing.attributes
+    """The due rules as SQL. `cols` is `Listing`, or a subquery's columns of the same
+    names (`queue_counts` reads a smaller `attributes`)."""
+    a = cols.attributes
     fetched = a["details_fetched_at"].astext
     retry = a["details_retry_at"].astext
     max_age = cast(literal(timedelta(days=settings.max_age_days)), Interval)
@@ -228,8 +236,8 @@ def _conditions(
         days = cast(a["details_interval_days"].astext, Float)
         max_age = func.least(cast(literal(timedelta(days=1)), Interval) * days, max_age)
     eligible = and_(
-        Listing.source == source_id,
-        Listing.status == ListingStatus.ACTIVE,
+        cols.source == source_id,
+        cols.status == ListingStatus.ACTIVE,
         or_(retry.is_(None), cast(retry, DateTime(timezone=True)) <= now),
     )
     changed = and_(
@@ -293,17 +301,31 @@ async def queue_counts(
 ) -> dict[str, int]:
     """How many listings are due, by reason, and how many have details: for `make status`."""
     now = now or datetime.now(timezone.utc)
-    c = _conditions(source_id, settings, now, adaptive=adaptive)
-    retry = Listing.attributes["details_retry_at"].astext
+    # Every key read here sits beside `details`, which holds the page's whole text: each
+    # row's attributes are read once, without it (`OFFSET 0` keeps Postgres from inlining
+    # the subquery and unpacking the full value again for every key), about three times
+    # faster on a shop with large details.
+    rows = (
+        select(
+            Listing.source.label("source"),
+            Listing.status.label("status"),
+            Listing.attributes.op("-", return_type=JSONB)(literal("details")).label("attributes"),
+        )
+        .where(Listing.source == source_id, Listing.status == ListingStatus.ACTIVE)
+        .offset(0)
+        .subquery()
+    )
+    c = _conditions(source_id, settings, now, adaptive=adaptive, cols=rows.c)
+    retry = rows.c.attributes["details_retry_at"].astext
     row = (
         await session.execute(
             select(
                 func.count().filter(c["eligible"], c["changed"]),
                 func.count().filter(c["eligible"], c["never_fetched"]),
                 func.count().filter(c["eligible"], c["stale"]),
-                func.count().filter(Listing.attributes["details_fetched_at"].astext.is_not(None)),
+                func.count().filter(rows.c.attributes["details_fetched_at"].astext.is_not(None)),
                 func.count().filter(retry.is_not(None), cast(retry, DateTime(timezone=True)) > now),
-            ).where(Listing.source == source_id, Listing.status == ListingStatus.ACTIVE)
+            ).select_from(rows)
         )
     ).one()
     changed, never, stale, fetched, backing_off = row
