@@ -72,7 +72,7 @@ fetchers and signs each relayed request as it leases it.
 | `AI_BROKER_ADMIN_TOKEN_SHA256` | The sha256 of the admin token for `GET /ai/v1/status`. Written by `./makhzan ai admin-token`. Empty: `/status` refuses everyone. |
 | `AI_BROKER_MAX_BODY` | Optional; bytes, default 262144. |
 | `MAKHZANBOT_SIGNING_KEY` | The crawler's Web Bot Auth key, the worker's own: signs relayed crawl requests at lease time. Unset: a signed source's relayed requests are refused unsent (`sign_failed`). |
-| `REBUILD_WINDOW_SECONDS` | Optional; must match the worker's (default 600), so both share one rebuild job id per window. |
+| `REBUILD_WINDOW_SECONDS` | Optional; must match the worker's (default 600), so both share one rebuild job id per window. Production runs 3600 since 2026-12-16 (owner): once a rebuild took about as long as the window, the rebuilds desktop workers queue ran back to back while a backlog drained; at an hour, AI merges and crawl results reach the site up to an hour later. |
 | `GIT_SHA` | Baked into the image at build; what `/health` reports. |
 
 ## Tokens

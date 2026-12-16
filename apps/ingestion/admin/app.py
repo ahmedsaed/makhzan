@@ -618,6 +618,7 @@ async def shop_pause(request: Request, source_id: str):
         await pause.pause_source(db, source_id, by=who(), note=note)
         await audit(db, request, "shop.pause", source_id, {"note": note})
         await db.commit()
+    data.forget_product_details()  # the Crawl page shows who paused it
     return back("/crawl", f"{source_id} paused; its cursors are kept.")
 
 
@@ -629,6 +630,7 @@ async def shop_resume(request: Request, source_id: str):
         await pause.resume_source(db, source_id)
         await audit(db, request, "shop.resume", source_id)
         await db.commit()
+    data.forget_product_details()  # the Crawl page shows who paused it
     extra = "" if row.enabled else " It is still disabled in sources.toml, which keeps it off."
     return back("/crawl", f"{source_id} resumed from its next daily run.{extra}")
 

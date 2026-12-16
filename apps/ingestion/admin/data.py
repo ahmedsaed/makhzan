@@ -14,9 +14,11 @@ those functions found, and a few lookups the terminal has no command for
 from __future__ import annotations
 
 import asyncio
+import copy
 import math
 import os
 import re
+import time
 import uuid
 from datetime import datetime, timedelta, timezone
 
@@ -203,9 +205,34 @@ def _details_runs_to_catch_up(entry: dict) -> int | None:
     return math.ceil((q["changed"] + q["never_fetched"] + q["stale"]) / per_run)
 
 
+#: Seconds the Overview and Crawl pages reuse the product-details summary
+#: (`status.collect_product_details`): its coverage and queue counts read every
+#: active listing's attributes, seconds a view on production while the rebuild
+#: runs, and they move only as crawls and detail runs finish. `make status` and
+#: the CLI always read it fresh.
+DETAILS_MAX_AGE = 300.0
+_details_cache: tuple[float, dict] | None = None
+
+
+def forget_product_details() -> None:
+    """Read the product-details summary again on the next view."""
+    global _details_cache
+    _details_cache = None
+
+
+async def product_details(session) -> dict:
+    """`status.collect_product_details` for every source, reused for `DETAILS_MAX_AGE`."""
+    global _details_cache
+    now = time.monotonic()
+    if _details_cache is None or now - _details_cache[0] > DETAILS_MAX_AGE:
+        _details_cache = (now, await status.collect_product_details(session, None))
+    # A copy: each view adds its own keys to the entries.
+    return copy.deepcopy(_details_cache[1])
+
+
 async def crawl_view(session) -> dict:
     declared, sweeps = await _sweeps(session)
-    details = await status.collect_product_details(session, None)
+    details = await product_details(session)
     for entry in details["sources"]:
         entry["runs_to_catch_up"] = _details_runs_to_catch_up(entry)
     return {
@@ -501,7 +528,7 @@ async def overview(session, counts: dict) -> dict:
 
 async def _overview(session, counts: dict, services: asyncio.Future) -> dict:
     declared, sweeps = await _sweeps(session)
-    details = await status.collect_product_details(session, None)
+    details = await product_details(session)
     for entry in details["sources"]:
         entry["runs_to_catch_up"] = _details_runs_to_catch_up(entry)
     view = {
