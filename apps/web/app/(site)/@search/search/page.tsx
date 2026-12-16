@@ -14,8 +14,7 @@ import { categoryName, shopFacts } from "../_scope";
 export default async function Search({ searchParams }: { searchParams: Promise<RawParams> }) {
   const raw = await searchParams;
   const parsed = parseResultsQuery(raw);
-  const landing =
-    !parsed.q && !parsed.category && !parsed.domain && !parsed.shop && !parsed.all;
+  const landing = !parsed.q && !parsed.category && !parsed.domain && !parsed.shop && !parsed.all;
   const [shop, categoryLabel] = await Promise.all([
     shopFacts(parsed.shop),
     categoryName(parsed.category),

@@ -73,9 +73,9 @@ function allowedFirstMatch(agent: string, path: string, wildcards: boolean): boo
     if (field !== "allow" && field !== "disallow") continue;
     if (!pattern) continue;
     const matches = wildcards
-      ? new RegExp(
-          "^" + pattern.replace(/[.+?^${}()|[\]\\]/g, "\\$&").replace(/\*/g, ".*"),
-        ).test(path)
+      ? new RegExp("^" + pattern.replace(/[.+?^${}()|[\]\\]/g, "\\$&").replace(/\*/g, ".*")).test(
+          path,
+        )
       : path.startsWith(pattern);
     if (matches) return field === "allow";
   }
@@ -144,9 +144,20 @@ describe("robots.txt", () => {
 
   it("refuses every training and backlink crawler the policy names", () => {
     for (const agent of [
-      "GPTBot", "ClaudeBot", "Amazonbot", "Reflectionbot", "ElevenlabsCrawler", "CCBot",
-      "Google-Extended", "Applebot-Extended", "meta-externalagent", "Bytespider",
-      "SemrushBot", "SERankingBacklinksBot", "DotBot", "AhrefsBot",
+      "GPTBot",
+      "ClaudeBot",
+      "Amazonbot",
+      "Reflectionbot",
+      "ElevenlabsCrawler",
+      "CCBot",
+      "Google-Extended",
+      "Applebot-Extended",
+      "meta-externalagent",
+      "Bytespider",
+      "SemrushBot",
+      "SERankingBacklinksBot",
+      "DotBot",
+      "AhrefsBot",
     ]) {
       expect(REFUSED_CRAWLERS).toContain(agent);
     }

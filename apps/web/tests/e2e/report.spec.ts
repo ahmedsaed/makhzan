@@ -413,10 +413,10 @@ test.describe("the privacy page", () => {
     await page.getByRole("contentinfo").getByRole("link", { name: "Privacy" }).click();
     await expect(page).toHaveURL(/\/privacy$/);
     await expect(page.getByRole("heading", { level: 1, name: "Privacy" })).toBeVisible();
-    await expect(page.locator("[data-retention]")).toContainText(
+    await expect(page.locator("[data-article-table]")).toContainText(
       "Deleted 90 days after you send it.",
     );
-    await expect(page.locator("[data-retention]")).toContainText("Deleted after 24 hours");
+    await expect(page.locator("[data-article-table]")).toContainText("Deleted after 24 hours");
     await expect(page.getByText(/Law No\. 151 of 2020/)).toBeVisible();
     // Both processors, plainly (the owner's decision); /how-we-crawl stays
     // free of the name (tests/e2e/crawler-identity.spec.ts).

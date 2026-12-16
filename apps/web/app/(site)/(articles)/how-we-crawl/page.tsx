@@ -87,12 +87,6 @@ function ExampleRequest({ fill }: { fill: Fill }) {
   );
 }
 
-/**
- * Rendered per request, not at build time, so its canonical link resolves
- * against the runtime SITE_URL rather than whatever the build machine had.
- */
-export const dynamic = "force-dynamic";
-
 /** The published address list (GET /crawler/addresses): the IPv6 pool, how to
  *  check an address with reverse DNS, and the IPv4 the rest is read from. */
 function AddressesPanel({ addresses, fill }: { addresses: CrawlerAddresses; fill: Fill }) {

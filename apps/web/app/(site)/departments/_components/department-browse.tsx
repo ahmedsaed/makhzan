@@ -84,10 +84,7 @@ export async function DepartmentBrowse({
         <PageHeading heading={label} />
         <NotAnswering title="The catalogue is not answering" className="mt-3" />
         {/* The header's funnel still opens it, so a new search keeps the department. */}
-        <FiltersPanel
-          query={query}
-          context={{ taxonomy, own: { place }, pill: label }}
-        />
+        <FiltersPanel query={query} context={{ taxonomy, own: { place }, pill: label }} />
       </Container>
     );
   }

@@ -48,7 +48,7 @@ describe("the about page on a hung API", () => {
   it("falls back to the fixed wording within its 3 s timeout", { timeout: 10_000 }, async () => {
     const fetch = hungFetch();
     vi.stubGlobal("fetch", fetch);
-    const { default: AboutPage } = await import("@/app/(site)/about/page");
+    const { default: AboutPage } = await import("@/app/(site)/(articles)/about/page");
 
     const started = Date.now();
     render(await AboutPage());

@@ -119,7 +119,7 @@ export function HeaderSearchField({
             data-filters-button
             // The field's full height, square, inside its border; the ::after
             // takes the border in too, so the tap area is the field's 44px (S4).
-            className="relative grid after:absolute after:-inset-px after:content-[''] size-[42px] shrink-0 place-items-center rounded-e-control border-s border-line-strong text-ink-2 hover:bg-surface hover:text-ink focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-link"
+            className="relative grid size-[42px] shrink-0 place-items-center rounded-e-control border-s border-line-strong text-ink-2 after:absolute after:-inset-px after:content-[''] hover:bg-surface hover:text-ink focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-link"
           >
             <Funnel aria-hidden="true" className="size-[18px]" />
             {filters > 0 && (

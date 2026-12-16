@@ -50,13 +50,9 @@ export function sitemapEntries(
     ...listedShops(shops).map((shop) =>
       page(routes.shop(shop.slug), "weekly", 0.6, shop.last_verified_at ?? undefined),
     ),
-    ...ARTICLES.map((article) => page(article.href, "monthly", 0.3)),
-    page(routes.forSuppliers(), "monthly", 0.3),
-    page(routes.about(), "monthly", 0.3),
-    page(routes.faq(), "monthly", 0.3),
-    page(routes.contact(), "yearly", 0.2),
-    page(routes.privacy(), "yearly", 0.1),
-    page(routes.terms(), "yearly", 0.1),
+    ...ARTICLES.map(({ href, sitemap }) =>
+      page(href, sitemap?.changeFrequency ?? "monthly", sitemap?.priority ?? 0.3),
+    ),
   ];
 }
 

@@ -9,23 +9,15 @@
  * loading from the shops' sites (decision 0003, /privacy), correction and
  * removal on /for-suppliers. Change them together.
  */
+import type { Article, ArticleBlock, ArticleSection } from "@/lib/content/article";
+import { TERMS } from "@/lib/content/articles";
 import { HELLO_EMAIL } from "@/lib/content/contact";
 import type { Rich } from "@/lib/content/prose";
 import { routes } from "@/lib/routes";
 
-export const TERMS_UPDATED = "13 November 2026";
+const p = (...text: Rich): ArticleBlock => ({ kind: "p", text });
 
-export type TermsBlock = { kind: "p"; text: Rich } | { kind: "list"; items: Rich[] };
-
-export type TermsSection = { id: string; title: string; blocks: TermsBlock[] };
-
-const p = (...text: Rich): TermsBlock => ({ kind: "p", text });
-
-export const termsLead: Rich = [
-  "These terms apply when you use makhzan at makhzan.merope.dev. They are short, and written to be read. By using makhzan you agree to them; if you do not, please do not use it. “We” means Merope, who makes and runs makhzan.",
-];
-
-export const termsSections: TermsSection[] = [
+const sections: ArticleSection[] = [
   {
     id: "what",
     title: "What makhzan is",
@@ -38,6 +30,7 @@ export const termsSections: TermsSection[] = [
   {
     id: "accuracy",
     title: "The information may be wrong or out of date",
+    nav: "Accuracy",
     blocks: [
       p(
         "Prices, stock, titles, photos, specifications and contact details are read from the shops’ own sites by our crawler, about once a week, and matched across shops by software that can make mistakes. A shop can change its site at any time after we read it. Every offer shows when it was last checked; confirm on the shop’s site before you buy.",
@@ -50,6 +43,7 @@ export const termsSections: TermsSection[] = [
   {
     id: "buying",
     title: "Buying is between you and the shop",
+    nav: "Buying",
     blocks: [
       p(
         "When you follow a link to a shop, any purchase, payment, delivery, warranty, return or dispute is between you and that shop. We are not a party to it. A shop being listed is not a recommendation, and we do not vouch for any shop.",
@@ -62,7 +56,7 @@ export const termsSections: TermsSection[] = [
     blocks: [
       p("You may use makhzan to search and compare, for yourself or for your work. Please do not:"),
       {
-        kind: "list",
+        kind: "ul",
         items: [
           [
             "crawl, scrape or copy makhzan by automated means beyond what its ",
@@ -143,3 +137,14 @@ export const termsSections: TermsSection[] = [
     blocks: [p("Write to ", { email: HELLO_EMAIL }, ".")],
   },
 ];
+
+export const termsArticle: Article = {
+  ...TERMS,
+  updated: "13 November 2026",
+  lead: [
+    [
+      "These terms apply when you use makhzan at makhzan.merope.dev. They are short, and written to be read. By using makhzan you agree to them; if you do not, please do not use it. “We” means Merope, who makes and runs makhzan.",
+    ],
+  ],
+  sections,
+};

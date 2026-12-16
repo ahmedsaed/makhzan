@@ -7,19 +7,12 @@ import { describe, expect, it } from "vitest";
 
 import { ArticleLayout } from "@/components/article/article-layout";
 import { agentsArticle, MCP_URL, SITE } from "@/lib/content/agents";
-import { plainText, type Rich } from "@/lib/content/prose";
+import { plainText } from "@/lib/content/prose";
 import { MCP_TOOLS } from "@/lib/llms";
 import nextConfig from "../next.config";
+import { proseOf } from "./article-copy";
 
-const RICH: Rich[] = [
-  ...agentsArticle.lead,
-  ...agentsArticle.sections.flatMap((s) =>
-    s.blocks.flatMap((b) =>
-      b.kind === "ul" || b.kind === "ol" ? b.items : b.kind === "p" ? [b.text] : [],
-    ),
-  ),
-];
-const TEXT = RICH.map(plainText).join("\n");
+const TEXT = proseOf(agentsArticle).map(plainText).join("\n");
 
 describe("the for-ai-assistants copy", () => {
   it("names the endpoint on our own origin, filled by the page", () => {

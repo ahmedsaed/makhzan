@@ -13,9 +13,18 @@ import { cn } from "@/lib/utils";
  * only: the words beside it name the departments, and that is what a screen
  * reader gets; each segment's title names it on hover.
  */
-export function DepartmentBar({ shares, className }: { shares: DepartmentShare[]; className?: string }) {
+export function DepartmentBar({
+  shares,
+  className,
+}: {
+  shares: DepartmentShare[];
+  className?: string;
+}) {
   return (
-    <div aria-hidden="true" className={cn("flex h-2 gap-[2px] overflow-hidden rounded-full", className)}>
+    <div
+      aria-hidden="true"
+      className={cn("flex h-2 gap-[2px] overflow-hidden rounded-full", className)}
+    >
       {shares.map((share) => (
         <span
           key={share.domain ?? "other"}

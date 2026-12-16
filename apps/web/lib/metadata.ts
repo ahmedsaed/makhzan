@@ -250,7 +250,8 @@ export function shopCardLines(shop: SupplierProfile): {
   return {
     title: shop.name,
     detail: `${plural(shop.listing_count, "product")} · ${formatCount(shop.in_stock_count)} in stock`,
-    carries: top.length > 0 ? `${asPhrase(top)} and more` : departmentsInWords(shop.domains) || null,
+    carries:
+      top.length > 0 ? `${asPhrase(top)} and more` : departmentsInWords(shop.domains) || null,
   };
 }
 

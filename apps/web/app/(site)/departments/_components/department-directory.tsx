@@ -6,7 +6,11 @@ import { DepartmentIcon } from "@/components/department-icon";
 import { objectImage } from "@/lib/content/category-images";
 import { formatCount } from "@/lib/format";
 import { routes } from "@/lib/routes";
-import type { DirectoryGroup, DirectoryLink, DirectoryDepartment } from "@/lib/department-directory";
+import type {
+  DirectoryGroup,
+  DirectoryLink,
+  DirectoryDepartment,
+} from "@/lib/department-directory";
 import { asPhrase } from "@/lib/departments";
 import { cn } from "@/lib/utils";
 
@@ -49,8 +53,15 @@ export function DepartmentDirectory({ departments }: { departments: DirectoryDep
             department.wide && "xl:col-span-2",
           )}
         >
-          <DepartmentDisclosure label={department.label} head={<DepartmentHead department={department} />}>
-            {department.major ? <GroupColumns department={department} /> : <CategoryList department={department} />}
+          <DepartmentDisclosure
+            label={department.label}
+            head={<DepartmentHead department={department} />}
+          >
+            {department.major ? (
+              <GroupColumns department={department} />
+            ) : (
+              <CategoryList department={department} />
+            )}
           </DepartmentDisclosure>
         </li>
       ))}
@@ -106,7 +117,8 @@ function DepartmentHead({ department }: { department: DirectoryDepartment }) {
           {department.major && (
             <>
               {" "}
-              in {department.groups.length} groups · {Math.round(department.share * 100)}% of all products
+              in {department.groups.length} groups · {Math.round(department.share * 100)}% of all
+              products
             </>
           )}
         </span>

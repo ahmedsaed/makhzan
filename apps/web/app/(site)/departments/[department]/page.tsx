@@ -40,7 +40,9 @@ export default async function DepartmentPage({
   // An unknown department has no categories — that is a 404, not an empty page.
   if (categories?.length === 0) notFound();
 
-  return <DepartmentBrowse department={department} categories={categories} params={await searchParams} />;
+  return (
+    <DepartmentBrowse department={department} categories={categories} params={await searchParams} />
+  );
 }
 
 /**

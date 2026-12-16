@@ -11,12 +11,11 @@ import {
   BACKUP_DAYS,
   MCP_COUNT_HOURS,
   MCP_LOG_MB,
-  privacyLead,
-  privacySections,
+  privacyArticle,
 } from "@/lib/content/privacy";
 import { EMAIL_KEPT_DAYS, IP_HASH_KEPT_HOURS } from "@/lib/report";
 
-const COPY = JSON.stringify([privacyLead, privacySections]);
+const COPY = JSON.stringify(privacyArticle);
 const ROOT = join(__dirname, "..", "..", "..");
 
 describe("the privacy page", () => {
@@ -47,9 +46,8 @@ describe("the privacy page", () => {
   });
 
   it("describes itself as the body does: no cookies of ours", () => {
-    const page = readFileSync(join(__dirname, "..", "app/(site)/privacy/page.tsx"), "utf8");
-    expect(page).toContain("no cookies of ours");
-    expect(page).not.toMatch(/No account, no cookies;/);
+    expect(privacyArticle.description).toContain("no cookies of ours");
+    expect(privacyArticle.description).not.toMatch(/No account, no cookies;/);
   });
 
   it("names Cloudflare as handling every request, reports included", () => {
@@ -71,7 +69,7 @@ describe("the privacy page", () => {
     expect(COPY).toContain(`most recent ${MCP_LOG_MB} MB of its log`);
     const limiter = readFileSync(join(ROOT, "apps/api/app/mcp/ratelimit.py"), "utf8");
     // The per-minute and daily windows' lifetimes, and the address hashed first.
-    expect(limiter).toContain("// 60}\", 60)");
+    expect(limiter).toContain('// 60}", 60)');
     expect(limiter).toContain(`// 86400}", ${MCP_COUNT_HOURS * 3600})`);
     expect(limiter).toContain("hashlib.sha256(self._salt + key.encode())");
     const server = readFileSync(join(ROOT, "apps/api/app/mcp/server.py"), "utf8");

@@ -12,31 +12,18 @@ import { describe, expect, it } from "vitest";
 import type { Article } from "@/lib/content/article";
 import { AI_DEPARTMENTS, aiArticle, aiArticleFor, computerHardwareChecks } from "@/lib/content/ai";
 import { HELLO_EMAIL } from "@/lib/content/contact";
-import { hrefsOf, plainText, type Rich } from "@/lib/content/prose";
+import { hrefsOf, plainText } from "@/lib/content/prose";
 import { REASONS } from "@/lib/report";
 import { routes } from "@/lib/routes";
 import { AI_TITLE } from "@/lib/shop-view";
 
+import { proseOf } from "./article-copy";
+
 const ELECTRONICS_ONLY = aiArticleFor(["electronics"]);
 const WITH_HARDWARE = aiArticleFor(["electronics", "computer-hardware"]);
 
-function richOf(article: Article): Rich[] {
-  return [
-    ...article.lead,
-    ...article.sections.flatMap((s) =>
-      s.blocks.flatMap((b) =>
-        b.kind === "ul" || b.kind === "ol"
-          ? b.items
-          : b.kind === "p" || b.kind === "quote"
-            ? [b.text]
-            : [],
-      ),
-    ),
-  ];
-}
-
 function textOf(article: Article): string {
-  return [...article.sections.map((s) => s.title), ...richOf(article).map(plainText)].join("\n");
+  return [...article.sections.map((s) => s.title), ...proseOf(article).map(plainText)].join("\n");
 }
 
 const CHECKS = computerHardwareChecks.kind === "p" ? plainText(computerHardwareChecks.text) : "";
@@ -94,7 +81,7 @@ describe.each([
   ["electronics only", ELECTRONICS_ONLY],
   ["with computer hardware", WITH_HARDWARE],
 ])("the how-we-use-ai copy, %s", (_, article) => {
-  const rich = richOf(article);
+  const rich = proseOf(article);
   const text = textOf(article);
 
   it("states each sentence once", () => {
@@ -152,7 +139,7 @@ describe.each([
 
 describe("the how-we-use-ai page", () => {
   it("renders its heading, sections and the rules as a quotation", async () => {
-    const { default: HowWeUseAiPage } = await import("@/app/(site)/how-we-use-ai/page");
+    const { default: HowWeUseAiPage } = await import("@/app/(site)/(articles)/how-we-use-ai/page");
     const { container } = render(<HowWeUseAiPage />);
     expect(screen.getByRole("heading", { level: 1, name: aiArticle.title })).toBeVisible();
     for (const section of aiArticle.sections) {

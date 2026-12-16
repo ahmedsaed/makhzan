@@ -17,7 +17,13 @@ import { cn } from "@/lib/utils";
  * list's own background showing through a 1px gap, so they stay single in
  * both layouts.
  */
-export function DepartmentList({ departments, className }: { departments: DepartmentSummary[]; className?: string }) {
+export function DepartmentList({
+  departments,
+  className,
+}: {
+  departments: DepartmentSummary[];
+  className?: string;
+}) {
   return (
     <ul
       className={cn(

@@ -26,7 +26,7 @@ snapshot keeps at most 50 offers a product, every ticked one among them.
 The address is counted under a salted hash (`REPORT_IP_SALT`, a server secret)
 and never stored as such; the hash is erased after 24 hours, and an email 90
 days after the report was sent, by the worker (`makhzan_schemas.reports`).
-What the visitor is told is in apps/web/app/(site)/privacy.
+What the visitor is told is in apps/web/lib/content/privacy.ts.
 """
 
 from __future__ import annotations
