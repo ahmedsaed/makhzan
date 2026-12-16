@@ -612,11 +612,13 @@ test.describe("what the shop published (C4)", () => {
     await expect(page.getByRole("heading", { name: "Specifications" })).toHaveCount(0);
   });
 
-  test("several shops: a tab per shop that wrote something, richest first", async ({ page }) => {
+  test("several shops: a tab per shop, richest first, one with nothing last and saying so", async ({
+    page,
+  }) => {
     await page.goto("/products/p-multi");
     await expect(page.getByRole("heading", { name: "What the shops say" })).toBeVisible();
     const tabs = page.locator("[data-details-tab]");
-    await expect(tabs).toHaveText(["Delta Bench", "Nile Parts"]);
+    await expect(tabs).toHaveText(["Delta Bench", "Nile Parts", "Volt Corner"]);
     const source = page.locator("[data-details-source]:visible");
     const specs = page.locator("[data-specs]:visible");
     await expect(specs).toHaveCount(1);
@@ -628,6 +630,13 @@ test.describe("what the shop published (C4)", () => {
     await expect(source).toHaveText("From Nile Parts's listing");
     await expect(specs.locator("dt")).toHaveText(["USB Chip"]);
     await expect(page.locator("[data-datasheets]")).toHaveCount(0);
+    const missing = page.locator("[data-details-missing]:visible");
+    await expect(missing).toHaveText("No description from Nile Parts yet.");
+
+    await tabs.filter({ hasText: "Volt Corner" }).click();
+    await expect(missing).toHaveText("No details from Volt Corner yet.");
+    await expect(source).toHaveCount(0);
+    await expect(specs).toHaveCount(0);
   });
 
   test("the selected tab is underlined in the action colour, the rest in ink-2", async ({
@@ -648,7 +657,7 @@ test.describe("what the shop published (C4)", () => {
   test("arrow keys move between shops: one radio group, one tab stop", async ({ page }) => {
     await page.goto("/products/p-multi");
     const group = page.getByRole("radiogroup", { name: "What the shops say" });
-    await expect(group.getByRole("radio")).toHaveCount(2);
+    await expect(group.getByRole("radio")).toHaveCount(3);
     await group.getByRole("radio", { name: "Delta Bench" }).focus();
     await page.keyboard.press("ArrowRight");
     await expect(group.getByRole("radio", { name: "Nile Parts" })).toBeChecked();

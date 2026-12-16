@@ -1,5 +1,5 @@
 import { AiPill } from "@/components/ai-badge";
-import type { DetailSource } from "@/lib/product";
+import { type DetailSource, isBlankSource } from "@/lib/product";
 import { isAiMatched } from "@/lib/shop-view";
 import { cn } from "@/lib/utils";
 
@@ -23,6 +23,10 @@ const PANEL = [
   "group-has-[#details-source-5:checked]/details:block",
   "group-has-[#details-source-6:checked]/details:block",
   "group-has-[#details-source-7:checked]/details:block",
+  "group-has-[#details-source-8:checked]/details:block",
+  "group-has-[#details-source-9:checked]/details:block",
+  "group-has-[#details-source-10:checked]/details:block",
+  "group-has-[#details-source-11:checked]/details:block",
 ];
 const TAB = [
   "group-has-[#details-source-0:checked]/details:border-action group-has-[#details-source-0:checked]/details:text-ink group-has-[#details-source-0:focus-visible]/details:outline-2",
@@ -33,6 +37,10 @@ const TAB = [
   "group-has-[#details-source-5:checked]/details:border-action group-has-[#details-source-5:checked]/details:text-ink group-has-[#details-source-5:focus-visible]/details:outline-2",
   "group-has-[#details-source-6:checked]/details:border-action group-has-[#details-source-6:checked]/details:text-ink group-has-[#details-source-6:focus-visible]/details:outline-2",
   "group-has-[#details-source-7:checked]/details:border-action group-has-[#details-source-7:checked]/details:text-ink group-has-[#details-source-7:focus-visible]/details:outline-2",
+  "group-has-[#details-source-8:checked]/details:border-action group-has-[#details-source-8:checked]/details:text-ink group-has-[#details-source-8:focus-visible]/details:outline-2",
+  "group-has-[#details-source-9:checked]/details:border-action group-has-[#details-source-9:checked]/details:text-ink group-has-[#details-source-9:focus-visible]/details:outline-2",
+  "group-has-[#details-source-10:checked]/details:border-action group-has-[#details-source-10:checked]/details:text-ink group-has-[#details-source-10:focus-visible]/details:outline-2",
+  "group-has-[#details-source-11:checked]/details:border-action group-has-[#details-source-11:checked]/details:text-ink group-has-[#details-source-11:focus-visible]/details:outline-2",
 ];
 
 /**
@@ -44,7 +52,9 @@ const TAB = [
  * wraps and scrolls sideways when it does not fit. The tabs are a radio group
  * (one tab stop, arrow keys move between shops) and CSS shows the panel whose
  * radio is checked, so every shop's text is in the server's HTML and the
- * switch works without JavaScript. With one shop there is no strip.
+ * switch works without JavaScript. With one shop there is no strip. Every shop
+ * in the offers has a tab: one that gave nothing comes last and says so, and
+ * one with specs but no description says that in the description's place.
  *
  * With several offers the checked tab is the shop view's (shop-view.tsx): the
  * picked shop's, rendered checked on the server, and choosing one picks it.
@@ -81,7 +91,7 @@ export function Details({ sources }: { sources: DetailSource[] }) {
               data-details-panel={source.label}
               className={cn("hidden", PANEL[index])}
             >
-              <Panel source={source} index={index} />
+              <Panel source={source} index={index} several />
             </div>
           ))}
         </>
@@ -126,14 +136,37 @@ function Tab({ source, index }: { source: DetailSource; index: number }) {
   );
 }
 
-function Panel({ source, index }: { source: DetailSource; index: number }) {
+function Panel({
+  source,
+  index,
+  several = false,
+}: {
+  source: DetailSource;
+  index: number;
+  several?: boolean;
+}) {
   const shop = source.offer.supplier?.name ?? "the shop";
+  if (isBlankSource(source)) {
+    return (
+      <p data-details-missing className="mt-3 text-sm text-ink-2">
+        No details from {shop} yet.
+      </p>
+    );
+  }
   return (
     <>
       <p data-details-source className="mt-3 text-[13px] text-ink-2">
         From {shop}&apos;s listing
       </p>
-      {source.description && <Description text={source.description} />}
+      {source.description ? (
+        <Description text={source.description} />
+      ) : (
+        several && (
+          <p data-details-missing className="mt-3 text-sm text-ink-2">
+            No description from {shop} yet.
+          </p>
+        )
+      )}
       {source.details && <ShopDetails details={source.details} idSuffix={String(index)} />}
     </>
   );

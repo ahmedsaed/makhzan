@@ -9,7 +9,9 @@ import type { Offer, Product, StockSignal } from "@/lib/api";
 import {
   brandOf,
   datasheetLabel,
+  detailOffers,
   detailSources,
+  isBlankSource,
   isPartNumberSpec,
   leadOffer,
   primaryOffer,
@@ -159,9 +161,28 @@ describe('detailSources: the product page\'s "From" tabs', () => {
     documents: [{ url: "https://shop-c.test/ds.pdf", label: "Datasheet" }],
   });
 
-  it("gives no tab to a shop that wrote nothing", () => {
+  it("puts a shop that wrote nothing last, with nothing to show", () => {
+    const sources = detailSources([plain, specced], new Map([["a", null]]));
+    expect(sources.map((s) => s.offer.id)).toEqual(["b", "a"]);
+    expect(sources.map(isBlankSource)).toEqual([false, true]);
+  });
+
+  it("never says a shop gave nothing when its listing could not be read", () => {
     const sources = detailSources([plain, specced], new Map());
     expect(sources.map((s) => s.offer.id)).toEqual(["b"]);
+  });
+
+  it("gives a shop one empty tab, and none when another of its offers has text", () => {
+    const again = { ...offer("a2", 105, "in_stock"), supplier: plain.supplier };
+    const bare = { ...offer("b2", 125, "in_stock"), supplier: specced.supplier };
+    const read = new Map(["a", "a2", "b2"].map((id) => [id, null]));
+    const sources = detailSources([plain, again, specced, bare], read);
+    expect(sources.map((s) => s.label)).toEqual(["Shop B", "Shop A"]);
+  });
+
+  it("reads every shop's first offer before any shop's second", () => {
+    const again = { ...offer("a2", 105, "in_stock"), supplier: plain.supplier };
+    expect(detailOffers([plain, again, specced]).map((o) => o.id)).toEqual(["a", "b", "a2"]);
   });
 
   it("puts the richest first, ties in the offers' own order", () => {

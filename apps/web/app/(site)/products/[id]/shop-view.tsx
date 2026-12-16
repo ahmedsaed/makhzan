@@ -53,6 +53,8 @@ export type PickMeta = {
   photo: number | null;
   /** Its shop's "What the shops say" tab, if any. */
   detail: number | null;
+  /** That tab only says its shop gave no details: a plain load never opens on it. */
+  blank?: boolean;
 };
 
 type ShopView = {
@@ -91,6 +93,12 @@ function select(state: Picked, offerId: string, meta: PickMeta, picks: number): 
     photo: meta.photo ?? state.photo,
     picks,
   };
+}
+
+/** The tab a load opens: the shop's own, except that a plain load (no shop
+ *  asked for) opens the richest, the first, over one with nothing in it. */
+function openTab(meta: PickMeta | undefined, linked: boolean): number | null {
+  return meta?.blank && !linked ? 0 : (meta?.detail ?? null);
 }
 
 export function ShopViewProvider({
@@ -145,6 +153,7 @@ export function ShopViewProvider({
       // As a load of that URL: a shop's view on its photo, a plain one on
       // the product's own.
       photo: linked ? (next.photo ?? 0) : 0,
+      detail: openTab(next, linked) ?? state.detail,
       shop: slug,
     };
   };
@@ -156,7 +165,7 @@ export function ShopViewProvider({
     // view opens on that shop's.
     const base: Picked = {
       picked: initial,
-      detail: start?.detail ?? 0,
+      detail: openTab(start, explicit) ?? 0,
       photo: explicit ? (start?.photo ?? 0) : 0,
       picks: 0,
       shop,
@@ -314,7 +323,7 @@ export function PickTitle({
  * A "What the shops say" tab's radio. Checked by the shop view (the server
  * renders the picked shop's tab checked, so the CSS shows its panel without
  * JavaScript); choosing a tab picks its shop. A click counts even on the open
- * tab, which picks it when the picked shop has no tab of its own.
+ * tab, which picks it when another shop is picked.
  */
 export function PickerRadio({
   index,
