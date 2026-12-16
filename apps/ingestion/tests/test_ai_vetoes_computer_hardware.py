@@ -450,6 +450,19 @@ def test_variant_markers():
     )
     assert not fires("variant_marker", item("Acme B850 14+2 VRM Motherboard", "motherboards"),
                      item("Acme B850 Motherboard", "motherboards"))  # fmt: skip
+    # a graphics card's OC version is not the plain card, even when one title is silent
+    # (owner, 2026-12-16); both naming it, in any spelling, is the same card
+    assert fires("variant_marker", item("Acme TUF RTX 5070 Ti OC Gaming 16GB", "graphics-cards"),
+                 item("Acme TUF Gaming RTX 5070 Ti 16GB", "graphics-cards"))  # fmt: skip
+    assert fires("variant_marker", item("Acme Dual RTX 3060 12GB", "graphics-cards"),
+                 item("Acme Dual RTX 3060 12GB Overclocked", "graphics-cards"))  # fmt: skip
+    assert not fires("variant_marker", item("Acme Dual RTX 3050 OC 6GB", "graphics-cards"),
+                     item("Acme Dual RTX 3050 OC Edition 6GB", "graphics-cards"))  # fmt: skip
+    assert not fires("variant_marker", item("Acme RTX 4070 OC 12GB", "graphics-cards"),
+                     item("Acme RTX4070-O12G Gaming", "graphics-cards"))  # fmt: skip
+    # elsewhere "OC" is not this check's (a PSU's "165Hz (OC)" monitor, a case)
+    assert not fires("variant_marker", item("Acme VG240 24 Inch 165Hz (OC)", "monitors"),
+                     item("Acme VG240 24 Inch 165Hz", "monitors"))  # fmt: skip
 
 
 def test_prices_are_compared_only_when_both_look_real():

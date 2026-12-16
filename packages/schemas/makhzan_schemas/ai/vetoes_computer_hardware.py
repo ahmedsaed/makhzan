@@ -630,11 +630,18 @@ def chip(a: Any, b: Any, leaves: Mapping) -> bool:
 
 #: Words naming a cooler's own variant, sold apart from the plain model: an AIO with a VRM fan.
 _COOLER_VARIANT = re.compile(r"\bvrm\b", re.I)
+#: A graphics card's factory-overclocked version: "OC", "OC Edition", "Overclocked", or a
+#: maker code's "O16G" (ASUS). Makers sell it beside the plain card, under its own SKU.
+_GPU_OC = re.compile(r"\boc\b|\bo\d{1,2}g\b|overclock", re.I)
+
+
+def _gpu_oc(x: Any) -> bool:
+    return bool(_GPU_OC.search(" ".join(filter(None, (x.title_en or x.title_ar, x.part_number)))))
 
 
 def variant_marker(a: Any, b: Any, leaves: Mapping) -> bool:
-    """ARGB vs RGB, with vs without a heatsink, V2 vs V3, a graphics card's 2X vs 3X, a
-    cooler with vs without its VRM fan."""
+    """ARGB vs RGB, with vs without a heatsink, V2 vs V3, a graphics card's 2X vs 3X or its
+    OC version vs the plain card, a cooler with vs without its VRM fan."""
     fa, fb = facts(a), facts(b)
     if "cpu-coolers" in (_leaf(a, leaves), _leaf(b, leaves)):
         ta, tb = (bool(_COOLER_VARIANT.search(x.title_en or x.title_ar or "")) for x in (a, b))
@@ -645,7 +652,10 @@ def variant_marker(a: Any, b: Any, leaves: Mapping) -> bool:
     if _apart(fa.versions, fb.versions):
         return True
     if "graphics-cards" in (_leaf(a, leaves), _leaf(b, leaves)):
-        return _apart(fa.gpu_fans, fb.gpu_fans)
+        # OC on one side only is a difference, unlike packaging (owner, 2026-12-16: the
+        # first audit found TUF 5070 Ti OC merged with the plain card, 85,000 against
+        # 68,000 EGP); a shop that drops "OC" from a title costs a match, not a wrong one.
+        return _apart(fa.gpu_fans, fb.gpu_fans) or _gpu_oc(a) != _gpu_oc(b)
     return False
 
 

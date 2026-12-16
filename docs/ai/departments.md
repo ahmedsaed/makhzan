@@ -111,7 +111,7 @@ In order (`ai/vetoes_computer_hardware.py`; every one has a synthetic test in
 | `ddr` | DDR4 against DDR5 (`D4`, `DDR5`) | GDDR; unstated |
 | `model_suffix` | a different suffix on the same model number: 225 against 225F, 14700K against 14700KF, 4070 against 4070 SUPER, 9070 against 9070 XT | spacing and case ("4060Ti", "NM610 PRO"); a number with its unit; a suffix written before the model on one side ("Pro K530" / "K530 Pro") |
 | `chip` | a different CPU (i7-13620H against i5-13420H, Ryzen 7 7700 against 7800) or graphics chip (RTX 4060 against 4070) in processors, graphics cards, laptops and desktops | one side naming none |
-| `variant_marker` | ARGB against RGB, V3 against V4, with against without a heatsink, a graphics card's 2X against 3X fans, a cooler's VRM variant against the plain one | unstated |
+| `variant_marker` | ARGB against RGB, V3 against V4, with against without a heatsink, a graphics card's 2X against 3X fans, a cooler's VRM variant against the plain one | unstated; except a graphics card's **OC** version ("OC", "Overclocked", an ASUS "O16G"), which differs from a title that does not say it (owner, 2026-12-16, after the first live audit) |
 | `bundle` | one side sold with a cooler, a game, a power supply | a case's own fans |
 | `plug` | UK against EU (words, or a `-UK` / `-EU` code) | unstated |
 | `laptop_sku` | two laptops or desktops each with a maker SKU the other lacks | one side with no SKU; the same SKU in other case or spacing; a CPU model, a series name the other title spells out, or title words glued together ("165HZ", "DDR5"); a maker's name glued to the front |
