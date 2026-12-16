@@ -246,7 +246,23 @@ hold ended a minute or so after the next run started, short enough (under
 that page again, its 503 armed a fresh 24 h hold, and every other partition
 was refused unsent. The shop read 0 items a night, its first cycle unfinished.
 
-What happens now (`pipeline._note_failed_page`; `source_cursors.failed_page`,
+**First, one broken page is told from a shop that is down**
+(`pipeline.BrokenPageCheck`; owner, 2026-12-16). The first page a run gets a
+server error (5xx) for is put aside and its `Retry-After` lifted from the host.
+The next page the sweep wants anyway, in another partition and at the usual
+pace, is the check:
+
+- **It loads:** the page is passed over the same night, the run goes on, and the
+  `Retry-After` binds that page's URL alone (kept in `host_holds` like a host's).
+- **It fails:** the hold is back on the host, the longer of the two, and the run
+  stops there. Both pages count a failed run, as below.
+- **Nothing was left to check with** (one partition, or the run's budget spent):
+  the hold is back on the host and the count below decides.
+
+One check a run; a second such page is taken at its word. A 403 or a 429 is
+never checked: those are about us, not a page.
+
+The count, for what the check does not settle (`pipeline._note_failed_page`; `source_cursors.failed_page`,
 `failed_runs`, `skipped_pages`):
 
 - **Only an answer counts.** A run whose request for the page came back with an
@@ -272,7 +288,8 @@ What happens now (`pipeline._note_failed_page`; `source_cursors.failed_page`,
   page still broken next cycle is passed over at its first failure rather than
   after three more runs; a different page failing starts again at one.
 
-Politeness is unchanged: no request is added, none is sent sooner, and the
+Politeness: the check is at most one request a run sent while a `Retry-After`
+stands, and only after a server error. Otherwise none is sent sooner, and the
 `Retry-After` binds the host as before. **A hold now survives a restart**
 (`worker/holds.py`): `_NOT_BEFORE` is process memory, and a deploy between two
 runs let the next run ask the shop about 20 s before its 24 h were up. Every

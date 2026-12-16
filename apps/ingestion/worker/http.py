@@ -163,6 +163,22 @@ def held_for(host: str) -> float:
     return max(0.0, _NOT_BEFORE.get(host, 0.0) - time.monotonic())
 
 
+def release_hold(host: str) -> float:
+    """Take `host`'s hold off the gate and return the seconds it had left, or 0.
+
+    Only for the one check that tells a broken page from a shop that is down
+    (`pipeline.BrokenPageCheck`), which puts it back, on the host or on the page.
+    """
+    left = held_for(host)
+    _NOT_BEFORE.pop(host, None)
+    return left
+
+
+def asked_url(resp: httpx.Response) -> str:
+    """The URL `_request` was asked for, before any redirect: what a page's own hold is kept under."""
+    return resp.extensions.get("asked_url") or str(resp.request.url)
+
+
 def restore_hold(host: str, seconds: float) -> None:
     """Hold `host` for `seconds` more, unless it is already held longer.
 
@@ -641,6 +657,9 @@ async def _request(
     if not await ROBOTS.allowed(str(target), ROBOTS_TOKEN):
         raise DisallowedByRobots(str(target))
     host = _host(target)
+    # A page with a hold of its own: it alone asked us to wait (`BrokenPageCheck`).
+    if (left := held_for(str(target))) > 0:
+        raise HostBackingOff(str(target), left)
 
     resp = None
     for attempt in range(retries + 1):
@@ -655,6 +674,7 @@ async def _request(
             except RuntimeError:  # no request attached
                 note_trouble(host)
             raise
+        resp.extensions["asked_url"] = str(target)
         # The host that answered: after a redirect, not necessarily the first.
         note_response(host_of(resp.url), resp.status_code)
         if (log := _REQUEST_LOG.get()) is not None:
