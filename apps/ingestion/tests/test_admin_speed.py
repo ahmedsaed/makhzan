@@ -184,3 +184,28 @@ async def test_versioned_static_files_are_cached_and_pages_are_not(queued):  # n
         page = await client.get("/")
         assert page.headers["cache-control"] == "no-store"
         assert "/static/admin.css?v=" in page.text
+
+
+async def test_product_details_are_reused_for_a_few_minutes(monkeypatch):
+    """Overview and Crawl share one product-details summary for DETAILS_MAX_AGE; a
+    shop's pause or resume reads it again (the page shows who paused it)."""
+    calls = []
+
+    async def fake(session, source_filter):
+        calls.append(source_filter)
+        return {"sources": [{"source_id": "a", "queue": None}]}
+
+    monkeypatch.setattr(data.status, "collect_product_details", fake)
+    data.forget_product_details()
+    first = await data.product_details(None)
+    first["sources"][0]["runs_to_catch_up"] = 3  # what a view adds stays its own
+    again = await data.product_details(None)
+    assert calls == [None]
+    assert "runs_to_catch_up" not in again["sources"][0]
+    monkeypatch.setattr(data, "DETAILS_MAX_AGE", -1.0)
+    await data.product_details(None)
+    assert calls == [None, None]
+    monkeypatch.setattr(data, "DETAILS_MAX_AGE", 300.0)
+    data.forget_product_details()
+    await data.product_details(None)
+    assert calls == [None, None, None]

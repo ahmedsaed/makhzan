@@ -80,9 +80,11 @@ async def _clean_tables(_schema):
         await session.execute(text(f"TRUNCATE {tables} RESTART IDENTITY CASCADE"))
         await session.commit()
     # Nor the AI view's reused "re-scores due" counts, read from the tables just emptied.
+    from admin.data import forget_product_details
     from makhzan_schemas.ai.status import forget_rescore_due
 
     forget_rescore_due()
+    forget_product_details()
     yield
 
 

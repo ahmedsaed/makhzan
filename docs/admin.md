@@ -130,8 +130,14 @@ checks. There is no container list: reading Docker would need its socket, which
 is root on the host. The AI tile reads only the mode, queued jobs, workers and
 open flags (`data.ai_summary`, the same numbers as the AI view's), not the
 whole AI status, whose re-score and audit counts took seconds; the health
-checks and the worker-queue length are asked while the queries run. Nothing is
-cached: every number is read when the page loads.
+checks and the worker-queue length are asked while the queries run. Every
+number is read when the page loads, except the **product-details summary**
+(each shop's description, spec, gallery and document coverage and its
+product-page queue, `status.collect_product_details`), which Overview and
+Crawl share for up to five minutes (`admin.data.DETAILS_MAX_AGE`): it reads
+every active listing's attributes, which took seconds a view on production
+while a rebuild ran. Pausing or resuming a shop here reads it again at once;
+`make status` always reads it fresh.
 
 **Crawl.**
 - The **crawl-wide pause** (see below), with an optional note.
