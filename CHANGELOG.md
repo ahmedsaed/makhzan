@@ -20,6 +20,12 @@ This file starts at `1.0.0`. Everything before it is in the git history and
 
 ### Added
 
+- **Keyboard Parts & Accessories**, a Computer Hardware category (owner, 2026-12-16):
+  keycaps, switches, stabilizers, pullers and wrist rests, until now uncategorised or filed
+  as keyboards. The shops' crosswalks fill it.
+- **PC builds a shop files under nothing are Desktops.** A WooCommerce source takes
+  `type_categories`, the category a product type is read as filed under when the shop names
+  none, and any source takes `skip_titles`, titles never stored (a PC configurator's pages).
 - **AI matching serves computer hardware** (owner, 2026-12-15). `policy.DOMAINS` is now
   electronics and computer hardware, with /how-we-use-ai's departments changed with it.
   The department's own checks, candidates and pass marks (p3) apply; the first daily run

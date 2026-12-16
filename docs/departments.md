@@ -89,8 +89,12 @@ The general features, all per shop (CLAUDE.md, "How ingestion works"):
   `"live"` per shop.
 - **Pausing** (`worker/pause.py`), **`listed = false`** (crawl without showing) and
   **`ai_matching = false`** (keep a shop out of AI matching) are per shop.
-- **What is not stored:** services and placeholders (`normalize.not_a_product`), and
-  `skip_categories` (Shopify and WooCommerce only).
+- **What is not stored:** services and placeholders (`normalize.not_a_product`),
+  `skip_categories` (Shopify and WooCommerce only), and `skip_titles` (whole titles, any
+  adapter: a shop's PC configurator pages).
+- **Products a WooCommerce shop files under nothing:** `type_categories` maps a product type
+  to the category name it is read as filed under, for the crosswalk to map (PC builds are
+  `composite` products that can arrive with no category). A category the shop names wins.
 - **Condition:** the crosswalk's `[condition]` marks used, refurbished and open-box
   stock, which is listed as its own products and hidden from search by default
   (decision 0007). Any department. Only where the shop exposes it: an attribute, a

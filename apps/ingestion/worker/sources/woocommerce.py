@@ -263,6 +263,7 @@ class WooCommerceAdapter(TagCloudCategories, SourceAdapter):
         compatibility_from_titles: bool = False,
         stock_from_purchase_limit: bool = False,
         end_on_short_page: str = SHADOW,
+        type_categories: dict[str, str] | None = None,
     ) -> None:
         self.source_id = source_id
         #: End a Store API partition on a page of fewer than `PER_PAGE`
@@ -302,6 +303,21 @@ class WooCommerceAdapter(TagCloudCategories, SourceAdapter):
         #: Off by default: `stock_quantity` is only for a count the shop shows the
         #: public, and a shop can manage stock without ever printing the number.
         self.stock_from_purchase_limit = stock_from_purchase_limit
+
+        #: Product type -> the shop category a product of that type is read as
+        #: filed under when the shop names none: a shop's PC builds are
+        #: "composite" products the Store API returns with no category. One the
+        #: shop does file keeps its own.
+        if type_categories is not None and (
+            not isinstance(type_categories, dict)
+            or not all(
+                isinstance(v, str) and v.strip() for kv in type_categories.items() for v in kv
+            )
+        ):
+            raise ValueError(
+                f"type_categories must map product types to names, got {type_categories!r}"
+            )
+        self.type_categories = dict(type_categories or {})
 
         self._variants: dict[str, list[dict]] = {}
         self._category_parents: dict[str, list] = {}
@@ -551,6 +567,8 @@ class WooCommerceAdapter(TagCloudCategories, SourceAdapter):
             price_text = f"{int(raw_price) / (10**minor):.2f}"
 
         categories = [c.get("name") for c in p.get("categories", []) if c.get("name")]
+        if not categories and (filed := self.type_categories.get(p.get("type") or "")):
+            categories = [filed]
         images = [img["src"] for img in p.get("images", []) if img.get("src")]
         # Before anything reads them: the specs, datasheets and videos come from them too.
         p = {

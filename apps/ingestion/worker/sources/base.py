@@ -527,6 +527,10 @@ class SourceAdapter(ABC):
     #: pass or a merchandising gallery that carries none (Odoo, Wix) would
     #: store, uncategorized, what its category partition skipped.
     categories_on_every_pass: bool = False
+    #: Titles of products this shop lists that are not for sale, such as its PC
+    #: configurator's own pages: not stored at all. Whole titles, folded like
+    #: crosswalk keys; set by the registry.
+    skip_titles: frozenset[str] = frozenset()
     #: Prices this shop shows instead of a price (EGP, as parsed), stored as
     #: no price; set by the registry.
     placeholder_prices: frozenset = frozenset()
