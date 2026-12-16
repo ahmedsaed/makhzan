@@ -61,6 +61,18 @@ RESCORE_SAME_VERSION = 35
 RESCORE_VERSION = 30
 AUDIT = 10
 
+#: What each rung of the ladder is, for status and the dashboard (higher first).
+PRIORITY_NAMES: dict[int, str] = {
+    RESCORE_SAME: "re-score: same, text changed",
+    NEXT_STAGE: "next stage",
+    CANDIDATE: "new candidate",
+    RESCORE_CHANGED: "re-score: not same, text changed",
+    BACKLOG: "backlog",
+    RESCORE_SAME_VERSION: "re-score: same, new judge",
+    RESCORE_VERSION: "re-score: not same, new judge",
+    AUDIT: "audit",
+}
+
 
 @dataclass(frozen=True)
 class PairRequest:

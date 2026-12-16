@@ -427,8 +427,7 @@ products before the rest.
    `make status` for the regroup and the reindex. Expect most decisions to be "not same", and a
    "same" share near the dev sets'. Stop the desktop workers on dead jobs piling up, a
    `version_drift` flag, or a "same" share far above them.
-6. **Audit the first products** before the second stage: in the admin page's "Review AI merges"
-   (cards naming `match:computer-hardware`), or on the site by the AI badge, read at least ten
+6. **Audit the first products** before the second stage: on the site, by the AI badge, read at least ten
    AI-made products in each of processors, graphics cards and monitors, every listing on each,
    against the rulings: boxed against tray (tray and MPK alike), a model suffix (14700K against
    14700KF, 4070 against 4070 SUPER), VRAM and capacity, colour, size and refresh rate, bundles.

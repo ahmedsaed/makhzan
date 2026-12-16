@@ -1,25 +1,34 @@
 {% extends "base.html" %}
 {% block title %}AI matching · makhzan admin{% endblock %}
-{% macro side(listing, lid) -%}
-<div class="side">{% if listing %}<span class="t">{{ listing.title_en or listing.title_ar or "(untitled)" }}</span><span class="mono muted">{{ listing.supplier.slug if listing.supplier else listing.source }} · {{ lid|short }}</span><span class="num ink2">{{ listing.price|money(listing.currency) }}</span>
-{% else %}<span class="mono muted">{{ lid }} (gone)</span>{% endif %}</div>
-{%- endmacro %}
+{% macro below(e) -%}{% for limit, count in e.below %}{% if not loop.first %}; {% endif %}{{ count|num }} below {{ limit }}{% endfor %}{%- endmacro %}
 {% block content %}
 {% set s = a.status %}
 <div class="vhead">
   <div><h1>AI matching</h1><p>Local models only. Workers pull jobs with a token; decisions are read by the regroup only while the mode is live.</p></div>
   {% if not s.error %}{% set live = s.mode == "live" %}
-  <details class="switcher">
-    <summary class="switch" role="switch" aria-checked="{{ 'true' if live else 'false' }}"><span class="knob" aria-hidden="true"></span><span>Mode: {{ s.mode }}</span></summary>
-    <form method="post" action="/ai/mode" class="inline-confirm" role="alertdialog" aria-label="Confirm the change of mode">{{ m.csrf_field(csrf) }}
-      <input type="hidden" name="mode" value="{{ 'off' if live else 'live' }}"><input type="hidden" name="confirm" value="yes">
-      {% if live %}<div><b>Turn AI matching off?</b> The next regroup undoes every AI merge; decisions and scores are kept, and workers keep scoring.</div>
-      {% else %}<div><b>Turn AI matching live?</b> The next regroup reads standing "same" decisions. Run <span class="mono">make regroup-dry-run ARGS=--ai</span> on a copy first.</div>{% endif %}
-      <div class="toolbar"><button class="btn primary" type="submit">Confirm: set {{ 'off' if live else 'live' }}</button></div>
-    </form>
-  </details>
+  <div class="toolbar" style="align-items:flex-start">
+    {{ m.post("/ai/redecide", "Redecide (dry run)", csrf, "btn") }}
+    <details class="switcher">
+      <summary class="switch" role="switch" aria-checked="{{ 'true' if live else 'false' }}"><span class="knob" aria-hidden="true"></span><span>Mode: {{ s.mode }}</span></summary>
+      <form method="post" action="/ai/mode" class="inline-confirm" role="alertdialog" aria-label="Confirm the change of mode">{{ m.csrf_field(csrf) }}
+        <input type="hidden" name="mode" value="{{ 'off' if live else 'live' }}"><input type="hidden" name="confirm" value="yes">
+        {% if live %}<div><b>Turn AI matching off?</b> The next regroup undoes every AI merge; decisions and scores are kept, and workers keep scoring.</div>
+        {% else %}<div><b>Turn AI matching live?</b> The next regroup reads standing "same" decisions. Run <span class="mono">make regroup-dry-run ARGS=--ai</span> on a copy first.</div>{% endif %}
+        <div class="toolbar"><button class="btn primary" type="submit">Confirm: set {{ 'off' if live else 'live' }}</button></div>
+      </form>
+    </details>
+  </div>
   {% endif %}
 </div>
+
+{% if redecided %}
+<section class="panel"><header><div><h2>Redecide (dry run)</h2><p>Policy <span class="mono">{{ redecided.policy }}</span> {{ redecided.thresholds }} re-applied to the stored scores of every department; nothing written. <span class="mono">./makhzan ai redecide --dry-run</span> is the same.</p></div></header>
+  <div class="body"><div class="result">
+    <div class="kv">{% for key, n in redecided.counts.items() %}<div><span>{{ key }}</span><b>{{ n|num }}</b></div>{% else %}<div><span>Standing decisions</span><b>0</b></div>{% endfor %}</div>
+    {% for key, ids in redecided.examples.items() %}{% if "unchanged" not in key %}<div class="small muted">{{ key }}: e.g. {% for i in ids %}#{{ i }} {% endfor %}</div>{% endif %}{% endfor %}
+  </div></div>
+</section>
+{% endif %}
 
 {% if s.error %}<div class="flash error">AI status is unavailable: {{ s.error }}</div>{% else %}
 
@@ -27,7 +36,7 @@
   <section class="panel"><header><h2>Throughput</h2><span class="chip c-info">last 24 h</span></header><div class="body">
     <div class="kv">
       {% for model, t in s.throughput.items() %}<div><span>{{ model }} scores</span><b>{{ t.scores_24h|num }}</b></div>{% endfor %}
-      <div><span>Queued</span><b>{{ a.queue|map(attribute="queued")|sum|num }}</b></div>
+      <div><span>Queued</span><b>{{ a.queued|num }}</b></div>
     </div>
     {% set sp = a.spark %}
     <svg class="spark" viewBox="0 0 280 60" role="img" aria-label="Scores per day over the last 7 days, from {{ sp.min }} to {{ sp.max }}">
@@ -36,37 +45,23 @@
     </svg>
     <div class="muted small">{{ sp.days[0] }} to {{ sp.days[-1] }} (UTC days) · today {{ sp.counts[-1]|num }}{% for model, t in s.throughput.items() %} · {{ model }} median {{ t.median_seconds if t.median_seconds is not none else "-" }} s{% endfor %}</div>
   </div></section>
-  <section class="panel"><header><h2>Decisions</h2><span class="muted">all time</span></header><div class="body">
-    <div class="kv">
-      <div><span>Same</span><b>{{ a.totals.same|num }}</b></div><div><span>Not same</span><b>{{ a.totals.not_same|num }}</b></div>
-      <div><span>Stale</span><b>{{ a.totals.stale|num }}</b></div><div><span>Revoked</span><b>{{ a.totals.revoked|num }}</b></div>
-    </div>
-    {% if (s.decisions or {})|length > 1 %}{% for name, d in s.decisions|dictsort %}<p class="muted small" style="margin:6px 0 0"><span class="mono">{{ name }}</span>: same {{ d.same|num }}, not same {{ d.not_same|num }}, stale {{ d.stale|num }}, revoked {{ d.revoked|num }}</p>{% endfor %}{% endif %}
-    {% set ef = a.effects %}{% if ef.checked_at %}<p class="muted small" style="margin:10px 0 0">Same, at the last live regroup ({{ ef.checked_at|age }}): in effect {{ ef.counts.in_effect|num }}, blocked {{ ef.counts.blocked|num }}{% if ef.blocked %} ({% for reason, n in ef.blocked %}{{ reason }} {{ n|num }}{% if not loop.last %}, {% endif %}{% endfor %}){% endif %}, inactive {{ ef.counts.inactive|num }}, overridden {{ ef.counts.overridden|num }}{% if ef.counts.unchecked %}, unchecked {{ ef.counts.unchecked|num }}{% endif %}.</p>{% endif %}
-    <p class="muted small" style="margin:10px 0 0">Re-scores due: {{ s.rescore_due.due|num }} ({{ s.rescore_due.open_job }} with an open job, {{ s.rescore_due.dead_job }} dead, {{ s.rescore_due.no_job }} with none). Policy <span class="mono">{{ s.policy.name }}</span>.</p>
-  </div></section>
-  <section class="panel"><header><h2>Pipelines</h2></header><div class="body" style="display:flex;flex-direction:column;gap:8px">
-    {% for p in a.pipelines.values() %}
-    <div><b>{{ p.name }}</b> <span class="muted">· {{ "decides" if p.decides else "records only" }}</span><div class="mono ink2">{{ p.stages|map(attribute="model")|join(" → ") }}</div></div>{% if not loop.last %}<hr class="sep">{% endif %}
-    {% endfor %}
-    {% set by_pipeline = s.audit.by_pipeline or {} %}{% if by_pipeline|length > 1 %}{% for name, models in by_pipeline|dictsort %}{% for model, e in models|dictsort %}<p class="muted small" style="margin:0">Audit <span class="mono">{{ name }}</span> ({{ model }}): {{ e.scored|num }} rules-merged pairs scored{% for limit, count in e.below %}; {{ count|num }} below {{ limit }}{% endfor %}.</p>{% endfor %}{% endfor %}{% else %}
-    {% for model, e in s.audit.by_model|dictsort %}<p class="muted small" style="margin:0">Audit ({{ model }}): {{ e.scored|num }} rules-merged pairs scored{% for limit, count in e.below %}; {{ count|num }} below {{ limit }}{% endfor %}.</p>{% endfor %}{% endif %}
-  </div></section>
-</div>
 
-<div class="grid2">
-  <section class="panel">
-    <header><div><h2>Queue by pipeline and stage</h2></div></header>
-    <div class="tw"><table><thead><tr><th>Pipeline</th><th>Stage</th><th class="n">Queued</th><th class="n">Leased</th><th class="n">Dead</th><th>Oldest queued</th><th class="n">Nights to drain</th></tr></thead><tbody>
-      {% for q in a.queue %}
-      <tr><td class="mono">{{ q.pipeline }}</td><td class="mono">{{ q.stage }}</td><td class="n">{{ q.queued|num }}</td>{{ m.n(q.leased) }}{{ m.n(q.dead) }}<td>{{ q.oldest_queued|age("-") }}</td><td class="n">{{ q.nights if q.nights is not none else "unknown" }}</td></tr>
-      {% else %}<tr><td colspan="7" class="muted">Nothing queued.</td></tr>{% endfor %}
-    </tbody></table></div>
+  <section class="panel"><header><div><h2>Now and next</h2><p>A worker leases one model's jobs, every department's, highest priority first.</p></div></header>
+    <div class="body now">
+      {% for r in a.now %}
+      <div><h3 class="sub"><span class="mono">{{ r.model }}</span>{% if r.leased %}<span class="chip c-ok">{{ r.leased|num }} leased</span>{% else %}<span class="chip c-neutral plain">nothing leased</span>{% endif %}</h3>
+        {% if r.workers %}<p class="small ink2">Held by {% for w, n in r.workers %}<span class="mono">{{ w }}</span> {{ n|num }}{% if not loop.last %}, {% endif %}{% endfor %}</p>{% endif %}
+        <p class="small ink2">{% if r.next %}Next: priority {{ r.next.priority }}, {{ r.next.name }}, in {% for k in r.next.stages %}<span class="mono">{{ k }}</span>{% if not loop.last %}, {% endif %}{% endfor %}{% else %}Nothing queued{% endif %}</p>
+        <p class="small muted">{{ r.rate_1h|num }} jobs done in the last hour · {{ r.queued|num }} queued{% if r.queued %} · empty in {{ r.hours|eta }} (estimate){% endif %}</p></div>
+      {% if not loop.last %}<hr class="sep">{% endif %}
+      {% endfor %}
+    </div>
   </section>
+
   <section class="panel">
     <header><div><h2>Flags</h2><p>Dismissing needs a note.</p></div></header>
     {% if a.flags %}
-    <ul class="attn">
+    <ul class="attn scroll">
       {% for f in a.flags %}
       <li><span><span class="chip c-warn">{{ f.kind }}</span></span>
         <div class="what"><b>#{{ f.id }} {{ f.subject or ((f.listing_a|short) ~ " / " ~ (f.listing_b|short) if f.listing_a else "") }}</b><span>{{ f.created_at|age }}{% if f.score is not none %} · score {{ "%.2f"|format(f.score) }}{% endif %}{% if f.detail %} · {{ f.detail|tojson|truncate(160) }}{% endif %}</span></div>
@@ -77,6 +72,67 @@
     {% else %}<p class="empty">No open flags.</p>{% endif %}
   </section>
 </div>
+
+{% for d in a.departments %}
+<section class="panel" aria-labelledby="dept-{{ d.domain }}">
+  <header><div><h2 id="dept-{{ d.domain }}">{{ d.label }}</h2>
+    <p>{% for p in d.pipelines %}<span class="mono">{{ p.name }}</span> {{ "decides" if p.decides else "records only" }}: <span class="mono ink2">{{ p.chain|join(" → ") }}</span>{% if not loop.last %} · {% endif %}{% endfor %}</p></div>
+    <span class="muted">{{ d.queued|num }} queued</span></header>
+  <div class="body grid3">
+    {% for p in d.pipelines if p.decides %}{% set e = p.decisions or {} %}
+    <div><h3 class="sub">Decisions <span class="mono muted">{{ p.name }}</span></h3>
+      <div class="kv two">
+        <div><span>Same</span><b>{{ (e.same or 0)|num }}</b></div><div><span>Not same</span><b>{{ (e.not_same or 0)|num }}</b></div>
+        <div><span>Stale</span><b>{{ (e.stale or 0)|num }}</b></div><div><span>Revoked</span><b>{{ (e.revoked or 0)|num }}</b></div>
+      </div>
+      <p class="muted small">Same and not same are standing; all time. New in 7 days: {% for k, v in (e.new_7d or {})|dictsort %}{{ k|replace("_", " ") }} {{ v|num }}{% if not loop.last %}, {% endif %}{% else %}none{% endfor %}.
+      {% if p.rescore %}Re-scores due: {{ p.rescore.due|num }} ({{ p.rescore.open_job|num }} with an open job, {{ p.rescore.dead_job|num }} dead, {{ p.rescore.no_job|num }} with none).{% else %}No re-scores due.{% endif %}</p>
+    </div>
+    <div><h3 class="sub">"Same" at the last live regroup</h3>
+      {% set ef = e.effects or {} %}
+      {% if s.effects_checked_at and e.same %}
+      <p class="muted small" style="margin:0 0 6px">Checked {{ s.effects_checked_at|age }}.</p>
+      <table class="compact"><tbody>
+        <tr><td>In effect</td>{{ m.n(ef.in_effect) }}</tr>
+        <tr><td>Blocked</td>{{ m.n(ef.blocked) }}</tr>
+        {% for reason, n in p.blocked %}<tr><td class="band">{{ reason }}</td>{{ m.n(n) }}</tr>{% endfor %}
+        <tr><td>Inactive</td>{{ m.n(ef.inactive) }}</tr>
+        <tr><td>Overridden</td>{{ m.n(ef.overridden) }}</tr>
+        {% if ef.unchecked %}<tr><td>Not checked yet</td>{{ m.n(ef.unchecked) }}</tr>{% endif %}
+      </tbody></table>
+      {% else %}<p class="muted small" style="margin:0">{% if not e.same %}No standing "same" decisions.{% else %}No live regroup has recorded their effect yet.{% endif %}</p>{% endif %}
+    </div>
+    {% endfor %}
+    <div>{% for p in d.pipelines if not p.decides %}
+      <h3 class="sub">Audit <span class="mono muted">{{ p.name }}</span></h3>
+      <p class="muted small" style="margin:0 0 6px">Rules-merged pairs scored in both orders and recorded; no decision is written.</p>
+      {% for r in p.audit %}<p class="small" style="margin:0 0 4px"><span class="mono">{{ r.model }}</span> <span class="muted">{{ "current judge" if r.current else "retired judge" }}</span>: <b class="num">{{ r.scored|num }}</b> pairs scored{% if r.below %}; {{ below(r) }}{% endif %}.</p>{% endfor %}
+    {% endfor %}</div>
+  </div>
+  <div class="tw"><table class="queue">
+    <thead><tr><th>Stage and priority</th><th class="n">Queued</th><th class="n">Leased</th><th class="n">Dead</th><th>Oldest queued</th><th class="n">Done, last hour</th><th class="n" title="At each model's pace over the last hour, if nothing new is queued">Empty in (estimate)</th></tr></thead>
+    <tbody>
+    {% for p in d.pipelines %}{% for st in p.stages %}
+      <tr class="stage"><td><span class="mono">{{ st.key }}</span>{% if st.leases %} <span class="muted small">· {% for w, n in st.leases|dictsort %}{{ w }} {{ n }}{% if not loop.last %}, {% endif %}{% endfor %}</span>{% endif %}</td>{{ m.n(st.queued) }}{{ m.n(st.leased) }}{{ m.n(st.dead) }}<td>{{ st.oldest_queued|age("-") }}</td>{{ m.n(st.done_1h) }}<td class="n">{{ st.hours|eta("nothing queued") }}</td></tr>
+      {% set nxt = (a.now|selectattr("model", "equalto", st.model)|first or {}).next %}
+      {% for b in st.bands %}
+      <tr><td class="band"><span class="num">{{ b.priority }}</span> {{ b.name }} <span class="muted mono">{{ b.reason }}</span>{% if nxt and nxt.priority == b.priority and b.queued %} <span class="chip c-info">next</span>{% endif %}</td>{{ m.n(b.queued) }}{{ m.n(b.leased) }}{{ m.n(b.dead) }}<td>{{ b.oldest_queued|age("-") }}</td><td></td><td class="n">{{ b.clears_in|eta if b.queued else "-" }}</td></tr>
+      {% endfor %}
+    {% endfor %}{% endfor %}
+    </tbody></table></div>
+</section>
+{% endfor %}
+
+{% if a.unregistered or a.unregistered_decisions %}
+<section class="panel"><header><div><h2>Not in the registry</h2><p>Stages and pipelines no department served now names. Queued jobs are re-offered to their pipeline at the next sweep.</p></div></header>
+  {% if a.unregistered %}<div class="tw"><table><thead><tr><th>Stage</th><th class="n">Queued</th><th class="n">Leased</th><th class="n">Dead</th><th>Oldest queued</th></tr></thead><tbody>
+    {% for st in a.unregistered %}<tr><td class="mono">{{ st.key }}</td>{{ m.n(st.queued) }}{{ m.n(st.leased) }}{{ m.n(st.dead) }}<td>{{ st.oldest_queued|age("-") }}</td></tr>{% endfor %}
+  </tbody></table></div>{% endif %}
+  {% for name, e in a.unregistered_decisions.items() %}<p class="body small muted" style="margin:0">Decisions <span class="mono">{{ name }}</span>: same {{ e.same|num }}, not same {{ e.not_same|num }}, stale {{ e.stale|num }}, revoked {{ e.revoked|num }}.</p>{% endfor %}
+</section>
+{% endif %}
+
+<p class="muted small">Re-scores due, every department: {{ s.rescore_due.due|num }} ({{ s.rescore_due.open_job|num }} with an open job, {{ s.rescore_due.dead_job|num }} dead, {{ s.rescore_due.no_job|num }} with none{% if s.rescore_due.kept_by_rule %}; {{ s.rescore_due.kept_by_rule|num }} "not same" kept by rule{% endif %}), read up to a minute ago. Policy <span class="mono">{{ s.policy.name }}</span>.</p>
 
 <section class="panel">
   <header><div><h2>Workers</h2><p>A token is shown once when issued; only its sha256 is kept.</p></div>
@@ -102,24 +158,4 @@
   </tbody></table></div>
 </section>
 {% endif %}
-
-<section class="panel">
-  <header><div><h2>Review AI merges</h2><p>Standing "same" decisions, those merged now (no rule would have) first. Revoking needs no confirm, only a note: the pair splits at the next regroup and is not re-asked until its text changes.</p></div>
-    {{ m.post("/ai/redecide", "Redecide (dry run)", csrf, "btn") }}</header>
-  {% if redecided %}
-  <div class="body"><div class="result">
-    <h3>Redecide (dry run) · policy <span class="mono">{{ redecided.policy }}</span> {{ redecided.thresholds }} · nothing written</h3>
-    <div class="kv">{% for key, n in redecided.counts.items() %}<div><span>{{ key }}</span><b>{{ n|num }}</b></div>{% else %}<div><span>Standing decisions</span><b>0</b></div>{% endfor %}</div>
-    {% for key, ids in redecided.examples.items() %}{% if "unchanged" not in key %}<div class="small muted">{{ key }}: e.g. {% for i in ids %}#{{ i }} {% endfor %}</div>{% endif %}{% endfor %}
-  </div></div>
-  {% endif %}
-  <div class="body"><div class="cards">
-    {% for it in a.merges %}{% set d = it.decision %}
-    <article class="card"><div class="hd"><span class="mono muted">#{{ d.id }} · {{ d.pipeline }} · same {% if it.merged %}<span class="chip c-info">merged now</span>{% else %}<span class="chip c-neutral plain">not merged{{ " (mode off)" if s.mode != "live" else "" }}</span>{% endif %}</span>
-      <span class="scores">{% for stage, sc in (d.scores or {}).items() %}{% set lo = sc.min if sc.min is not none else ([sc.ab or 0, sc.ba or 0]|min) %}<span class="chip c-{{ 'ok' if lo >= 0.9 else 'warn' }} plain mono">{{ stage }} {{ "%.2f"|format(lo) }}</span>{% endfor %}</span></div>
-      <div class="bd"><div class="pair">{{ side(it.a, d.listing_a) }}{{ side(it.b, d.listing_b) }}</div><div class="muted small">decided {{ d.created_at|age }} by {{ d.decided_by }} under {{ d.policy_version }}</div></div>
-      <div class="ft"><form class="toolbar" method="post" action="/ai/decisions/{{ d.id }}/revoke">{{ m.csrf_field(csrf) }}<label class="sr" for="rv-{{ d.id }}">Note</label><input class="note" type="text" id="rv-{{ d.id }}" name="note" required placeholder="Why (required)"><button class="btn sm danger" type="submit">Revoke decision</button></form></div></article>
-    {% else %}<p class="muted">No standing "same" decisions.</p>{% endfor %}
-  </div></div>
-</section>
 {% endblock %}

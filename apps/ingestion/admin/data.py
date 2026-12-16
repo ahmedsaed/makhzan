@@ -25,13 +25,15 @@ from datetime import datetime, timedelta, timezone
 import httpx
 from makhzan_schemas import crawl
 from makhzan_schemas import reports as report_rules
-from makhzan_schemas.ai.decisions import STANDING
 from makhzan_schemas.ai.mode import ai_mode
+from makhzan_schemas.ai import status as ai_status
 from makhzan_schemas.ai.pipelines import PIPELINES
+from makhzan_schemas.ai.policy import DOMAINS, MODELS
+from makhzan_schemas.ai.status import AUDIT_BELOW
+from makhzan_schemas.ai.triggers import PRIORITY_NAMES
 from makhzan_schemas.enums import IngestionStatus, ListingStatus
 from makhzan_schemas.models import (
     AdminAction,
-    AiDecision,
     AiFlag,
     AiJob,
     AiWorker,
@@ -802,73 +804,130 @@ async def overrides_view(session) -> dict:
 # AI
 # --------------------------------------------------------------------------- #
 
-MERGES_LIMIT = 40
 #: Seconds the AI view reuses its "re-scores due" counts (`collect`'s `rescore_max_age`):
-#: they walk every standing decision, and move only as workers finish jobs. Revoking a
-#: decision here reads them again at once.
+#: they walk every standing decision, and move only as workers finish jobs.
 RESCORE_MAX_AGE = 60.0
 
 
-async def ai_merges(session) -> list[dict]:
-    """Standing "same" decisions of a deciding pipeline, the ones in effect first.
-
-    In effect means a listing's `matched_via` is `ai` through this decision:
-    a pair the models merged that no rule would have (the regroup writes it,
-    and only while the mode is live). With the mode off there are none in
-    effect, and these are what going live would merge.
-    """
-    deciding = [p.name for p in PIPELINES.values() if p.decides]
-    in_effect = select(Listing.matched_ai_decision_id).where(
-        Listing.matched_via == "ai", Listing.matched_ai_decision_id.is_not(None)
-    )
-    rows = (
-        await session.execute(
-            select(AiDecision, AiDecision.id.in_(in_effect).label("merged"))
-            .where(
-                AiDecision.state == STANDING,
-                AiDecision.outcome == "same",
-                AiDecision.pipeline.in_(deciding),
-            )
-            .order_by(AiDecision.id.in_(in_effect).desc(), AiDecision.id.desc())
-            .limit(MERGES_LIMIT)
-        )
-    ).all()
-    ids = {i for d, _ in rows for i in (d.listing_a, d.listing_b)}
-    listings = {
-        x.id: x
-        for x in await session.scalars(
-            select(Listing).where(Listing.id.in_(ids)).options(selectinload(Listing.supplier))
-        )
+def _stage_row(data: dict, estimate: dict, key: str, model: str | None) -> dict:
+    """One pipeline stage's queue: its totals, its priority bands (highest first, each with when
+    it clears at the current pace), the jobs it finished in the last hour and who holds leases."""
+    entry = (data.get("queue") or {}).get(key) or {}
+    clears = (estimate["hours"].get(model) or {}) if model else {}
+    stage = estimate["by_stage"].get(key) or {}
+    return {
+        "key": key,
+        "model": model,
+        "queued": entry.get("queued", 0),
+        "leased": entry.get("leased", 0),
+        "dead": entry.get("dead", 0),
+        "oldest_queued": entry.get("oldest_queued"),
+        "bands": [
+            {
+                **band,
+                "name": PRIORITY_NAMES.get(band["priority"], f"priority {band['priority']}"),
+                "clears_in": clears.get(band["priority"]) if band["queued"] else None,
+            }
+            for band in (data.get("queue_bands") or {}).get(key, ())
+        ],
+        "done_1h": stage.get("done_1h", 0),
+        "hours": stage.get("hours", 0.0),
+        "leases": (data.get("leases") or {}).get(key) or {},
     }
-    return [
-        {
-            "decision": d,
-            "merged": bool(merged),
-            "a": listings.get(d.listing_a),
-            "b": listings.get(d.listing_b),
-        }
-        for d, merged in rows
-    ]
 
 
-def _queue_rows(data: dict) -> list[dict]:
-    """`collect`'s queue by pipeline and stage, with the stage's model and its nights to drain."""
+def _audit_rows(data: dict, pipeline) -> list[dict]:
+    """A recording pipeline's audit counts, its current judge first, scored or not; a judge it
+    no longer has (Kev, replaced by H2O at D25) after, marked retired."""
+    scored = ((data.get("audit") or {}).get("by_pipeline") or {}).get(pipeline.name) or {}
+    current = [s.model for s in pipeline.stages]
     rows = []
-    for key, entry in sorted(data.get("queue", {}).items()):
-        pipeline_name, stage = key.split(".", 1)
-        model = None
-        if (p := PIPELINES.get(pipeline_name)) is not None:
-            try:
-                model = p.stage(stage).model
-            except ValueError:
-                model = None
+    for model in [*current, *sorted(m for m in scored if m not in current)]:
+        entry = scored.get(model) or {
+            "scored": 0,
+            "below": [[limit, 0] for limit in AUDIT_BELOW.get(model, ())],
+        }
+        rows.append({"model": model, "current": model in current, **entry})
+    return rows
+
+
+def _departments(data: dict, estimate: dict) -> tuple[list[dict], list[dict]]:
+    """`collect`'s numbers per department served, in `policy.DOMAINS` order: each of its
+    pipelines (deciding or recording, its stage chain), every stage's queue (an empty one
+    too), the deciding pipeline's decisions and re-scores due, the recording one's audit.
+    Also the queue of any stage no longer in the registry (re-offered at the next sweep)."""
+    decisions = data.get("decisions") or {}
+    rescore = (data.get("rescore_due") or {}).get("by_pipeline") or {}
+    departments = []
+    for domain in DOMAINS:
+        pipelines = []
+        for p in (p for p in PIPELINES.values() if p.domain == domain):
+            entry = decisions.get(p.name)
+            pipelines.append(
+                {
+                    "name": p.name,
+                    "decides": p.decides,
+                    "chain": [s.model for s in p.stages],
+                    "stages": [
+                        _stage_row(data, estimate, f"{p.name}.{s.name}", s.model) for s in p.stages
+                    ],
+                    "decisions": entry,
+                    "blocked": sorted(
+                        ((entry or {}).get("blocked") or {}).items(),
+                        key=lambda kv: (-kv[1], kv[0]),
+                    ),
+                    "rescore": rescore.get(p.name),
+                    "audit": [] if p.decides else _audit_rows(data, p),
+                }
+            )
+        departments.append(
+            {
+                "domain": domain,
+                "label": domain.replace("-", " ").capitalize(),
+                "pipelines": pipelines,
+                "queued": sum(st["queued"] for p in pipelines for st in p["stages"]),
+            }
+        )
+    known = {f"{p.name}.{s.name}" for p in PIPELINES.values() for s in p.stages}
+    others = [
+        _stage_row(data, estimate, key, None)
+        for key in sorted(data.get("queue") or {})
+        if key not in known
+    ]
+    return departments, others
+
+
+def _now_and_next(data: dict, estimate: dict) -> list[dict]:
+    """Per model: the jobs leased now and by whom, what it leases next (its highest queued
+    priority, and the stages holding it), its pace over the last hour and when its whole
+    queue empties at that pace (an estimate, `status.drain`)."""
+    leases = data.get("leases") or {}
+    rows = []
+    for model in sorted(MODELS):
+        stages = [k for k, v in estimate["by_stage"].items() if v["model"] == model]
+        working: dict[str, int] = {}
+        for key in stages:
+            for worker, n in (leases.get(key) or {}).items():
+                working[worker] = working.get(worker, 0) + n
+        nxt = estimate["next"].get(model)
+        clears = estimate["hours"].get(model) or {}
         rows.append(
             {
-                "pipeline": pipeline_name,
-                "stage": stage,
                 "model": model,
-                **entry,
-                "nights": (data.get("nights") or {}).get(model),
+                "leased": sum(
+                    ((data.get("queue") or {}).get(k) or {}).get("leased", 0) for k in stages
+                ),
+                "workers": sorted(working.items()),
+                "next": nxt
+                and {
+                    **nxt,
+                    "name": PRIORITY_NAMES.get(nxt["priority"], f"priority {nxt['priority']}"),
+                },
+                "rate_1h": estimate["rate_1h"].get(model, 0),
+                "queued": sum(
+                    ((data.get("queue") or {}).get(k) or {}).get("queued", 0) for k in stages
+                ),
+                "hours": clears[min(clears)] if clears else 0.0,
             }
         )
     return rows
@@ -902,30 +961,22 @@ async def ai_view(session) -> dict:
             select(AiFlag).where(AiFlag.status == "open").order_by(AiFlag.id.desc()).limit(50)
         )
     )
-    ok = "error" not in data
-    totals = {"same": 0, "not_same": 0, "stale": 0, "revoked": 0}
-    # What the last live regroup found of the standing "same" decisions
-    # (`ai_decisions.effect`), summed over pipelines.
-    effects: dict[str, int] = {}
-    blocked: dict[str, int] = {}
-    for entry in (data.get("decisions") or {}).values():
-        for key in totals:
-            totals[key] += entry.get(key, 0)
-        for key, n in (entry.get("effects") or {}).items():
-            effects[key] = effects.get(key, 0) + n
-        for key, n in (entry.get("blocked") or {}).items():
-            blocked[key] = blocked.get(key, 0) + n
+    if "error" in data:
+        return {"status": data, "flags": flags}
+    estimate = ai_status.drain(data)
+    departments, others = _departments(data, estimate)
     return {
         "status": data,
         "flags": flags,
-        "merges": await ai_merges(session),
-        "pipelines": PIPELINES,
-        "queue": _queue_rows(data) if ok else [],
-        "spark": _spark(data.get("daily") or {}, _now()) if ok else None,
-        "totals": totals,
-        "effects": {
-            "counts": effects,
-            "blocked": sorted(blocked.items(), key=lambda kv: (-kv[1], kv[0])),
-            "checked_at": data.get("effects_checked_at"),
+        "departments": departments,
+        "unregistered": others,
+        # Decisions of a pipeline not registered now (a department no longer served).
+        "unregistered_decisions": {
+            name: entry
+            for name, entry in sorted((data.get("decisions") or {}).items())
+            if name not in PIPELINES
         },
+        "now": _now_and_next(data, estimate),
+        "spark": _spark(data.get("daily") or {}, _now()),
+        "queued": sum(q["queued"] for q in (data.get("queue") or {}).values()),
     }

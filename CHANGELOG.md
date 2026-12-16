@@ -51,6 +51,19 @@ This file starts at `1.0.0`. Everything before it is in the git history and
 
 ### Changed
 
+- **The admin's AI page is laid out per department, and shows what is being scored now and
+  what comes next** (owner, 2026-12-16). Each department served has its own section: its
+  pipelines and stage chains, its decisions with what the last live regroup found of its
+  "same" ones and why the rest were blocked, its audit with the current judge's figures (not
+  only the retired judge's), and every stage of its queue, an empty one too, by priority and
+  reason, with leased jobs and who holds them, dead jobs, the oldest queued, the jobs done in
+  the last hour and an estimate of when it empties at that pace. A "Now and next" tile says,
+  per model, what is leased and what is leased next. The "Review AI merges" list is gone (it
+  showed too little and changed at every refresh); revoke a decision with
+  `./makhzan ai revoke`. `./makhzan ai status` prints what it did; its `--json` and the
+  broker's status gain `queue_bands`, `done_1h`, `leases` and `rescore_due.by_pipeline`. The
+  page loads no slower: measured on a production copy with 260,000 jobs queued.
+
 - **A graphics card's OC version no longer matches the plain card** (owner, 2026-12-16).
   The first audit of live computer-hardware merges found OC cards joined to titles that do
   not say OC (one pair 85,000 against 68,000 EGP); makers sell both under their own SKUs.

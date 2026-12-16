@@ -72,6 +72,20 @@ def money(value, currency: str | None = None) -> str:
     return f"{amount} {currency or 'EGP'}"
 
 
+def eta(hours, empty: str = "-") -> str:
+    """An estimated time to drain, in hours: 'about 6 h', 'about 3.5 d'; None (nothing done
+    in the last hour) is 'not moving', 0 is `empty` (nothing queued)."""
+    if hours is None:
+        return "not moving"
+    if not hours:
+        return empty
+    if hours < 1:
+        return "under 1 h"
+    if hours < 48:
+        return f"about {hours:.0f} h"
+    return f"about {hours / 24:.1f} d"
+
+
 def short(value, n: int = 8) -> str:
     return str(value)[:n] if value else ""
 
@@ -84,4 +98,5 @@ filters = {
     "pct": pct,
     "money": money,
     "short": short,
+    "eta": eta,
 }

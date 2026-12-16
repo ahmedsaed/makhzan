@@ -222,27 +222,50 @@ between one shop's listings is refused, since the same shop never merges).
 - The **mode** switch opens an in-page confirm saying what the change does
   (turning it off: the next regroup undoes every AI merge, decisions and
   scores kept).
-- Throughput (24 hours per model, scores per day over 7 days), decisions,
-  with the **effect** of the standing "same" decisions at the last live
-  regroup (`ai_decisions.effect`: in effect, blocked with a count per reason,
-  inactive, overridden, and unchecked), pipelines, the audit counts, the queue
-  with nights to drain, and open **flags**, each dismissed with a required
-  note. `./makhzan ai status` and `make status` print the same breakdown.
-  The one exception to "read now": the **re-scores due** line, which walks
-  every standing decision, is reused for up to a minute
-  (`admin.data.RESCORE_MAX_AGE`), and read again at once after a decision is
-  revoked here. The CLI, `make status`, the overview and the broker always
-  read it fresh.
+- **Throughput** (24 hours per model, scores per day over 7 days), **Now and
+  next** and open **flags**, each dismissed with a required note. Now and
+  next is per model, since a worker leases one model's jobs, every
+  department's and stage's together, highest priority first
+  (`broker.lease`): the jobs leased now and which workers hold them, the
+  priority leased next and the stages holding it, the jobs done in the last
+  hour, and when the model's whole queue empties at that pace.
+- **One section per department served** (`policy.DOMAINS`), headed by its
+  pipelines, whether each decides or only records, and its stage chain:
+  - its **decisions**: same, not same, stale and revoked, new in 7 days, and
+    its re-scores due; and what the last live regroup found of its standing
+    "same" ones (`ai_decisions.effect`: in effect, blocked with a count per
+    reason, inactive, overridden, not checked yet);
+  - its **audit**: rules-merged pairs scored by the current judge (H2O),
+    shown even before the first is scored, with how many fell below its
+    match threshold and its group-check floor; a judge since replaced (Kev,
+    D25) follows, marked retired;
+  - its **queue**: every stage of its pipelines, an empty one too, and under
+    each its jobs by priority (named from `triggers`' ladder) and reason:
+    queued, leased (and by whom), dead, the oldest queued, the jobs the stage
+    finished in the last hour, and when it empties. That last is an
+    **estimate** (`makhzan_schemas.ai.status.drain`): a priority clears when
+    every job of the same model at it and above it is done at the model's
+    pace over the last hour, assuming nothing new is queued. "Not moving"
+    means the model finished nothing in the last hour. The priority leased
+    next is marked.
+  `./makhzan ai status` and `make status` print the same numbers (the queue per
+  stage, decisions per pipeline); the priorities, the last hour's pace and
+  the leases are extra keys of `collect` (`queue_bands`, `done_1h`,
+  `leases`, `rescore_due.by_pipeline`) that the text does not print. The one
+  exception to "read now": the **re-scores due** counts, which walk every
+  standing decision, are reused for up to a minute
+  (`admin.data.RESCORE_MAX_AGE`). The CLI, `make status`, the overview and
+  the broker always read them fresh.
 - **Workers**: issue a token (shown once, on the response page only, never in
   a URL or the audit log; only its sha256 is stored), and revoke one with a
   second click.
-- **Review AI merges**: standing "same" decisions, those merged now first
-  (`listings.matched_via = 'ai'`; with the mode off none are, and the list is
-  what going live would merge). Importing a locally scored backlog stays in
-  the CLI (`./makhzan ai import DIR`). **Revoke decision** needs no confirm but a
-  note, as `./makhzan ai revoke --note` does (owner, 2026-11-17).
-  **Redecide (dry run)** re-applies the active policy to stored
-  scores and writes nothing.
+- **Redecide (dry run)**, beside the mode switch, re-applies the active
+  policy to every department's stored scores and writes nothing, as
+  `./makhzan ai redecide --dry-run` does. The page no longer lists standing
+  "same" decisions to review (owner, 2026-12-16: too little detail, and a
+  different list at every refresh); revoke one with
+  `./makhzan ai revoke ID --note ...`, and import a locally scored backlog
+  with `./makhzan ai import DIR`.
 
 ## Pausing the crawl
 
@@ -297,6 +320,7 @@ Run now and Probe send real requests to the shop: use them deliberately.
 - Accept on a wrong price or stock report marks the listing to be re-checked
   first (above).
 - Health checks in place of a containers panel, as built.
-- Revoking an AI decision on the page needs a note.
+- Revoking an AI decision needs a note (`./makhzan ai revoke --note`; the page's
+  review list was removed on 2026-12-16).
 - The regroup dry run shows counts only, as built.
 - Resuming restarts the archive check's window (`resumed_at`).
