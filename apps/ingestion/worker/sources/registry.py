@@ -143,6 +143,12 @@ def build_adapter(source: Source) -> SourceAdapter:
         or not all(isinstance(name, str) and name.strip() for name in skip_categories)
     ):
         raise ValueError(f"skip_categories must be a list of names, got {skip_categories!r}")
+    skip_titles = options.pop("skip_titles", None)
+    if skip_titles is not None and (
+        not isinstance(skip_titles, list | tuple)
+        or not all(isinstance(title, str) and title.strip() for title in skip_titles)
+    ):
+        raise ValueError(f"skip_titles must be a list of titles, got {skip_titles!r}")
     placeholder_prices = options.pop("placeholder_prices", None)
     if placeholder_prices is not None and (
         not isinstance(placeholder_prices, list | tuple)
@@ -215,6 +221,9 @@ def build_adapter(source: Source) -> SourceAdapter:
     if skip_categories:
         # Read by the pipeline, never by the adapter.
         adapter.skip_categories = frozenset(normalize_category_name(n) for n in skip_categories)
+    if skip_titles:
+        # Likewise.
+        adapter.skip_titles = frozenset(normalize_category_name(t) for t in skip_titles)
     if placeholder_prices:
         adapter.placeholder_prices = frozenset(Decimal(str(p)) for p in placeholder_prices)
     if max_requests is not None:

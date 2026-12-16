@@ -539,6 +539,8 @@ async def _ingest_item(
     ):
         # Stock the owner chose not to list from this shop (used, open box).
         return "filed under a skipped category"
+    if adapter.skip_titles and normalize_category_name(raw.title or "") in adapter.skip_titles:
+        return "a skipped title"
     # A category holding more than its majority kind may carry title rules for
     # the rest (the crosswalk's `title_rules`): a fact about the shop, refined
     # by the title only within that one category.

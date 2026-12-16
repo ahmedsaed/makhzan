@@ -53,6 +53,13 @@ TAXONOMY: list[tuple[str, str, str, str | None]] = [
     ("monitor-accessories", "Monitor Arms & Accessories", "حوامل وإكسسوارات الشاشات", "displays"),
     # Peripherals
     ("keyboards", "Keyboards", "لوحات المفاتيح", "peripherals"),
+    # Keycaps, switches, stabilizers, pullers and wrist rests (owner, 2026-12-16).
+    (
+        "keyboard-parts",
+        "Keyboard Parts & Accessories",
+        "قطع وإكسسوارات لوحات المفاتيح",
+        "peripherals",
+    ),
     ("mice", "Mice", "الماوس", "peripherals"),
     ("mouse-pads", "Mouse Pads", "ماوس باد", "peripherals"),
     ("headsets", "Headsets & Earphones", "السماعات", "peripherals"),

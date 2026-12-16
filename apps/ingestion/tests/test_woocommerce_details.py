@@ -262,3 +262,31 @@ def test_videos_in_the_description_are_kept_once_each():
 
 def test_no_videos_no_key():
     assert "videos" not in _woo()._to_raw(_plain_product(), "in stock").raw
+
+
+def test_a_build_with_no_category_is_filed_by_its_type():
+    shop = WooCommerceAdapter(
+        "pc-shop",
+        "https://shop.example",
+        SupplierInfo(slug="pc-shop", name="PC Shop"),
+        categories={"PC Builds": ("computer-hardware", "desktops")},
+        type_categories={"composite": "PC Builds"},
+    )
+
+    def filed(**product):
+        return shop.category_for(shop._to_raw({**_plain_product(), **product}, "in stock"))
+
+    assert filed(type="composite", categories=[]) == ("computer-hardware", "desktops")
+    assert filed(type="simple", categories=[]) is None
+    # The shop's own category is never overridden.
+    assert filed(type="composite", categories=[{"name": "Monitors"}]) is None
+
+
+def test_type_categories_must_map_names():
+    with pytest.raises(ValueError, match="type_categories"):
+        WooCommerceAdapter(
+            "pc-shop",
+            "https://shop.example",
+            SupplierInfo(slug="pc-shop", name="PC Shop"),
+            type_categories=["composite"],
+        )

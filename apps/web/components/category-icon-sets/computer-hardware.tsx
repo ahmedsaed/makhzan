@@ -302,6 +302,18 @@ export const COMPUTER_HARDWARE_ICONS: Record<string, Glyph> = {
       </>
     ),
   },
+  "computer-hardware:keyboard-parts": {
+    label: "Keyboard Parts & Accessories",
+    kind: "category",
+    body: (
+      <>
+        <rect x="2.5" y="3" width="19" height="18" rx="3" />
+        <rect x="6" y="5" width="12" height="11.5" rx="2" />
+        <path d="M9.8 13.2 12 8l2.2 5.2M10.6 11.5h2.8" />
+        <path d="M3.4 20.1 6.6 15.9M20.6 20.1l-3.2-4.2" />
+      </>
+    ),
+  },
   "computer-hardware:mice": {
     label: "Mice",
     kind: "category",

@@ -883,6 +883,31 @@ def test_skip_categories_and_placeholder_prices_are_set_from_config():
     assert plain.skip_categories == frozenset() and plain.placeholder_prices == frozenset()
 
 
+async def test_a_skipped_title_is_never_stored(clock):
+    shop = _PricedShop({"new": ("10 EGP", "Laptops"), "used": ("20 EGP", "Laptops")})
+    await run_source(shop.source_id, shop)
+    title = (await _listings())["used"].title_en
+    other = _PricedShop({"new": ("10 EGP", "Laptops"), "used": ("20 EGP", "Laptops")})
+    other.source_id = "skips-titles"
+    other.skip_titles = frozenset({title.lower()})
+    await run_source(other.source_id, other)
+    async with SessionLocal() as session:
+        stored = set(
+            await session.scalars(
+                select(Listing.external_id).where(Listing.source == "skips-titles")
+            )
+        )
+    assert stored == {"new"}
+
+
+def test_skip_titles_are_folded_and_checked():
+    built = build_adapter(_row("odoo", skip_titles=["Solid  PC Builder"]))
+    assert built.skip_titles == frozenset({"solid pc builder"})
+    assert build_adapter(_row("odoo")).skip_titles == frozenset()
+    with pytest.raises(ValueError, match="skip_titles"):
+        build_adapter(_row("odoo", skip_titles="Solid PC Builder"))
+
+
 @pytest.mark.parametrize("adapter", ["odoo", "wix"])
 def test_skip_categories_is_refused_where_a_pass_carries_no_category(adapter):
     """Odoo's whole-shop pass and Wix's merchandising galleries name no category,
