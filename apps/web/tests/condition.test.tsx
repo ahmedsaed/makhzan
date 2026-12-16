@@ -1,6 +1,6 @@
 /**
- * A product's condition (lib/condition.ts): every one shown unless the URL asks for one,
- * picked in the filters panel, and a badge on anything not new.
+ * A product's condition (lib/condition.ts): every one shown unless the URL names some,
+ * ticked in the filters panel, and a badge on anything not new.
  */
 import "@testing-library/jest-dom/vitest";
 import { render } from "@testing-library/react";
@@ -10,7 +10,7 @@ import { ConditionBadge } from "@/components/condition-badge";
 import { FiltersPanel } from "@/components/filters-panel";
 import { ResultCard, ResultRow } from "@/components/result";
 import type { SearchHit, SearchResponse } from "@/lib/api";
-import { conditionBadge, parseCondition } from "@/lib/condition";
+import { conditionBadge, parseConditions } from "@/lib/condition";
 import { filtersInForce, normalizeSearch } from "@/lib/filters";
 import { apiParams, conditionCounts, parseResultsQuery } from "@/lib/results-query";
 
@@ -39,37 +39,44 @@ function response(facets: Record<string, Record<string, number>>): SearchRespons
   return { query: "", identifier_query: false, total: 1, limit: 1, offset: 0, hits: [], facets };
 }
 
+const EVERY = ["new", "used", "refurbished", "open_box"];
+
 describe("the URL's condition", () => {
-  it("is every one unless it names one", () => {
-    expect(parseCondition(undefined)).toBe("all");
-    expect(parseCondition("new")).toBe("new");
-    expect(parseCondition("USED")).toBe("used");
-    expect(parseCondition("all")).toBe("all");
-    expect(parseCondition("open_box")).toBe("open_box");
-    expect(parseCondition("second-hand")).toBe("all");
+  it("is every one unless it names some", () => {
+    expect(parseConditions(undefined)).toEqual(EVERY);
+    expect(parseConditions("all")).toEqual(EVERY);
+    expect(parseConditions("second-hand")).toEqual(EVERY);
+    expect(parseConditions("new")).toEqual(["new"]);
+    expect(parseConditions("USED,new")).toEqual(["new", "used"]);
+    // The panel's boxes without JavaScript: one value each.
+    expect(parseConditions(["open_box", "used"])).toEqual(["used", "open_box"]);
   });
 
   it("is always sent to the API", () => {
     expect(apiParams(parseResultsQuery({ q: "rtx" })).condition).toBe("all");
-    expect(apiParams(parseResultsQuery({ q: "rtx", condition: "new" })).condition).toBe("new");
+    expect(apiParams(parseResultsQuery({ q: "rtx", condition: "new,used" })).condition).toBe(
+      "new,used",
+    );
   });
 
-  it("counts as a filter in force when one is picked", () => {
+  it("counts as one filter in force when any is left out", () => {
     expect(filtersInForce(parseResultsQuery({ q: "rtx" }))).toBe(0);
     expect(filtersInForce(parseResultsQuery({ q: "rtx", condition: "all" }))).toBe(0);
-    expect(filtersInForce(parseResultsQuery({ q: "rtx", condition: "new" }))).toBe(1);
+    expect(filtersInForce(parseResultsQuery({ q: "rtx", condition: "new,used" }))).toBe(1);
     expect(filtersInForce(parseResultsQuery({ q: "rtx", condition: "used" }))).toBe(1);
   });
 
-  it("is written only when one is picked", () => {
-    const tidy = (condition: string) =>
+  it("is written as one list, only when a box is unticked", () => {
+    const tidy = (...ticked: string[]) =>
       normalizeSearch([
         ["q", "rtx"],
-        ["condition", condition],
-      ]).toString();
-    expect(tidy("all")).toBe("q=rtx");
-    expect(tidy("new")).toBe("q=rtx&condition=new");
-    expect(tidy("used")).toBe("q=rtx&condition=used");
+        ...ticked.map((value): [string, string] => ["condition", value]),
+      ]).get("condition");
+    expect(tidy(...EVERY)).toBeNull();
+    expect(tidy()).toBeNull();
+    expect(tidy("all")).toBeNull();
+    expect(tidy("used")).toBe("used");
+    expect(tidy("new", "open_box")).toBe("new,open_box");
   });
 });
 
@@ -81,7 +88,6 @@ describe("how many each condition would list", () => {
       condition: { new: 10, used: 3, open_box: 1 },
     });
     expect(conditionCounts({ allConditions })).toEqual({
-      all: 16,
       new: 12,
       used: 3,
       refurbished: 0,
@@ -100,25 +106,25 @@ describe("the panel's Condition rows", () => {
       <FiltersPanel
         query={parseResultsQuery(raw)}
         context={{ taxonomy: null, pill: "Search" }}
-        conditions={{ all: 16, new: 12, used: 3, refurbished: 0, open_box: 1 }}
+        conditions={{ new: 12, used: 3, refurbished: 0, open_box: 1 }}
       />,
     );
     const section = container.querySelector("[data-filter-section=condition]")!;
     return {
       text: [...section.querySelectorAll("label")].map((row) => row.textContent),
-      picked: section.querySelector<HTMLInputElement>("input:checked")?.value,
+      ticked: [...section.querySelectorAll<HTMLInputElement>("input:checked")].map((i) => i.value),
     };
   };
 
-  it("lists every condition, all of them picked by default", () => {
+  it("lists every condition with its count, all ticked by default", () => {
     expect(rows({ q: "rtx" })).toEqual({
-      text: ["Any condition16", "New12", "Used3", "Refurbished0", "Open box1"],
-      picked: "all",
+      text: ["New12", "Used3", "Refurbished0", "Open box1"],
+      ticked: EVERY,
     });
   });
 
-  it("picks the one the URL asks for", () => {
-    expect(rows({ q: "rtx", condition: "used" }).picked).toBe("used");
+  it("ticks only the ones the URL names", () => {
+    expect(rows({ q: "rtx", condition: "used,open_box" }).ticked).toEqual(["used", "open_box"]);
   });
 });
 

@@ -153,7 +153,7 @@ FILTERABLE_ATTRIBUTES = [
     "domain",
     "in_stock",
     # New, used, refurbished or open box (makhzan_schemas.condition). Search
-    # shows every condition unless asked for one (`condition_filter`).
+    # shows every condition unless asked for some (`condition_filter`).
     "condition",
     "currency",
     "min_price",
@@ -232,18 +232,22 @@ def looks_like_identifier(query: str) -> bool:
 
 
 def condition_filter(condition: str | None) -> str | None:
-    """The Meilisearch filter for a search's `condition`: that one only, or None
-    for every condition ("all", the default, or unset).
+    """The Meilisearch filter for a search's `condition`: the conditions to show,
+    comma-separated ("new,used"), or None for every one ("all", the default, or
+    unset).
 
-    New is written as "none of the others" rather than `condition = "new"`: a
+    When new is among them it is written as "none of the ones left out": a
     document indexed before conditions existed has no `condition`, and is new.
     """
     if condition in (None, ALL):
         return None
-    if condition == Condition.NEW:
-        others = ", ".join(f'"{c.value}"' for c in NOT_NEW)
-        return f"condition NOT IN [{others}]"
-    return f'condition = "{Condition(condition).value}"'
+    shown = {Condition(value) for value in condition.split(",")}
+    new = Condition.NEW in shown
+    named = [c for c in NOT_NEW if (c in shown) != new]
+    if not named:
+        return None
+    values = ", ".join(f'"{c.value}"' for c in named)
+    return f"condition {'NOT IN' if new else 'IN'} [{values}]"
 
 
 def category_ref(domain: str | None, slug: str | None) -> str | None:

@@ -67,6 +67,10 @@ export function FiltersPopover({
     let submitted = false;
     const onSubmit = () => {
       submitted = true;
+      // No condition ticked means every one, so the boxes say so: the address
+      // may not change, and then nothing redraws them.
+      const boxes = [...element.querySelectorAll<HTMLInputElement>("input[name=condition]")];
+      if (!boxes.some((box) => box.checked)) for (const box of boxes) box.checked = true;
     };
 
     const onToggle = (event: Event) => {

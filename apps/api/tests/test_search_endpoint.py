@@ -281,7 +281,7 @@ async def test_a_shop_that_is_not_a_slug_is_rejected(client, backend, shop):
     assert backend.calls == []
 
 
-@pytest.mark.parametrize("condition", ["new", "used", "refurbished", "open_box", "all"])
+@pytest.mark.parametrize("condition", ["new", "used", "refurbished", "open_box", "all", "new,used"])
 async def test_a_condition_is_forwarded_and_reported(client, backend, condition):
     body = (await client.get(f"/search?condition={condition}")).json()
 
@@ -289,15 +289,18 @@ async def test_a_condition_is_forwarded_and_reported(client, backend, condition)
     assert body["condition"] == condition
 
 
-@pytest.mark.parametrize("condition", ["second-hand", "NEW", "new,used", ""])
+@pytest.mark.parametrize("condition", ["second-hand", "NEW", "new,", "new,all", ""])
 async def test_an_unknown_condition_is_refused(client, backend, condition):
     assert (await client.get(f"/search?condition={condition}")).status_code == 422
 
 
-def test_each_condition_filters_to_itself_and_all_filters_nothing():
+def test_the_conditions_named_are_shown_and_all_filters_nothing():
     from makhzan_schemas.search import condition_filter
 
     assert condition_filter("all") is None and condition_filter(None) is None
     # A document indexed before conditions existed has none, and is new.
     assert condition_filter("new") == 'condition NOT IN ["used", "refurbished", "open_box"]'
-    assert condition_filter("used") == 'condition = "used"'
+    assert condition_filter("new,used") == 'condition NOT IN ["refurbished", "open_box"]'
+    assert condition_filter("used") == 'condition IN ["used"]'
+    assert condition_filter("open_box,used") == 'condition IN ["used", "open_box"]'
+    assert condition_filter("new,used,refurbished,open_box") is None

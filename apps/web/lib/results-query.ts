@@ -21,9 +21,9 @@
  *                  everything. `hide` asks for the filter where the page's
  *                  own default is to show them: a stale shop's own page,
  *                  which shows its products anyway (see `parseResultsQuery`).
- *   condition      absent (or `all`) → every condition; `new`, `used`,
- *                  `refurbished` or `open_box` → that one only
- *                  (lib/condition.ts). A product's offers share one.
+ *   condition      absent (or `all`) → every condition; else the ones to show,
+ *                  comma-separated, of `new`, `used`, `refurbished` and
+ *                  `open_box` (lib/condition.ts). A product's offers share one.
  *   min_suppliers  `2` → sold by 2+ shops (2..50, the API's cap)
  *   min_price, max_price   EGP, on the product's cheapest offer
  *   sort           price:asc | supplier_count:desc | last_verified_at:desc
@@ -32,8 +32,14 @@
  * Unknown or malformed values are dropped rather than passed on, so a mangled
  * link shows results instead of an API error.
  */
-import { searchProducts, type Facets, type SearchParams, type SearchResponse } from "@/lib/api";
-import { ALL_CONDITIONS, parseCondition, type ConditionFilter } from "@/lib/condition";
+import {
+  searchProducts,
+  type Condition,
+  type Facets,
+  type SearchParams,
+  type SearchResponse,
+} from "@/lib/api";
+import { ALL_CONDITIONS, conditionParam, everyCondition, parseConditions } from "@/lib/condition";
 import { formatCount, plural } from "@/lib/format";
 import { currentCategory } from "@/lib/redirects";
 import { withParams } from "@/lib/routes";
@@ -99,8 +105,8 @@ export type ResultsQuery = {
   /** What a URL without `stale` means on this page, so a link can toggle the
    *  filter by adding or removing the parameter rather than pinning it. */
   freshByDefault: boolean;
-  /** "all" unless the URL asks for one condition. */
-  condition: ConditionFilter;
+  /** The conditions shown: every one unless the URL names some. */
+  conditions: readonly Condition[];
   minSuppliers?: number;
   minPrice?: number;
   maxPrice?: number;
@@ -159,7 +165,7 @@ export function parseResultsQuery(
     inStockOnly: stock !== SHOW_ALL_STOCK && stock !== "false",
     freshOnly: stale === SHOW_STALE ? false : stale === HIDE_STALE ? true : freshByDefault,
     freshByDefault,
-    condition: parseCondition(one(raw.condition)),
+    conditions: parseConditions(raw.condition),
     minSuppliers:
       Number.isFinite(minSuppliers) && minSuppliers > 1
         ? Math.min(minSuppliers, MAX_MIN_SUPPLIERS)
@@ -181,7 +187,7 @@ export function apiParams(query: ResultsQuery): SearchParams {
     shop: query.shop,
     inStock: query.inStockOnly,
     fresh: query.freshOnly,
-    condition: query.condition,
+    condition: conditionParam(query.conditions),
     minSuppliers: query.minSuppliers,
     minPrice: query.minPrice,
     maxPrice: query.maxPrice,
@@ -207,8 +213,8 @@ export type ResultsData = {
    *  place already. */
   wide: SearchResponse | null;
   /** The same search in every condition: its `condition` facet is every count
-   *  the panel's Condition rows show. The main search when no condition is
-   *  picked. */
+   *  the panel's Condition rows show. The main search when none is left
+   *  out. */
   allConditions?: SearchResponse | null;
 };
 
@@ -244,9 +250,9 @@ export async function fetchResults(query: ResultsQuery): Promise<ResultsData> {
           () => null,
         )
       : null,
-    // Likewise the Condition rows: with one picked, the main search's facet
-    // holds only that one, and the others must keep their counts.
-    query.condition !== ALL_CONDITIONS
+    // Likewise the Condition rows: with one left out, the main search's facet
+    // has no count for it.
+    !everyCondition(query.conditions)
       ? searchProducts({ ...params, ...countOnly, condition: ALL_CONDITIONS }).catch(() => null)
       : null,
   ]);
@@ -255,7 +261,7 @@ export async function fetchResults(query: ResultsQuery): Promise<ResultsData> {
     unfiltered,
     everything,
     wide: wide ?? result,
-    allConditions: query.condition === ALL_CONDITIONS ? result : allConditions,
+    allConditions: everyCondition(query.conditions) ? result : allConditions,
   };
 }
 
@@ -327,13 +333,13 @@ export function hiddenCounts(query: ResultsQuery, data: ResultsData): HiddenCoun
  */
 export function conditionCounts(
   data: Pick<ResultsData, "allConditions">,
-): Record<ConditionFilter, number> | null {
+): Record<Condition, number> | null {
   const facet = data.allConditions?.facets?.condition;
   if (!facet) return null;
   const total = facetTotal(data.allConditions);
   const { used = 0, refurbished = 0, open_box = 0 } = facet;
   const rest = Math.max(0, total - used - refurbished - open_box);
-  return { [ALL_CONDITIONS]: total, new: rest, used, refurbished, open_box };
+  return { new: rest, used, refurbished, open_box };
 }
 
 /** The hrefs every results page needs, built from the current URL so anything

@@ -115,7 +115,7 @@ def search_products(
         filters.append(f"domain = {_quoted(domain)}")
     if in_stock:
         filters.append("in_stock = true")
-    # One condition only. Unset, or "all" (the endpoint's and the MCP tool's
+    # Only the conditions named. Unset, or "all" (the endpoint's and the MCP tool's
     # default), filters nothing: a product's offers share one condition
     # (makhzan_schemas.condition), so a used price is never a new product's.
     if (by_condition := condition_filter(condition)) is not None:

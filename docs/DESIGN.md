@@ -445,8 +445,9 @@ the rows above it show). A row left with fewer than four cards is not shown.
   `badge` colours) under the title in result rows and cards, under the product page's
   title, and beside the shop on each offer row. Nothing marks a new one. Search shows
   every condition by default (owner, 2026-12-16); the filters panel's "Condition" section
-  is one choice, "Any condition", New, Used, Refurbished or Open box, each with how many
-  products it would list, all five always shown. English only (C4); the Arabic labels wait in
+  has a checkbox each for New, Used, Refurbished and Open box, all ticked and all always
+  shown, each with how many products it adds; unticking one leaves it out, and none
+  ticked reads as all. English only (C4); the Arabic labels wait in
   `makhzan_schemas.condition.LABELS`.
 - **Matched by AI.** An offer AI matching put into the product (the API's per-offer
   `matched_by: "ai"`, `ai_matched_count` on the product) carries a neutral pill (the

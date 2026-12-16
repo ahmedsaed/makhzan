@@ -63,7 +63,7 @@ describe("parseResultsQuery", () => {
       inStockOnly: true,
       freshOnly: true,
       freshByDefault: true,
-      condition: "all",
+      conditions: ["new", "used", "refurbished", "open_box"],
       minSuppliers: undefined,
       minPrice: undefined,
       maxPrice: undefined,

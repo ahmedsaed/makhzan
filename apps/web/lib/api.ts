@@ -355,8 +355,9 @@ export type SearchParams = {
   inStock?: boolean;
   /** Only products with an offer checked within STALE_AFTER_DAYS (C2b). */
   fresh?: boolean;
-  /** "all" (the API's default when absent), or one condition. */
-  condition?: Condition | "all";
+  /** "all" (the API's default when absent), or a comma-separated list
+   *  (lib/condition.ts, `conditionParam`). */
+  condition?: string;
   minPrice?: number;
   maxPrice?: number;
   minSuppliers?: number;

@@ -57,9 +57,10 @@ This file starts at `1.0.0`. Everything before it is in the git history and
 ### Changed
 
 - **Search shows used, refurbished and open-box products beside new ones, and the filters
-  panel lets you pick one** (owner, 2026-12-16). "Condition" lists every condition with how
-  many products it would show; until now it was a "New only" box, ticked by default. The
-  API's and the MCP server's `condition` default to `all` to match.
+  panel lets you leave any of them out** (owner, 2026-12-16). "Condition" has a checkbox per
+  condition, all ticked, with how many products each adds; until now it was a "New only"
+  box, ticked by default. The API's and the MCP server's `condition` default to `all` to
+  match, and the API takes several, comma-separated.
 - **Every shop in a product's offers has a tab under "What the shops say"** (owner,
   2026-12-16). A shop that gave no description or specs says so in one line; until now it
   was left out, which looked like a mistake. The page still opens on a tab with something

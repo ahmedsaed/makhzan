@@ -3,7 +3,7 @@ import { Link } from "@/components/link";
 import { ResultList, ViewToggle } from "@/components/result-list";
 import { SortSelect } from "@/components/sort-select";
 import type { SearchResponse } from "@/lib/api";
-import { ALL_CONDITIONS } from "@/lib/condition";
+import { everyCondition } from "@/lib/condition";
 import { formatCount, plural } from "@/lib/format";
 import {
   PAGE_SIZE,
@@ -342,7 +342,7 @@ function NoResults({
   if (query.minSuppliers) {
     removals.push({ label: "Remove “2+ shops”", href: links.clear("min_suppliers") });
   }
-  if (query.condition !== ALL_CONDITIONS) {
+  if (!everyCondition(query.conditions)) {
     removals.push({ label: "Any condition", href: links.clear("condition") });
   }
   if (query.category && removable("category")) {

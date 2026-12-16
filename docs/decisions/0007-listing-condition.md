@@ -33,7 +33,7 @@ shop files used stock under its own category, and it hides the stock rather than
    generated as a candidate. A product's condition is its listings'.
 4. **Search shows every condition by default**, on the website, over REST and over MCP
    (changed 2026-12-16, below). The filters panel lists every condition with its count, and
-   `condition=new` (or `used`, `refurbished`, `open_box`) shows only that one. Similar
+   `condition=new,used` shows only the ones named (MCP takes one). Similar
    products keep to the product's condition, and the home page shows only new products.
 5. **Anything not new carries a badge** ("Used", "Refurbished", "Open box") under the title
    in result rows and cards, on the product page and on each offer row. The API and MCP
@@ -54,8 +54,8 @@ the same item is also sold used. An "also available used" link is a follow-up.
 The first version showed new products only, with a "N more used" link, so that a used price
 would not lead a sort by price. The owner changed it on 2026-12-16: some visitors look for
 used stock, and the panel's single "New only" box never said that used was there to pick.
-Nothing is hidden now: used stock carries its badge in the results, and one choice in the
-panel leaves only new. The accepted cost is that a used item can lead a sort by price.
+Nothing is hidden now: used stock carries its badge in the results, and unticking
+it in the panel leaves it out. The accepted cost is that a used item can lead a sort by price.
 
 ## The built-in title words: only where a shop opts in
 

@@ -4,7 +4,7 @@ import { FiltersPill } from "@/components/filters-pill";
 import { FiltersPopover } from "@/components/filters-popover";
 import { PlaceTree } from "@/components/place-tree";
 import { TREE_LABEL } from "@/components/tree-rows";
-import type { Category, SearchResponse } from "@/lib/api";
+import type { Category, Condition, SearchResponse } from "@/lib/api";
 import {
   FILTERS_ID,
   IN_STOCK_ON,
@@ -13,12 +13,7 @@ import {
   placeOf,
   type OwnPlace,
 } from "@/lib/filters";
-import {
-  ALL_CONDITIONS,
-  CONDITIONS,
-  CONDITION_LABELS,
-  type ConditionFilter,
-} from "@/lib/condition";
+import { CONDITIONS, CONDITION_LABELS } from "@/lib/condition";
 import { formatCount } from "@/lib/format";
 import { STALE_AFTER_DAYS } from "@/lib/freshness";
 import { placeTree } from "@/lib/place-tree";
@@ -52,7 +47,7 @@ const TITLE_ID = "filters-title";
  * the funnel button at the end of the header's search field and, on a phone,
  * by the floating "{place} · Filters" pill: "Searching in" (the shop, when
  * the search is narrowed to one; unticking widens), Availability (In stock,
- * Checked recently), Condition (all of them, or one), Shops (2+ shops), Price,
+ * Checked recently), Condition (a box each, all ticked; none ticked reads as all), Shops (2+ shops), Price,
  * and the category tree (components/place-tree.tsx), the same on every page that lists products.
  * Nothing applies until Show results, or until the panel is closed with
  * something changed (components/filters-popover.tsx).
@@ -86,7 +81,7 @@ export function FiltersPanel({
   query: ResultsQuery;
   context: PanelContext;
   wide?: SearchResponse | null;
-  conditions?: Record<ConditionFilter, number> | null;
+  conditions?: Record<Condition, number> | null;
 }) {
   const { taxonomy, own = {}, shopName, pill } = context;
   const picked = placeOf(query);
@@ -163,16 +158,16 @@ export function FiltersPanel({
             </Section>
 
             <Section legend="Condition" data-filter-section="condition">
-              {([ALL_CONDITIONS, ...CONDITIONS] as const).map((condition) => (
-                <RadioRow
+              {CONDITIONS.map((condition) => (
+                <CheckRow
                   key={condition}
                   name="condition"
                   value={condition}
-                  checked={query.condition === condition}
-                  count={conditions?.[condition]}
+                  checked={query.conditions.includes(condition)}
+                  hint={conditions ? formatCount(conditions[condition]) : undefined}
                 >
-                  {condition === ALL_CONDITIONS ? "Any condition" : CONDITION_LABELS[condition]}
-                </RadioRow>
+                  {CONDITION_LABELS[condition]}
+                </CheckRow>
               ))}
             </Section>
 
@@ -270,37 +265,6 @@ function CheckRow({
       />
       <span className="min-w-0 flex-1 leading-snug">{children}</span>
       {hint && <span className={HINT}>{hint}</span>}
-    </label>
-  );
-}
-
-/** One choice of a group where exactly one is picked, with how many products
- *  picking it would list. */
-function RadioRow({
-  name,
-  value,
-  checked,
-  count,
-  children,
-}: {
-  name: string;
-  value: string;
-  checked: boolean;
-  count?: number;
-  children: React.ReactNode;
-}) {
-  return (
-    <label className={ROW}>
-      <input
-        type="radio"
-        form={SEARCH_FORM_ID}
-        name={name}
-        value={value}
-        defaultChecked={checked}
-        className={BOX}
-      />
-      <span className="min-w-0 flex-1 leading-snug">{children}</span>
-      {count !== undefined && <span className={cn(HINT, "tabular")}>{formatCount(count)}</span>}
     </label>
   );
 }
