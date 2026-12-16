@@ -241,7 +241,7 @@ export function offerDetails(offer: Offer): ShopDetails | null {
   return { offer, shopName: offer.supplier?.name ?? "the shop", specs, datasheets, videos };
 }
 
-/** What one shop wrote about a product: the "From:" tabs on the product page. */
+/** One shop's "What the shops say" tab: what it wrote about the product, if anything. */
 export type DetailSource = {
   offer: Offer;
   /** The tab: the shop's name, numbered when one shop has several offers. */
@@ -250,21 +250,49 @@ export type DetailSource = {
   details: ShopDetails | null;
 };
 
-/** Most "From:" tabs; more than this many shops describing one part is unheard of. */
-export const MAX_DETAIL_SOURCES = 8;
+/** Most tabs: the most shops on one product was 8 on 2026-12-16. */
+export const MAX_DETAIL_SOURCES = 12;
+
+/** Whether a tab has nothing from its shop, and says so instead. */
+export function isBlankSource(source: DetailSource): boolean {
+  return !source.description && !source.details;
+}
 
 /**
- * Every offer whose shop wrote something (a description, specs, datasheets or videos),
- * richest first, so the page opens on the most informative one. Offers whose
- * shop wrote nothing get no tab: an empty tab is an empty section (rule C4).
- * Ties keep the offers' own order, cheapest in stock first.
+ * The offers whose listings the tabs read: every shop's first, then the rest,
+ * so a shop's second offer never takes another shop's place.
+ */
+export function detailOffers(offers: Offer[]): Offer[] {
+  const seen = new Set<string>();
+  const firsts: Offer[] = [];
+  const rest: Offer[] = [];
+  for (const offer of orderOffers(offers)) {
+    const slug = offer.supplier?.slug;
+    if (slug && !seen.has(slug)) {
+      seen.add(slug);
+      firsts.push(offer);
+    } else rest.push(offer);
+  }
+  return [...firsts, ...rest].slice(0, MAX_DETAIL_SOURCES);
+}
+
+/**
+ * The tabs: every offer whose shop wrote something (a description, specs,
+ * datasheets or videos), richest first, then one for each other shop, which
+ * says it gave nothing (owner, 2026-12-16: a shop in the offers and not here
+ * looked like a mistake). Empty when no shop wrote anything: no section then
+ * (rule C4). Ties keep the offers' own order, cheapest in stock first.
+ *
+ * `descriptions` has a null for a listing read and found without one. A listing
+ * missing from it could not be read, so its shop is never said to have none.
  */
 export function detailSources(
   offers: Offer[],
   descriptions: ReadonlyMap<string, string | null>,
 ): DetailSource[] {
-  const ordered = orderOffers(offers);
-  const sources = ordered
+  const read = new Set(detailOffers(offers).map((offer) => offer.id));
+  const scored = orderOffers(offers)
+    .filter((offer) => read.has(offer.id))
     .map((offer, index) => {
       const description = descriptions.get(offer.id)?.trim() || null;
       const details = offerDetails(offer);
@@ -275,9 +303,17 @@ export function detailSources(
         2 * (details?.videos.length ?? 0);
       return { offer, description, details, score, index };
     })
-    .filter((source) => source.score > 0)
-    .sort((a, b) => b.score - a.score || a.index - b.index)
-    .slice(0, MAX_DETAIL_SOURCES);
+    .sort((a, b) => b.score - a.score || a.index - b.index);
+  const written = scored.filter((source) => source.score > 0);
+  if (written.length === 0) return [];
+  const shown = new Set(written.map((source) => source.offer.supplier?.slug));
+  const blank = scored.filter(({ offer, score }) => {
+    const slug = offer.supplier?.slug;
+    if (score > 0 || !slug || shown.has(slug) || !descriptions.has(offer.id)) return false;
+    shown.add(slug);
+    return true;
+  });
+  const sources = [...written, ...blank];
 
   const names = sources.map((source) => source.offer.supplier?.name ?? "Unknown shop");
   const seen = new Map<string, number>();

@@ -258,7 +258,9 @@ test.describe("picking a shop", () => {
     await expect(page).toHaveURL(/\?shop=nile-parts$/);
   });
 
-  test("a shop with no photo and no tab keeps the photo and the open tab", async ({ page }) => {
+  test("a shop with no photo and no details keeps the photo, and its tab says so", async ({
+    page,
+  }) => {
     await page.goto(URL);
     await row(page, "o-ai-volt")
       .getByRole("link", { name: /^Volt Corner: show this listing/ })
@@ -270,7 +272,10 @@ test.describe("picking a shop", () => {
     await expect(page.locator("h1")).toHaveText(
       "TB6600 Stepper Motor Driver Controller 4.0A 42VDC",
     );
-    await expect(tab(page, /^Volt Corner/)).toBeChecked();
+    await expect(tab(page, /^Delta Bench/)).toBeChecked();
+    await expect(page.locator("[data-details-missing]:visible")).toHaveText(
+      "No details from Delta Bench yet.",
+    );
     expect(await galleryIndex(page)).toBe(3);
     await expect(primary(page)).toHaveText("EGP 425 at Delta Bench");
   });

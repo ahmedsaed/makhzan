@@ -369,9 +369,13 @@ the rows above it show). A row left with fewer than four cards is not shown.
   (faded at the edge with more beyond), 44px tall on phones, a hairline under the
   strip, the selected tab in `ink` with a 2px `action` underline and the rest in
   `ink-2`. The tabs are a radio group (one tab stop, arrow keys between shops) and work
-  without JavaScript. With one shop there is no strip. A shop that wrote nothing gets
-  no tab; absent data means no section, never an empty one. With several offers the
-  open tab is the picked shop's (the shop view, below); choosing a tab picks its shop.
+  without JavaScript. With one shop there is no strip. Every
+  shop in the offers has a tab (owner, 2026-12-16): one that gave nothing comes after
+  the rest and its panel reads "No details from Shop A yet."; one with specs but no
+  description reads "No description from Shop A yet." in the description's place. When
+  no shop gave anything there is no section. With several offers the open tab is the
+  picked shop's (the shop view, below), except that a plain load opens the richest tab
+  rather than one with nothing in it; choosing a tab picks its shop.
 - The description is clamped to 25 lines (CSS `line-clamp`), faded at the cut, with
   **Read more** and **Show less** in a `<details>`, so it works without JavaScript.
   Whether a text is long is decided on the server, by estimated lines (paragraphs
@@ -409,8 +413,8 @@ the rows above it show). A row left with fewer than four cards is not shown.
   h1 to that shop's own listing title (no chip, no subtitle), moves the gallery to that
   shop's first photo (the phone's thumbnail too; a shop with none keeps the photo
   shown), rings its row (an inset 2px `link` ring on the `ground` fill, "Showing this
-  listing" in place of View listing), opens its tab (a shop that wrote nothing has no
-  tab, and the open one stays), and points the primary button and the bottom bar at it:
+  listing" in place of View listing), opens its tab (which says so when the
+  shop gave no details), and points the primary button and the bottom bar at it:
   "EGP 410 at Volt Corner", or "View at {shop}" when it has no price of one or is out
   of stock; one with no link out leaves them on the cheapest. A folded row opens its
   fold. The facts line, part number, summary, history and contacts stay the product's.
@@ -844,7 +848,7 @@ Each is meant to be checked by a test.
 - **C2** Out of stock is hidden by default; when anything is hidden the page says how many and offers to show them.
 - **C2b** Stale (last checked more than 45 days ago: F2's warn tier, `STALE_AFTER_DAYS` in `apps/web/lib/freshness.ts` and `makhzan_schemas/freshness.py`) is hidden by default too, in results (`?stale=all` shows it) and folded on a product page. When anything is hidden the page says how many and offers to show them. A product is fresh when any of its offers is. A direct link always works: a product whose offers are all stale still renders, with the warning, and a stale shop's own page shows its products.
 - **C3** No per-unit price is implied beyond what a shop states. Prices are compared by the price of one, as every shop publishes it. Wherever a price of one comes from an offer with a minimum order, the minimum with its total stands beside it ("EGP 0.15 each · min. 10 (EGP 1.50)": box, row, summary, button, bottom bar), and a range reads "each" as soon as any offer in it has a minimum; quantity prices say "each" in their own table. Ranges read "EGP 260 – 400". Prices are the current price only: no struck-through "before" prices, no discount badges, no "save x%" on quantity prices (some shops' before prices are standing markups). A product or offer without a price reads "Price on request", never EGP 0 or "free".
-- **C4** Specs and datasheets appear only when the shop provides them, with their source; never an empty or placeholder table. No brand filter, no Arabic interface text.
+- **C4** Specs and datasheets appear only when the shop provides them, with their source; never an empty or placeholder table. A shop with none, beside others that have some, says so in one line. No brand filter, no Arabic interface text.
 
 **Freshness**
 - **F1** Every price shows when it was last checked, relative ("checked 12 days ago").

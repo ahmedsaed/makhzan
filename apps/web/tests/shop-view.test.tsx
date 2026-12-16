@@ -56,6 +56,9 @@ const META: Record<string, PickMeta> = {
   },
 };
 
+/** The cheapest shop's tab, third, has nothing in it. */
+const BLANK_META = { ...META, "o-nile": { ...META["o-nile"], detail: 2, blank: true } };
+
 const LEADS = { "nile-parts": "o-nile", "volt-corner": "o-volt", "delta-bench": "o-delta" };
 
 function Page({ initial = "o-nile", explicit = false }: { initial?: string; explicit?: boolean }) {
@@ -371,5 +374,43 @@ describe("the AI note", () => {
     expect(boxes.every((box) => !(box as HTMLInputElement).checked)).toBe(true);
     expect(within(dialog).getByText(/The ones matched by AI come first\./)).toBeInTheDocument();
     expect(within(dialog).getAllByText("· matched by AI", { exact: false })).toHaveLength(2);
+  });
+});
+
+describe("a shop that gave no details", () => {
+  function Tabs({ explicit }: { explicit: boolean }) {
+    return (
+      <ShopViewProvider
+        initial="o-nile"
+        explicit={explicit}
+        fallback="o-nile"
+        primary="o-nile"
+        meta={BLANK_META}
+        leads={LEADS}
+      >
+        <PickTitle offer="o-volt" slug="volt-corner" shop="Volt Corner">
+          Volt
+        </PickTitle>
+        {["o-volt", "o-delta", "o-nile"].map((id, index) => (
+          <PickerRadio key={id} index={index} offer={id} label={META[id].shop} />
+        ))}
+      </ShopViewProvider>
+    );
+  }
+
+  it("is not the tab a plain load opens, though its offer is the one picked", () => {
+    nav.shop = null;
+    render(<Tabs explicit={false} />);
+    expect(screen.getByRole("radio", { name: "Volt Corner" })).toBeChecked();
+    // Choosing its tab opens it.
+    fireEvent.click(screen.getByRole("radio", { name: "Nile Parts" }));
+    expect(screen.getByRole("radio", { name: "Nile Parts" })).toBeChecked();
+  });
+
+  it("is the tab its own link opens", () => {
+    nav.shop = "nile-parts";
+    render(<Tabs explicit />);
+    expect(screen.getByRole("radio", { name: "Nile Parts" })).toBeChecked();
+    nav.shop = null;
   });
 });

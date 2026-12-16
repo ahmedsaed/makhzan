@@ -57,6 +57,10 @@ This file starts at `1.0.0`. Everything before it is in the git history and
 
 ### Changed
 
+- **Every shop in a product's offers has a tab under "What the shops say"** (owner,
+  2026-12-16). A shop that gave no description or specs says so in one line; until now it
+  was left out, which looked like a mistake. The page still opens on a tab with something
+  in it, unless the visitor picked that shop.
 - **The admin's AI page is laid out per department, and shows what is being scored now and
   what comes next** (owner, 2026-12-16). Each department served has its own section: its
   pipelines and stage chains, its decisions with what the last live regroup found of its

@@ -100,8 +100,7 @@ export function photoIndexOf(offer: Offer, offers: Offer[], photos: GalleryPhoto
 
 /**
  * Which "What the shops say" tab an offer opens: its own, else its shop's
- * first. Null for a shop that wrote nothing (it has no tab), and the tab open
- * stays open.
+ * first. Null for an offer with neither, and the tab open stays open.
  */
 export function detailIndexOf(offer: Offer, sources: DetailSource[]): number | null {
   const own = sources.findIndex((source) => source.offer.id === offer.id);

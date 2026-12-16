@@ -35,11 +35,11 @@ import { breadcrumbJsonLd, pageMetadata, productDescription } from "@/lib/metada
 import {
   brandOf,
   categoryTrail,
+  detailOffers,
   detailSources,
   galleryPhotos,
+  isBlankSource,
   jsonLdText,
-  MAX_DETAIL_SOURCES,
-  orderOffers,
   isStaleOffer,
   primaryOffer,
   productJsonLd,
@@ -225,9 +225,9 @@ export default async function ProductPage({
   const shopSlugs = [
     ...new Set(product.offers.flatMap((offer) => (offer.supplier ? [offer.supplier.slug] : []))),
   ];
-  // Descriptions are not part of an offer; each comes from its listing. Capped
-  // like the tabs they feed, and in the offers' own order.
-  const described = orderOffers(product.offers).slice(0, MAX_DETAIL_SOURCES);
+  // Descriptions are not part of an offer; each comes from its listing. Read
+  // for the offers that can have a tab.
+  const described = detailOffers(product.offers);
 
   // Everything but the product itself is garnish: a failure there must not
   // take the page down with it.
@@ -252,11 +252,14 @@ export default async function ProductPage({
       profile ? [[profile.slug, profile.contact?.opening_hours ?? []] as const] : [],
     ),
   );
+  // A listing that could not be read is left out: its shop may have written one.
   const descriptions = new Map(
-    described.map((offer, i) => [
-      offer.id,
-      listings[i]?.description_en || listings[i]?.description_ar || null,
-    ]),
+    described.flatMap((offer, i) => {
+      const listing = listings[i];
+      return listing
+        ? [[offer.id, listing.description_en || listing.description_ar || null] as const]
+        : [];
+    }),
   );
   const sources = detailSources(product.offers, descriptions);
   // With nothing written by any shop, the wide column would hold only the
@@ -293,17 +296,19 @@ export default async function ProductPage({
   // photo and its tab. The h1 is the picked shop's title; <title>, meta,
   // JSON-LD and breadcrumbs above stay the product's.
   const pickMeta: Record<string, PickMeta> = Object.fromEntries(
-    product.offers.map((offer) => [
-      offer.id,
-      {
+    product.offers.map((offer) => {
+      const detail = detailIndexOf(offer, sources);
+      const meta: PickMeta = {
         slug: offer.supplier?.slug ?? null,
         shop: offer.supplier?.name ?? "Unknown shop",
         title: titleOf(offer) || title,
         linkable: Boolean(offer.source_url && offer.supplier),
         photo: photoIndexOf(offer, product.offers, photos),
-        detail: detailIndexOf(offer, sources),
-      },
-    ]),
+        detail,
+        blank: detail !== null && isBlankSource(sources[detail]),
+      };
+      return [offer.id, meta];
+    }),
   );
   // Each shop's lead offer: what `?shop=` picks, so the client can follow a
   // URL the server did not render (Back onto a rewritten `?shop=`).
