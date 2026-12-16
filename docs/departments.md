@@ -304,6 +304,9 @@ send the rest to the leaves below, and what they miss waits for per-listing over
 - DIN-rail supplies and control transformers are `electrical:power-supplies`.
 - Enclosed and open-frame SMPS, adapters, DC-DC converters and inverters are
   `electronics:power-supplies`.
+- Lithium charger and power-bank boards are `electronics:batteries`. A bare IGBT, thyristor
+  or diode module is `electronics:transistors` or `electronics:diodes`, even when a shop
+  calls it a "power module".
 - LED drivers are `electrical:lighting-control-gear`; a UPS is `electrical:ups`.
 
 **Hand tools and soldering**
@@ -316,6 +319,12 @@ send the rest to the leaves below, and what they miss waits for per-listing over
 - Soldering irons, stations, solder and flux are `electronics:soldering` at every shop.
   `tools:welding-tools` keeps pipe-fusion welders; arc, MIG and TIG machines are
   `welding:welding-machines`.
+
+**Impact wrenches (owner, 2026-12-16)**
+
+- A powered impact wrench is a power tool, never a hand wrench. Electric and cordless ones
+  are `tools:drills` ("Drills & Drivers"), with impact drivers; air ones are
+  `tools:air-tools`. Impact sockets are `tools:sockets-drivers`.
 
 **Tool accessories**
 
