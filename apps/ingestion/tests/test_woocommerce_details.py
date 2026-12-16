@@ -10,6 +10,9 @@ The shop here is fictional; its payload is shaped like the real Store API's.
 
 from __future__ import annotations
 
+import base64
+from urllib.parse import quote
+
 import pytest
 from worker.sources.base import SupplierInfo
 from worker.sources.woocommerce import WooCommerceAdapter
@@ -262,3 +265,52 @@ def test_videos_in_the_description_are_kept_once_each():
 
 def test_no_videos_no_key():
     assert "videos" not in _woo()._to_raw(_plain_product(), "in stock").raw
+
+
+def _raw_html(html: str) -> str:
+    """WPBakery's raw HTML element, as the Store API returns it unrendered."""
+    return f"[vc_raw_html css=”]{base64.b64encode(quote(html).encode()).decode()}[/vc_raw_html]"
+
+
+def test_page_builder_tags_are_not_the_shops_words():
+    body = (
+        "<p>[vc_row][vc_column width=”1/2″][vc_column_text css=”” text_larger=”no”]</p>"
+        "<p>A quiet <b>fan</b>.</p><ul><li>Speed: 1200 rpm</li></ul>"
+        "<p>[/vc_column_text][/vc_column][/vc_row]</p>"
+    )
+    item = _woo()._to_raw(_rich_product(description=body), "in stock")
+    assert item.description == "A quiet fan.\n• Speed: 1200 rpm"
+
+
+def test_a_raw_html_element_is_decoded():
+    inner = (
+        "<style>#x { color: red }</style><h2>Overview</h2><p>A 5V fan – مروحة</p>"
+        "<table><tr><td>Bearing</td><td>Sleeve</td></tr></table>"
+        '<a href="https://shop.example/fan.pdf">Datasheet</a>'
+    )
+    body = f"[vc_row][vc_column]{_raw_html(inner)}[/vc_column][/vc_row]"
+    item = _woo()._to_raw(_rich_product(description=body), "in stock")
+    assert item.description == "Overview\nA 5V fan – مروحة\nBearing: Sleeve\nDatasheet"
+    assert item.raw["specs"]["Bearing"] == "Sleeve"
+    assert "https://shop.example/fan.pdf" in [d["url"] for d in item.raw["documents"]]
+
+
+def test_a_toggle_keeps_its_title_and_an_unreadable_element_is_dropped():
+    body = (
+        "[vc_toggle title=”Warranty &amp; returns” open=”true”]One year.[/vc_toggle]"
+        "[vc_raw_html]not base64![/vc_raw_html][vc_raw_js]YWxlcnQ=[/vc_raw_js]"
+    )
+    item = _woo()._to_raw(_rich_product(description=body), "in stock")
+    assert item.description == "Warranty & returns\nOne year."
+
+
+def test_an_empty_page_builder_description_falls_back_to_the_short_one():
+    product = _rich_product(
+        description="[vc_row][vc_column][/vc_column][/vc_row]", short_description="<p>A fan.</p>"
+    )
+    assert _woo()._to_raw(product, "in stock").description == "A fan."
+
+
+def test_square_brackets_the_shop_wrote_are_kept():
+    product = _rich_product(description="<p>Cable [2 m] [pack of 5]</p>")
+    assert _woo()._to_raw(product, "in stock").description == "Cable [2 m] [pack of 5]"
