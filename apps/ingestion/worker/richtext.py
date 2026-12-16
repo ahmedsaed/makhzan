@@ -10,8 +10,11 @@ Everything here works on HTML an adapter already has. Nothing fetches.
 
 from __future__ import annotations
 
+import base64
+import binascii
+import html as htmllib
 import re
-from urllib.parse import parse_qs, urljoin, urlsplit
+from urllib.parse import parse_qs, unquote, urljoin, urlsplit
 
 from selectolax.parser import HTMLParser, Node
 
@@ -134,6 +137,46 @@ def without_sections(html: str | None, headings: list[str] | tuple[str, ...]) ->
     for node in doomed:
         node.decompose()
     return "".join(child.html or "" for child in root.iter(include_text=True))
+
+
+#: WPBakery's "raw HTML" element: its content is HTML, percent-encoded and then base64.
+_RAW_HTML = re.compile(r"\[vc_raw_html\b[^\]]*\](.*?)\[/vc_raw_html\]", re.S | re.I)
+#: The same for a script, which is never text.
+_RAW_JS = re.compile(r"\[vc_raw_js\b[^\]]*\].*?\[/vc_raw_js\]", re.S | re.I)
+#: A collapsible block, whose title is a heading the shop wrote. Its quotes may be
+#: straight, curly or HTML-escaped.
+_TOGGLE = re.compile(
+    r"\[vc_toggle\b[^\]]*?\btitle=(?:[\"”“″]|&#82(?:20|21|43);|&quot;)"
+    r"(.*?)(?:[\"”“″]|&#82(?:20|21|43);|&quot;)[^\]]*\]",
+    re.S | re.I,
+)
+_BUILDER_TAG = re.compile(r"\[/?vc_[a-z0-9_]+\b[^\]]*\]", re.I)
+
+
+def without_page_builder(html: str | None) -> str | None:
+    """`html` without the WPBakery shortcodes ("[vc_row][vc_column]…") around it.
+
+    WordPress renders them on the product page, but the Store API of a shop whose
+    builder is not loaded there returns them as they are stored, so they would be
+    read as the shop's words. Layout tags are dropped and what they hold is kept; a
+    raw HTML element is decoded, since on some products it holds the whole
+    description. One that does not decode is dropped: it is no text either way.
+    """
+    if not html or "[vc_" not in html.lower():
+        return html
+
+    def decoded(match: re.Match) -> str:
+        body = "".join(re.sub(r"<[^>]*>", "", match[1]).split())
+        try:
+            return f"\n{unquote(base64.b64decode(body, validate=True).decode())}\n"
+        except (binascii.Error, UnicodeDecodeError, ValueError):
+            return "\n"
+
+    html = _RAW_HTML.sub(decoded, _RAW_JS.sub("\n", html))
+    html = _TOGGLE.sub(
+        lambda m: f"<h4>{htmllib.escape(htmllib.unescape(m[1]), quote=False)}</h4>", html
+    )
+    return _BUILDER_TAG.sub("\n", html)
 
 
 # --------------------------------------------------------------------------- #
