@@ -248,6 +248,7 @@ def _judges_sets(versions: list[int]) -> list[dict]:
 
 async def test_the_counts_are_the_previous_codes_over_a_mixed_table():
     seen_branches = {"due": 0, "open_job": 0, "dead_job": 0, "no_job": 0, "kept_by_rule": 0}
+    seen_pipelines: set[str] = set()
     for seed in (1, 2, 3):
         async with SessionLocal() as session:
             await session.execute(AiJob.__table__.delete())
@@ -264,17 +265,25 @@ async def test_the_counts_are_the_previous_codes_over_a_mixed_table():
             for judges in _judges_sets(versions):
                 got = await status._rescore_due(session, judges)
                 want = await _reference_rescore_due(session, judges)
+                by_pipeline = got.pop("by_pipeline")
                 assert got == want, (seed, judges)
                 assert list(got) == list(want)  # and in the order status prints them
+                # The per-pipeline counts (the dashboard's departments) add up to them.
+                for key in ("due", "open_job", "dead_job", "no_job"):
+                    assert sum(e[key] for e in by_pipeline.values()) == got[key], key
                 for key, n in got.items():
                     seen_branches[key] += n
+                seen_pipelines.update(name for name, e in by_pipeline.items() if e["due"])
     # The table reaches every branch of the count, or the comparison proves little.
     assert all(seen_branches.values()), seen_branches
+    assert len(seen_pipelines) > 1, seen_pipelines
 
 
 async def test_nothing_due_is_all_zeros():
     async with SessionLocal() as session:
-        assert await status._rescore_due(session, {}) == await _reference_rescore_due(session, {})
+        got = await status._rescore_due(session, {})
+        assert got.pop("by_pipeline") == {}
+        assert got == await _reference_rescore_due(session, {})
 
 
 async def test_ai_status_text_is_what_it_printed(monkeypatch):
@@ -284,6 +293,8 @@ async def test_ai_status_text_is_what_it_printed(monkeypatch):
         got = await status.collect(session)
         monkeypatch.setattr(status, "_rescore_due", _reference_rescore_due)
         want = await status.collect(session)
+    # The reference has no per-pipeline breakdown (added for the dashboard); the rest is equal.
+    assert got["rescore_due"].pop("by_pipeline")
     assert got == want
     assert status.format_text(got) == status.format_text(want)
     assert "re-score due" in status.format_text(got)
@@ -298,7 +309,14 @@ async def test_the_dashboard_may_reuse_the_counts_for_a_while():
         async with SessionLocal() as session:
             await session.execute(AiDecision.__table__.delete())
             await session.commit()
-        fresh = {"due": 0, "open_job": 0, "dead_job": 0, "no_job": 0, "kept_by_rule": 0}
+        fresh = {
+            "due": 0,
+            "open_job": 0,
+            "dead_job": 0,
+            "no_job": 0,
+            "kept_by_rule": 0,
+            "by_pipeline": {},
+        }
         async with SessionLocal() as session:
             # The CLI and the broker read it fresh, always.
             assert (await status.collect(session))["rescore_due"] == fresh

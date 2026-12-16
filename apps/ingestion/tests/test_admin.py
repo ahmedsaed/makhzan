@@ -687,46 +687,42 @@ async def _decision() -> int:
     return row.id
 
 
-async def test_revoking_a_decision_from_the_review_list(queued):
+async def test_the_ai_page_has_no_review_list_and_revokes_no_decision(queued):
+    """The "Review AI merges" list is gone (owner, 2026-12-16), and its revoke with it:
+    `./makhzan ai revoke ID --note` revokes a decision."""
     decision_id = await _decision()
     async with _client() as client:
         csrf = await _session(client)
-        page = await client.get("/ai")
-        assert f"#{decision_id}" in page.text
-        # No note: refused, nothing revoked.
-        await client.post(f"/ai/decisions/{decision_id}/revoke", data={"csrf": csrf, "note": " "})
-        async with SessionLocal() as session:
-            assert (await session.get(AiDecision, decision_id)).state == "standing"
-        note = {"csrf": csrf, "note": "a bracket, not the sensor"}
-        await client.post(f"/ai/decisions/{decision_id}/revoke", data=note)
-        again = await client.post(f"/ai/decisions/{decision_id}/revoke", data=note)
-        assert again.status_code == 303
+        page = (await client.get("/ai")).text
+        assert "Review AI merges" not in page and "Revoke decision" not in page
+        assert f"/ai/decisions/{decision_id}/revoke" not in page
+        gone = await client.post(
+            f"/ai/decisions/{decision_id}/revoke", data={"csrf": csrf, "note": "why"}
+        )
+        assert gone.status_code in (404, 405)
     async with SessionLocal() as session:
-        row = await session.get(AiDecision, decision_id)
-    assert (row.state, row.revoked_by, row.revoke_note) == (
-        "revoked",
-        "owner",
-        "a bracket, not the sensor",
-    )
-    assert len(await _accepted("ai.decision.revoke")) == 1
-    refused = await _refused("ai.decision.revoke")
-    assert [r.detail["refused"] for r in refused][0].startswith("A note is required")
-    assert len(refused) == 2  # no note, then a decision already revoked
+        assert (await session.get(AiDecision, decision_id)).state == "standing"
 
 
-async def test_the_ai_view_reuses_rescores_due_until_a_decision_is_revoked(queued):
+async def test_the_ai_view_reuses_rescores_due_for_a_minute(queued, monkeypatch):
     from makhzan_schemas.ai import status as ai_status
 
-    decision_id = await _decision()
+    await _decision()
+    reads = []
+    real = ai_status._rescore_due
+
+    async def counting(session, judges):
+        reads.append(1)
+        return await real(session, judges)
+
+    monkeypatch.setattr(ai_status, "_rescore_due", counting)
     ai_status.forget_rescore_due()
     try:
         async with _client() as client:
-            csrf = await _session(client)
+            await _session(client)
             assert (await client.get("/ai")).status_code == 200
-            assert ai_status._RESCORE_MEMO  # read once, kept for the next minute
-            note = {"csrf": csrf, "note": "a bracket, not the sensor"}
-            await client.post(f"/ai/decisions/{decision_id}/revoke", data=note)
-            assert not ai_status._RESCORE_MEMO  # read again on the next view
+            assert (await client.get("/ai")).status_code == 200
+        assert len(reads) == 1  # read once, kept for the next minute
     finally:
         ai_status.forget_rescore_due()
 
@@ -821,7 +817,7 @@ async def test_the_ai_page_shows_what_the_last_live_regroup_found(queued):
     decision_id = await _decision()
     async with _client() as client:
         await _session(client)
-        assert "at the last live regroup" not in (await client.get("/ai")).text
+        assert "No live regroup has recorded their effect yet." in (await client.get("/ai")).text
         async with SessionLocal() as session:
             row = await session.get(AiDecision, decision_id)
             row.effect, row.blocked_reason = "blocked", "values"
@@ -831,5 +827,143 @@ async def test_the_ai_page_shows_what_the_last_live_regroup_found(queued):
             )
             await session.commit()
         page = (await client.get("/ai")).text
-    assert "at the last live regroup" in page
-    assert "in effect 0, blocked 1 (values 1), inactive 0, overridden 0" in page
+    assert "No live regroup has recorded their effect yet." not in page
+    rows = _rows(page.split('id="dept-electronics"')[1].split("Stage and priority")[0])
+    assert rows == [
+        ("In effect", "0"),
+        ("Blocked", "1"),
+        ("values", "1"),
+        ("Inactive", "0"),
+        ("Overridden", "0"),
+    ]
+
+
+def _rows(html: str) -> list[tuple[str, str]]:
+    """A two-cell table's rows, label and number, as the page shows them."""
+    return re.findall(
+        r'<tr><td(?: class="band")?>([^<]+)</td><td class="n[^"]*">([^<]+)</td></tr>', html
+    )
+
+
+def _section(page: str, domain: str) -> str:
+    return page.split(f'id="dept-{domain}"')[1].split("</section>")[0]
+
+
+async def test_the_ai_page_shows_each_department_and_every_stage_by_priority(queued):
+    from test_ai_status_queue import _jobs
+
+    await _jobs()
+    async with _client() as client:
+        await _session(client)
+        page = (await client.get("/ai")).text
+    electronics, hardware = _section(page, "electronics"), _section(page, "computer-hardware")
+    # Every stage of every pipeline, an empty one too, under its own department.
+    for key in ("match.h2o", "match.pplx", "audit.h2o"):
+        assert f'<span class="mono">{key}</span>' in electronics, key
+    for key in (
+        "match:computer-hardware.h2o",
+        "match:computer-hardware.pplx",
+        "audit:computer-hardware.h2o",
+    ):
+        assert f'<span class="mono">{key}</span>' in hardware, key
+    assert "match:computer-hardware" not in electronics
+    assert "nothing queued" in electronics  # match.pplx and audit.h2o
+    # The priorities, named, the one leased next marked, and who holds the lease.
+    assert "100</span> re-score: same, text changed" in electronics
+    assert "60</span> new candidate" in electronics
+    assert "40</span> backlog" in hardware
+    assert electronics.count('<span class="chip c-info">next</span>') == 1
+    assert "gpu-a 1" in electronics and 'Held by <span class="mono">gpu-a</span> 1' in page
+    # The pace and the estimate: 3 h2o jobs done in the last hour, 6 queued, so 2 h.
+    assert "3 jobs done in the last hour · 6 queued · empty in about 2 h (estimate)" in page
+    # Each department's audit: the current judge's figures, none scored yet.
+    for section in (electronics, hardware):
+        assert 'current judge</span>: <b class="num">0</b> pairs scored' in section
+    assert "Nights to drain" not in page and "Pipelines</h2>" not in page
+
+
+async def test_the_ai_page_shows_decisions_per_department(queued):
+    a, b = sorted(await _listings(2))
+    async with SessionLocal() as session:
+        for pipeline, outcome in (("match", "same"), ("match:computer-hardware", "not_same")):
+            session.add(
+                AiDecision(
+                    pipeline=pipeline,
+                    listing_a=a,
+                    listing_b=b,
+                    outcome=outcome,
+                    decided_by="h2o",
+                    scores={},
+                    policy_version="p3",
+                    content_sha256_a=b"\0" * 32,
+                    content_sha256_b=b"\0" * 32,
+                )
+            )
+        await session.commit()
+    async with _client() as client:
+        await _session(client)
+        page = (await client.get("/ai")).text
+
+    def tiles(section: str) -> dict[str, str]:
+        return dict(re.findall(r"<div><span>([^<]+)</span><b>([^<]+)</b></div>", section))
+
+    assert tiles(_section(page, "electronics")) == {
+        "Same": "1",
+        "Not same": "0",
+        "Stale": "0",
+        "Revoked": "0",
+    }
+    assert tiles(_section(page, "computer-hardware")) == {
+        "Same": "0",
+        "Not same": "1",
+        "Stale": "0",
+        "Revoked": "0",
+    }
+
+
+async def test_the_ai_page_lists_what_the_registry_no_longer_names(queued):
+    """A stage replaced (Kev's, at D25) or a department no longer served still shows."""
+    from makhzan_schemas.models import AiJob, AiModelVersion
+
+    a, b = sorted(await _listings(2))
+    async with SessionLocal() as session:
+        version = AiModelVersion(
+            model="kev",
+            model_version="kev-x",
+            prompt_version="K-x",
+            weights_revision="0" * 40,
+            scoring={},
+        )
+        session.add(version)
+        await session.flush()
+        session.add(
+            AiJob(
+                pipeline="audit",
+                stage="kev",
+                reason="audit",
+                model_version_id=version.id,
+                listing_a=a,
+                listing_b=b,
+                priority=10,
+            )
+        )
+        session.add(
+            AiDecision(
+                pipeline="match:retired-department",
+                listing_a=a,
+                listing_b=b,
+                outcome="same",
+                decided_by="h2o",
+                scores={},
+                policy_version="p3",
+                content_sha256_a=b"\0" * 32,
+                content_sha256_b=b"\0" * 32,
+            )
+        )
+        await session.commit()
+    async with _client() as client:
+        await _session(client)
+        page = (await client.get("/ai")).text
+    assert "Not in the registry" in page
+    assert '<td class="mono">audit.kev</td>' in page
+    assert '<span class="mono">match:retired-department</span>: same 1, not same 0' in page

@@ -34,11 +34,9 @@ from fastapi.templating import Jinja2Templates
 from starlette.concurrency import run_in_threadpool
 from makhzan_schemas import crawl
 from makhzan_schemas import overrides as rulings
-from makhzan_schemas.ai import flow
 from makhzan_schemas.ai.mode import MODES, ai_mode, set_ai_mode
 from makhzan_schemas.ai.policy import ACTIVE as ACTIVE_POLICY
 from makhzan_schemas.ai.policy import MODELS
-from makhzan_schemas.ai.status import forget_rescore_due
 from makhzan_schemas.db import SessionLocal
 from makhzan_schemas.models import AdminAction, Source
 from sqlalchemy import select
@@ -893,38 +891,6 @@ async def ai_flag_dismiss(request: Request, flag_id: int):
         await audit(db, request, "ai.flag.dismiss", str(flag_id), {"note": note})
         await db.commit()
     return back("/ai", f"Flag #{flag_id} dismissed.")
-
-
-@app.post("/ai/decisions/{decision_id}/revoke")
-async def ai_decision_revoke(request: Request, decision_id: int):
-    """No confirm (owner), but a note, as `./makhzan ai revoke --note` requires (owner)."""
-    _, fields = await checked_form(request)
-    note = fields.get("note", "").strip()[:2000]
-    if not note:
-        return await refuse(
-            request,
-            "/ai",
-            "ai.decision.revoke",
-            str(decision_id),
-            "A note is required to revoke a decision: say why.",
-        )
-    async with SessionLocal() as db:
-        decision, cancelled, refusal = await flow.revoke_decision(
-            db, decision_id, by=who(), note=note
-        )
-        if refusal:
-            await db.rollback()
-            return await refuse(
-                request, "/ai", "ai.decision.revoke", str(decision_id), refusal, {"note": note}
-            )
-        await audit(db, request, "ai.decision.revoke", str(decision_id), {"note": note})
-        await db.commit()
-    forget_rescore_due()
-    return back(
-        "/ai",
-        f"Revoked #{decision_id}; {cancelled} queued job(s) cancelled. The next regroup undoes "
-        "what it joined.",
-    )
 
 
 @app.post("/ai/redecide")

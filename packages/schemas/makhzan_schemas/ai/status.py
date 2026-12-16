@@ -3,7 +3,10 @@
 
 - the mode and policy, and each stage's current judge;
 - the queue by pipeline and stage: queued, leased and dead jobs, the oldest
-  queued, and requests owed (two a job, an upper bound);
+  queued, and requests owed (two a job, an upper bound); the same by priority
+  and reason (`queue_bands`), the jobs each stage finished in the last hour
+  (`done_1h`) and the workers holding leases (`leases`), from which `drain`
+  estimates when each queue empties at the current pace;
 - throughput over the last 24 hours, per model: scores and the median
   seconds a request; and scores per day over the last 7 (`daily`);
 - workers: models, last seen, the last hello's device, window and model
@@ -17,7 +20,8 @@
   checked) and when that regroup ran (`worker_state['ai_effects_checked_at']`,
   kept when the mode goes off, so its age says how old they are); re-scores
   due (P6: a standing decision whose text or
-  judge changed), with how many have an open job, a dead one, or none;
+  judge changed), with how many have an open job, a dead one, or none, also
+  per pipeline (`by_pipeline`);
 - the audit (P12): rules-merged pairs scored, per judge, and how many fell
   below that judge's match threshold and below its group-check floor (Kev:
   0.8 and 0.05; H2O since D25: 0.578 and 0.19). No audit threshold is chosen;
@@ -139,27 +143,63 @@ async def collect(session: AsyncSession, *, rescore_max_age: float = 0.0) -> dic
             )
             current_judge[(p.name, s.name)] = match
 
+    # One pass over the jobs: the open and dead ones by priority and reason, and those done in
+    # the last hour (each stage's current pace). `queue` is their sum per stage, as it always was.
     queue_rows = await session.execute(
         select(
             AiJob.pipeline,
             AiJob.stage,
             AiJob.status,
+            AiJob.priority,
+            AiJob.reason,
             func.count(),
             func.min(AiJob.created_at),
         )
-        .where(AiJob.status.in_(("queued", "leased", "dead")))
-        .group_by(AiJob.pipeline, AiJob.stage, AiJob.status)
+        .where(
+            or_(
+                AiJob.status.in_(("queued", "leased", "dead")),
+                and_(AiJob.status == "done", AiJob.done_at >= now - timedelta(hours=1)),
+            )
+        )
+        .group_by(AiJob.pipeline, AiJob.stage, AiJob.status, AiJob.priority, AiJob.reason)
     )
     queue: dict[str, dict] = {}
-    for pipeline_name, stage, status, count, oldest in queue_rows:
+    bands: dict[str, dict[tuple[int, str], dict]] = {}
+    done_1h: dict[str, int] = {}
+    oldest_queued: dict[str, datetime] = {}
+    for pipeline_name, stage, status, priority, reason, count, oldest in queue_rows:
+        key = f"{pipeline_name}.{stage}"
+        if status == "done":
+            done_1h[key] = done_1h.get(key, 0) + count
+            continue
         entry = queue.setdefault(
-            f"{pipeline_name}.{stage}",
-            {"queued": 0, "leased": 0, "dead": 0, "oldest_queued": None, "requests": 0},
+            key, {"queued": 0, "leased": 0, "dead": 0, "oldest_queued": None, "requests": 0}
         )
-        entry[status] = count
+        band = bands.setdefault(key, {}).setdefault(
+            (priority, reason),
+            {"priority": priority, "reason": reason, "queued": 0, "leased": 0, "dead": 0},
+        )
+        entry[status] += count
+        band[status] += count
         if status == "queued":
-            entry["oldest_queued"] = oldest.isoformat() if oldest else None
-            entry["requests"] = 2 * count
+            band["oldest_queued"] = oldest.isoformat() if oldest else None
+            if oldest and (key not in oldest_queued or oldest < oldest_queued[key]):
+                oldest_queued[key] = oldest
+                entry["oldest_queued"] = oldest.isoformat()
+            entry["requests"] = 2 * entry["queued"]
+    queue_bands = {
+        key: sorted(rows.values(), key=lambda b: (-b["priority"], b["reason"]))
+        for key, rows in sorted(bands.items())
+    }
+    # Who holds the leased jobs now (`ix_ai_job_lease_expiry` covers them: a handful of rows).
+    leases: dict[str, dict[str, int]] = {}
+    for pipeline_name, stage, name, count in await session.execute(
+        select(AiJob.pipeline, AiJob.stage, AiWorker.name, func.count())
+        .outerjoin(AiWorker, AiWorker.id == AiJob.leased_by)
+        .where(AiJob.status == "leased")
+        .group_by(AiJob.pipeline, AiJob.stage, AiWorker.name)
+    ):
+        leases.setdefault(f"{pipeline_name}.{stage}", {})[name or "?"] = count
 
     since = now - timedelta(hours=24)
     scored = await session.execute(
@@ -335,6 +375,11 @@ async def collect(session: AsyncSession, *, rescore_max_age: float = 0.0) -> dic
             for (p, s), jid in current_judge.items()
         },
         "queue": queue,
+        # The same jobs by priority and reason, each stage's highest first; jobs done in the
+        # last hour per stage; and the workers holding leases, per stage.
+        "queue_bands": queue_bands,
+        "done_1h": done_1h,
+        "leases": leases,
         "throughput": throughput,
         "daily": daily,
         "workers": workers,
@@ -431,39 +476,56 @@ async def _rescore_due(session: AsyncSession, judges: dict) -> dict:
         if changed or judged:
             due.append((pipeline_name, a, b))
     if not due:
-        return {"due": 0, "open_job": 0, "dead_job": 0, "no_job": 0, "kept_by_rule": kept}
+        return {
+            "due": 0,
+            "open_job": 0,
+            "dead_job": 0,
+            "no_job": 0,
+            "kept_by_rule": kept,
+            "by_pipeline": {},
+        }
     # Each due pair's open or dead job, looked up by pair (`ix_ai_job_pair`), not every open
     # job read: the queue holds hundreds of thousands, nearly all of pairs not due here.
     pipelines, firsts, seconds = (list(column) for column in zip(*due, strict=True))
-    open_job, dead_job = (
-        await session.execute(
-            text(
-                """
-            SELECT count(*) FILTER (WHERE j.open) AS open_job,
-                   count(*) FILTER (WHERE j.dead AND NOT j.open) AS dead_job
-              FROM unnest(CAST(:pipelines AS text[]), CAST(:firsts AS uuid[]),
-                          CAST(:seconds AS uuid[])) AS due(pipeline, a, b)
-             CROSS JOIN LATERAL (
-                   SELECT coalesce(bool_or(status IN ('queued', 'leased')), false) AS open,
-                          coalesce(bool_or(status = 'dead'), false) AS dead
-                     FROM ai_jobs
-                    WHERE listing_a = due.a AND listing_b = due.b
-                      AND pipeline = due.pipeline
-                      AND status IN ('queued', 'leased', 'dead')
-                   ) AS j
+    found = await session.execute(
+        text(
             """
-            ),
-            {"pipelines": pipelines, "firsts": firsts, "seconds": seconds},
-        )
-    ).one()
-    out = {
+        SELECT due.pipeline AS pipeline,
+               count(*) FILTER (WHERE j.open) AS open_job,
+               count(*) FILTER (WHERE j.dead AND NOT j.open) AS dead_job
+          FROM unnest(CAST(:pipelines AS text[]), CAST(:firsts AS uuid[]),
+                      CAST(:seconds AS uuid[])) AS due(pipeline, a, b)
+         CROSS JOIN LATERAL (
+               SELECT coalesce(bool_or(status IN ('queued', 'leased')), false) AS open,
+                      coalesce(bool_or(status = 'dead'), false) AS dead
+                 FROM ai_jobs
+                WHERE listing_a = due.a AND listing_b = due.b
+                  AND pipeline = due.pipeline
+                  AND status IN ('queued', 'leased', 'dead')
+               ) AS j
+         GROUP BY due.pipeline
+        """
+        ),
+        {"pipelines": pipelines, "firsts": firsts, "seconds": seconds},
+    )
+    # The same counts per pipeline (`by_pipeline`), and their sums, as they always were.
+    by_pipeline: dict[str, dict] = {}
+    for name in pipelines:
+        entry = by_pipeline.setdefault(name, {"due": 0, "open_job": 0, "dead_job": 0, "no_job": 0})
+        entry["due"] += 1
+    for name, open_job, dead_job in found:
+        entry = by_pipeline[name]
+        entry["open_job"], entry["dead_job"] = open_job, dead_job
+    for entry in by_pipeline.values():
+        entry["no_job"] = entry["due"] - entry["open_job"] - entry["dead_job"]
+    return {
         "due": len(due),
-        "open_job": open_job,
-        "dead_job": dead_job,
-        "no_job": len(due) - open_job - dead_job,
+        "open_job": sum(e["open_job"] for e in by_pipeline.values()),
+        "dead_job": sum(e["dead_job"] for e in by_pipeline.values()),
+        "no_job": sum(e["no_job"] for e in by_pipeline.values()),
         "kept_by_rule": kept,
+        "by_pipeline": dict(sorted(by_pipeline.items())),
     }
-    return out
 
 
 async def _audit(session: AsyncSession, judges: dict) -> dict:
@@ -513,6 +575,65 @@ async def _audit(session: AsyncSession, judges: dict) -> dict:
         "by_model": by_model,
         "by_pipeline": by_pipeline,
     }
+
+
+def drain(data: dict) -> dict:
+    """An estimate of when each queue empties at the last hour's pace, from `collect`'s result.
+
+    A worker leases one model's queued jobs, every department's and stage's of that model
+    together, highest priority first (`broker.lease`). So the pace is a model's jobs done in the
+    last hour (`done_1h`, summed over its stages), and a priority clears once every job queued
+    at it and above it, for that model, is done: `hours[model][priority]`. A stage is empty when
+    its lowest queued priority clears (`by_stage[key]["hours"]`; 0 when nothing is queued).
+    None where the model did nothing in the last hour. An estimate only: it assumes the pace
+    holds and nothing new is queued, and a pass at the first stage queues the next.
+    `next[model]` is the priority leased next and its stages.
+    """
+    model_of = {f"{p.name}.{s.name}": s.model for p in PIPELINES.values() for s in p.stages}
+    done = data.get("done_1h") or {}
+    bands = data.get("queue_bands") or {}
+    rate: dict[str, int] = {}
+    for key, n in done.items():
+        if key in model_of:
+            rate[model_of[key]] = rate.get(model_of[key], 0) + n
+    queued: dict[str, dict[int, int]] = {}
+    for key, rows in bands.items():
+        if key not in model_of:
+            continue
+        for band in rows:
+            if band["queued"]:
+                tiers = queued.setdefault(model_of[key], {})
+                tiers[band["priority"]] = tiers.get(band["priority"], 0) + band["queued"]
+    hours: dict[str, dict[int, float | None]] = {}
+    for model, tiers in queued.items():
+        ahead = 0
+        for priority in sorted(tiers, reverse=True):
+            ahead += tiers[priority]
+            hours.setdefault(model, {})[priority] = (
+                round(ahead / rate[model], 1) if rate.get(model) else None
+            )
+    by_stage: dict[str, dict] = {}
+    for key in sorted({*model_of, *bands}):
+        model = model_of.get(key)
+        waiting = [b["priority"] for b in bands.get(key, ()) if b["queued"]]
+        if not waiting:
+            empty_in: float | None = 0.0
+        else:
+            empty_in = hours.get(model, {}).get(min(waiting)) if model else None
+        by_stage[key] = {"model": model, "done_1h": done.get(key, 0), "hours": empty_in}
+    nxt = {}
+    for model, tiers in queued.items():
+        top = max(tiers)
+        nxt[model] = {
+            "priority": top,
+            "stages": sorted(
+                key
+                for key, rows in bands.items()
+                if model_of.get(key) == model
+                and any(b["priority"] == top and b["queued"] for b in rows)
+            ),
+        }
+    return {"rate_1h": rate, "hours": hours, "by_stage": by_stage, "next": nxt}
 
 
 def _age(iso: str | None, now: datetime) -> str:
