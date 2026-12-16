@@ -52,6 +52,7 @@ from worker.richtext import (
     merge_specs,
     specs_from_html,
     videos_from_html,
+    without_page_builder,
     without_sections,
 )
 from worker.sources.base import (
@@ -569,6 +570,12 @@ class WooCommerceAdapter(TagCloudCategories, SourceAdapter):
         if not categories and (filed := self.type_categories.get(p.get("type") or "")):
             categories = [filed]
         images = [img["src"] for img in p.get("images", []) if img.get("src")]
+        # Before anything reads them: the specs, datasheets and videos come from them too.
+        p = {
+            **p,
+            "description": without_page_builder(p.get("description")),
+            "short_description": without_page_builder(p.get("short_description")),
+        }
         description = without_sections(p.get("description"), self.strip_description_sections)
 
         # The SKU is the shop's private catalogue code, not an MPN: kept for

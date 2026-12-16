@@ -191,6 +191,12 @@ This file starts at `1.0.0`. Everything before it is in the git history and
 
 ### Fixed
 
+- **WooCommerce descriptions no longer show page-builder code.** A shop whose WPBakery
+  builder is not loaded for the Store API returns its shortcodes unrendered
+  ("[vc_row][vc_column]…"), and they were kept as the shop's words; a "raw HTML" element
+  came as one long base64 string. The tags are now dropped, a raw HTML element is decoded
+  (it can hold the whole description, its spec table and datasheet links), and a toggle's
+  title is kept. Stored descriptions are corrected by each shop's next sweep.
 - **One page a shop refuses no longer stops that shop being checked.** When a
   shop answered the same catalogue page with an error night after night, and
   asked us to wait a day each time, we asked for that page first every night
