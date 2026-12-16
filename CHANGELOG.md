@@ -195,6 +195,10 @@ This file starts at `1.0.0`. Everything before it is in the git history and
 
 ### Fixed
 
+- **One broken page no longer costs a shop three nights** (owner, 2026-12-16). When a shop
+  answers a page with a server error, the crawler tries one page of another category. If it
+  loads, only the broken page is passed over and only that page waits out the shop's
+  `Retry-After`; if it fails too, the shop is left alone as before.
 - **WooCommerce descriptions no longer show page-builder code.** A shop whose WPBakery
   builder is not loaded for the Store API returns its shortcodes unrendered
   ("[vc_row][vc_column]…"), and they were kept as the shop's words; a "raw HTML" element

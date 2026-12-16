@@ -349,9 +349,13 @@ def stuck_lines(entry: dict) -> list[str]:
         )
     for partition, skipped in entry.get("skipped", []):
         how = "ended the partition at" if skipped.get("ended") else "passed over"
+        why = (
+            f"after {skipped.get('runs')} failed runs ({skipped.get('status')})"
+            if not skipped.get("checked")
+            else f"as broken ({skipped.get('status')}; {skipped['checked']} loaded after it)"
+        )
         lines.append(
-            f"{how} {partition or 'default'} page {skipped.get('page')} after"
-            f" {skipped.get('runs')} failed runs ({skipped.get('status')});"
+            f"{how} {partition or 'default'} page {skipped.get('page')} {why};"
             " this cycle archives nothing"
         )
     return lines

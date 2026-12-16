@@ -7,10 +7,16 @@ next run asked for the same page first: the shop was never read again. Now a
 page that fails `STUCK_PAGE_RUNS` runs in a row is passed over (and a second one
 ends its partition), the cycle that passed one over archives nothing, and a
 `Retry-After` survives a worker restart.
+
+Since 2026-12-16 the first such page of a run is checked against another page
+(`pipeline.BrokenPageCheck`): when that one loads, the page is passed over the
+same night. The shops here without a `base_url` have no host to check, and keep
+the count's own tests apart from it.
 """
 
 from __future__ import annotations
 
+import asyncio
 from datetime import datetime, timedelta, timezone
 
 import httpx
@@ -251,7 +257,9 @@ def world(monkeypatch):
         if request.url.path == "/robots.txt":
             return httpx.Response(200, text="")
         if path in state["refuse"]:
-            return httpx.Response(503, headers={"Retry-After": state["refuse"][path]})
+            return httpx.Response(
+                state.get("status", 503), headers={"Retry-After": state["refuse"][path]}
+            )
         return httpx.Response(200, json={})
 
     real = httpx.AsyncClient
@@ -295,32 +303,138 @@ async def _next_night() -> None:
         await session.commit()
 
 
-async def test_a_24h_retry_after_on_one_page_no_longer_blocks_the_shop(world):
+def _pages(world) -> list[str]:
+    return [p for p in world["sent"] if p != "/robots.txt"]
+
+
+async def test_a_broken_page_is_passed_over_the_same_night_when_another_loads(world):
     await _seed_source()
     world["refuse"]["/a?page=2"] = "86400"
-
-    for _ in range(STUCK_PAGE_RUNS):
-        world["sent"].clear()
-        run = await run_source(SRC, _HttpShop())
-        # One request to the refused page, then nothing: b is held, unsent.
-        assert "/a?page=2" in world["sent"] and "/b?page=1" not in world["sent"]
-        assert run.stats["stopped"].startswith("refused by its host")
-        await _next_night()
+    run = await run_source(SRC, _HttpShop())
+    # The next page the sweep wants, in another partition, is the check.
+    assert _pages(world) == ["/a?page=1", "/a?page=2", "/b?page=1"]
+    assert "stopped" not in run.stats
+    cursor = await _cursor("a")
+    assert (cursor.next_page, cursor.exhausted) == (3, False)
+    entry = cursor.skipped_pages[0]
+    assert (entry["page"], entry["status"], entry["checked"]) == (2, 503, "b p1")
+    assert any(
+        "a p2: broken (503), b p1 loaded after it; passed over" in e for e in run.stats["errors"]
+    )
+    async with SessionLocal() as session:
+        entry = (await status.collect_sweep_progress(session, SRC))["sources"][0]
+        stored = (await session.get(WorkerState, holds.STATE_KEY)).value
+    assert status.stuck_lines(entry) == [
+        "passed over a page 2 as broken (503; b p1 loaded after it); this cycle archives nothing"
+    ]
+    # The shop's wait still binds the page that asked for it, across a restart.
+    assert set(stored) == {f"{HOST}/a?page=2"}
 
     world["sent"].clear()
     run = await run_source(SRC, _HttpShop())
-    assert [p for p in world["sent"] if p != "/robots.txt"] == [
-        "/a?page=3",
-        "/a?page=4",
-        "/b?page=1",
-    ]
-    assert "stopped" not in run.stats
+    assert _pages(world) == ["/a?page=3", "/a?page=4"]
     assert run.stats["cycle"]["skipped_pages"]["a"][0]["page"] == 2
+
+    # The next cycle starts within the 24 h: that page alone is not asked for.
+    http_mod._NOT_BEFORE.clear()
+    world["sent"].clear()
+    run = await run_source(SRC, _HttpShop())
+    assert _pages(world) == ["/a?page=1", "/b?page=1"]
+    assert "stopped" not in run.stats
+    assert (await _cursor("a")).next_page == 2
+
+
+async def test_a_shop_that_is_down_is_left_alone_after_one_check(world):
+    await _seed_source()
+    world["refuse"].update({"/a?page=1": "86400", "/b?page=1": "86400", "/c?page=1": "86400"})
+
+    class Three(_HttpShop):
+        def partitions(self) -> list[str]:
+            return ["a", "b", "c"]
+
+    run = await run_source(SRC, Three())
+    assert _pages(world) == ["/a?page=1", "/b?page=1"]
+    assert run.stats["stopped"].startswith("refused by its host")
+    assert http_mod.held_for(HOST) > 86000
+    for partition in ("a", "b"):
+        cursor = await _cursor(partition)
+        assert (cursor.next_page, cursor.failed_runs, cursor.skipped_pages) == (1, 1, [])
+
+
+async def test_the_longer_wait_binds_when_the_check_fails_without_one(world):
+    await _seed_source()
+    world["refuse"].update({"/a?page=1": "86400", "/b?page=1": "900"})
+    await run_source(SRC, _HttpShop())
+    assert http_mod.held_for(HOST) > 86000
+
+
+async def test_a_second_broken_page_in_a_run_is_not_checked(world):
+    await _seed_source()
+    world["refuse"].update({"/a?page=1": "86400", "/b?page=2": "86400"})
+
+    class Three(_HttpShop):
+        def partitions(self) -> list[str]:
+            return ["a", "b", "c"]
+
+        async def fetch_page(self, partition: str, page: int) -> Page:
+            found = await super().fetch_page(partition, page)
+            return Page(found.items, has_more=partition == "b" and page < 3)
+
+    run = await run_source(SRC, Three())
+    assert _pages(world) == ["/a?page=1", "/b?page=1", "/b?page=2"]
+    assert run.stats["stopped"].startswith("refused by its host")
+    assert (await _cursor("a")).next_page == 2
+    assert (await _cursor("b")).failed_runs == 1
+
+
+@pytest.mark.parametrize("status_code", [403, 429])
+async def test_a_refusal_aimed_at_us_is_never_checked(world, status_code):
+    await _seed_source()
+    world["status"] = status_code
+    world["refuse"]["/a?page=1"] = "86400"
+    await run_source(SRC, _HttpShop())
+    assert (await _cursor("a")).skipped_pages == []
+    if status_code == 429:
+        assert _pages(world) == ["/a?page=1"]
+
+
+async def test_with_nothing_to_check_it_with_the_page_still_takes_three_runs(world):
+    """A shop of one category: nothing more is sent while the shop asked us to wait."""
+    await _seed_source()
+    world["refuse"]["/a?page=2"] = "86400"
+
+    class One(_HttpShop):
+        def partitions(self) -> list[str]:
+            return ["a"]
+
+    for night in range(1, STUCK_PAGE_RUNS + 1):
+        world["sent"].clear()
+        await run_source(SRC, One())
+        assert _pages(world)[-1] == "/a?page=2"
+        assert http_mod.held_for(HOST) > 86000
+        assert (await _cursor("a")).failed_runs == night
+        await _next_night()
+    assert (await _cursor("a")).next_page == 3
+
+
+async def test_a_run_cut_off_mid_check_keeps_the_shops_wait(world):
+    await _seed_source()
+    world["refuse"]["/a?page=1"] = "86400"
+
+    class Cut(_HttpShop):
+        async def fetch_page(self, partition: str, page: int) -> Page:
+            if partition == "b":
+                raise asyncio.CancelledError
+            return await super().fetch_page(partition, page)
+
+    with pytest.raises(asyncio.CancelledError):
+        await run_source(SRC, Cut())
+    assert http_mod.held_for(HOST) > 86000
 
 
 async def test_a_retry_after_survives_a_worker_restart(world):
     await _seed_source()
-    world["refuse"]["/a?page=1"] = "86400"
+    world["refuse"].update({"/a?page=1": "86400", "/b?page=1": "86400"})  # down
     await run_source(SRC, _HttpShop())
     async with SessionLocal() as session:
         stored = (await session.get(WorkerState, holds.STATE_KEY)).value
