@@ -475,6 +475,54 @@ async def test_at_most_three_pages_are_read_twice_a_run(world):
     assert [e["page"] for e in (await _cursor("a")).skipped_pages] == [4]
 
 
+async def test_a_short_wait_is_not_read_again(world):
+    """`_request` waits out and retries a wait under its cap itself."""
+    await _seed_source()
+    world["refuse"]["/a?page=2"] = "60"
+    run = await run_source(SRC, _HttpShop())
+    assert "page_retries" not in run.stats
+
+
+async def test_a_run_cut_off_during_the_second_read_keeps_the_shops_wait(world):
+    await _seed_source()
+    world["refuse"]["/a?page=1"] = "86400"
+
+    class Cut(_HttpShop):
+        asked = 0
+
+        async def fetch_page(self, partition: str, page: int) -> Page:
+            self.asked += 1
+            if self.asked == 2:
+                raise asyncio.CancelledError
+            return await super().fetch_page(partition, page)
+
+    with pytest.raises(asyncio.CancelledError):
+        await run_source(SRC, Cut())
+    assert http_mod.held_for(HOST) > 86000
+
+
+async def test_a_second_read_without_an_answer_still_counts_the_first(world):
+    await _seed_source()
+    world["refuse"]["/a?page=1"] = "86400"
+
+    class One(_HttpShop):
+        asked = 0
+
+        def partitions(self) -> list[str]:
+            return ["a"]
+
+        async def fetch_page(self, partition: str, page: int) -> Page:
+            self.asked += 1
+            if self.asked == 2:
+                raise httpx.ReadTimeout("no answer", request=httpx.Request("GET", f"{HOST}/a"))
+            return await super().fetch_page(partition, page)
+
+    await run_source(SRC, One())
+    cursor = await _cursor("a")
+    assert (cursor.failed_page, cursor.failed_runs) == (1, 1)
+    assert http_mod.held_for(HOST) > 86000
+
+
 @pytest.mark.parametrize("status_code", [403, 429])
 async def test_a_refusal_aimed_at_us_is_never_checked(world, status_code):
     await _seed_source()

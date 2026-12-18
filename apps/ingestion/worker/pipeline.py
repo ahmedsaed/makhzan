@@ -58,8 +58,10 @@ from worker.http import (
     CycleFetcher,
     HostBackingOff,
     RequestCapReached,
+    RETRY_AFTER_CAP,
     RequestLog,
     current_request_log,
+    held_for,
     asked_url,
     host_of,
     logging_requests,
@@ -240,6 +242,9 @@ class BrokenPageCheck:
         #: Pages read once more after a server error, and how many then loaded.
         self.retried: set[tuple[str, int]] = set()
         self.recovered = 0
+        #: The host's wait lifted for a second read in flight, put back by
+        #: `restore` should the run be cut off before `retry_settled`.
+        self._retrying = 0.0
         #: Pages holding their own `Retry-After`, for `worker.holds`.
         self.held_pages: list[str] = []
 
@@ -257,15 +262,24 @@ class BrokenPageCheck:
         """Whether this page is to be read once more now: the seconds of the host's
         hold lifted for it (0 when there was none), else None."""
         key = (partition, page)
-        if not self._eligible(exc) or key in self.retried or len(self.retried) >= MAX_PAGE_RETRIES:
+        if (
+            not self._eligible(exc)
+            or key in self.retried
+            or len(self.retried) >= MAX_PAGE_RETRIES
+            # A wait `_request` could keep was already waited out and retried
+            # there; only one it gave up on (past `RETRY_AFTER_CAP`) is read again.
+            or held_for(self.host) <= RETRY_AFTER_CAP
+        ):
             return None
         self.retried.add(key)
-        return release_hold(self.host)
+        self._retrying = release_hold(self.host)
+        return self._retrying
 
     def retry_settled(self, loaded: bool, held: float) -> None:
         """The second read's outcome: a page that loaded leaves the host free; an
         error puts the shop's wait back (the second answer's own wait, if longer,
         is already on the host)."""
+        self._retrying = 0.0
         if loaded:
             self.recovered += 1
         elif self.host is not None:
@@ -306,7 +320,8 @@ class BrokenPageCheck:
     def restore(self) -> list[_FailedPage]:
         """Put the lifted holds back on the host; the pages they were lifted for."""
         failed, self.pending = self.pending, []
-        held = max((one.held for one in failed), default=0.0)
+        held = max([self._retrying, *(one.held for one in failed)])
+        self._retrying = 0.0
         if held > 0 and self.host is not None:
             restore_hold(self.host, held)
         return failed
@@ -1130,9 +1145,18 @@ async def _sweep_partition(
             # pages a shop fails this way mostly load on a second ask.
             if tally is not None:
                 tally["pages"] += 1  # the first answer reached the host
-            before = _requests_logged(log)
+            first, before = exc, _requests_logged(log)
             result, exc = await _fetch(adapter, partition, page)
             check.retry_settled(exc is None, held)
+            if (
+                exc is not None
+                and not isinstance(exc, httpx.HTTPStatusError | HostBackingOff)
+                and not _refused_unsent(exc, log, before)
+            ):
+                # The second read got no answer (a timeout): the page's answer is
+                # still the first one, which counts as below.
+                errors.append(f"{partition or 'default'} p{page}: {type(exc).__name__}: {exc}")
+                exc = first
         if isinstance(exc, RequestCapReached):
             # The cursor resumes at this page next run. Its first attempt may
             # have reached the host (a retry hit the cap): that one counts.

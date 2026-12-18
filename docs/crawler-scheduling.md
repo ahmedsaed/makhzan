@@ -248,9 +248,12 @@ was refused unsent. The shop read 0 items a night, its first cycle unfinished.
 
 **First, broken pages are told from a shop that is down**
 (`pipeline.BrokenPageCheck`; owner, 2026-12-16, widened 2026-12-18). A page a
-run gets a server error (5xx) for is first **read once more**, at the host's
-pace, its `Retry-After` lifted for that one request (owner's ruling,
-2026-12-18; at most `MAX_PAGE_RETRIES`, 3, a run). If that loads, nothing is
+run gets a server error (5xx) for, with a `Retry-After` past `RETRY_AFTER_CAP`
+(a shorter wait `_request` already waits out and retries itself), is first
+**read once more**, at the host's pace, its `Retry-After` lifted for that one
+request (owner's ruling, 2026-12-18; at most `MAX_PAGE_RETRIES`, 3, a run). A
+second read that gets no answer at all (a timeout) leaves the first answer to
+count. If that loads, nothing is
 counted and the host is left free (`stats.page_retries`). If it fails too, the
 page is put aside and its `Retry-After` lifted from the host. The next page the
 sweep wants anyway, in another partition and at the usual pace, is the check:
