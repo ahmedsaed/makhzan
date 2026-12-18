@@ -139,6 +139,26 @@ and product, when restocked. Before switching a source from `woocommerce`, run
 `python -m worker.details_seed <source> --apply` once: it moves what each
 listing shows (description, specs, brand, gallery) under `attributes.details`,
 dated by `last_verified_at`, or the first sweep would erase it.
+A Magento 2 shop (`worker/sources/magento.py`, `magento`; the Magento shop) is
+read through its storefront GraphQL API: one `POST /graphql` per page of
+`products(filter: {category_id})`, partitioned by the configured category ids
+(the crosswalk's `partitions`, keyed by id, as OpenCart's id paths are), each
+ended by GraphQL's own `total_pages`; `store_code` is sent as the `Store`
+header and, with `store_code_in_url`, is in product URLs (`/en/<key>.html`).
+**The POSTs are pages to the shop:** they go through `_request` like a GET,
+so each waits its turn at `take_turn`, is checked against robots.txt on its
+full URL, follows redirects hop by hop and is logged in `stats.pacing`.
+GraphQL gives no brand or specs, so the details stage reads the product page
+(JSON-LD brand, the "More Information" table, the description). Its change
+token is a card hash: Magento's `updated_at` would be one, but the Magento
+shop's nightly import stamps every product at once. GraphQL, like the
+shop's own listings, leaves out-of-stock products out, so archive candidates
+are confirmed by product page as `woocommerce_html`'s are (kept out of stock
+from the page's JSON-LD; archived on a 404, or on a redirect robots.txt will
+not let us follow, which is where the Magento shop sends an unknown URL).
+A parent category repeats its children: configure the parent only where it
+holds products no child does, with `prefer` ranking the children (no shop
+tree is read).
 Adapters implement `partitions()` and `fetch_page(partition, page) -> Page`.
 
 **Suppliers are data, not code.** The worker builds its adapters from the
@@ -216,7 +236,7 @@ renaming one orphans all three.
 
 These notes name suppliers by role, not by name: **the marketplace** (a
 bespoke, multi-vertical catalogue, the largest source), **the Odoo shop**, **the
-Shopify shop**, **the Wix shop**, and WooCommerce **shops 1–5**. The key is in the private
+Shopify shop**, **the Wix shop**, **the Magento shop**, and WooCommerce **shops 1–5**. The key is in the private
 configuration's README.
 
 **Browsing by category can orphan stock.** A shop's category pages need not cover
@@ -737,7 +757,10 @@ a Web Bot Auth signature on every request (`makhzan_schemas/botauth.py`; the API
 publishes the key at `/.well-known/http-message-signatures-directory`). The
 identity is a context variable the pipeline sets for the run, so every client
 (`make_client`, robots.txt, the details stage, the private adapter) takes it;
-never build a client with headers of its own. Shops move to makhzanbot one at a
+never build a client with headers of its own. A header that selects content rather than says who we
+are (Magento's `Store: en`, the store view the shop's own site asks for) may be
+sent per request through that client (owner, 2026-12-18); identity, client hints
+and anything a browser sends to look like one may not. Shops move to makhzanbot one at a
 time after a probe; a shop that refuses makhzanbot gets a registered key and a
 letter, never the browser headers back. `CHROME_VERSION` stays as it is for the
 browser sources that remain; do not bump it to get past a WAF.

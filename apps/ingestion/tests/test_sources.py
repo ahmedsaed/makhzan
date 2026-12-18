@@ -83,7 +83,7 @@ def test_an_adapter_kept_in_another_package_is_named_by_import_path():
     assert isinstance(adapter, ShopifyAdapter)
 
 
-@pytest.mark.parametrize("name", ["magento", "worker.sources.shopify:Nope"])
+@pytest.mark.parametrize("name", ["prestashop", "worker.sources.shopify:Nope"])
 def test_an_unknown_adapter_is_an_error(name):
     with pytest.raises((ValueError, AttributeError)):
         adapter_class(name)
@@ -362,12 +362,12 @@ async def test_one_broken_row_does_not_stop_the_others():
     async with SessionLocal() as session:
         session.add(_row())
         session.add(
-            _row(source_id="broken", adapter="magento", supplier={"slug": "x", "name": "X"})
+            _row(source_id="broken", adapter="prestashop", supplier={"slug": "x", "name": "X"})
         )
         await session.commit()
 
     errors = await load_adapters()
 
     assert list(errors) == ["broken"]
-    assert "magento" in errors["broken"]
+    assert "prestashop" in errors["broken"]
     assert [a.source_id for a in registry.all_enabled()] == ["shop-a"]
