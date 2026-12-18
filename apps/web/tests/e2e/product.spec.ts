@@ -543,12 +543,10 @@ test.describe("what the shop published (C4)", () => {
     await page.goto("/products/p-specs");
     await expect(page.locator("[data-brand]")).toHaveText("Brand · UNI-T");
 
-    // One shop: the heading and whose listing it is, and no tab strip.
+    // One shop: the heading, no tab strip, and no line repeating the shop's name.
     const details = page.locator("[data-details]");
     await expect(details.getByRole("heading", { name: "What the shops say" })).toBeVisible();
-    await expect(details.locator("[data-details-source]")).toHaveText([
-      "From Nile Parts's listing",
-    ]);
+    await expect(details.getByText(/'s listing/)).toHaveCount(0);
     await expect(details.locator("[data-details-tab]")).toHaveCount(0);
     await expect(details.getByRole("radiogroup")).toHaveCount(0);
 
@@ -619,15 +617,13 @@ test.describe("what the shop published (C4)", () => {
     await expect(page.getByRole("heading", { name: "What the shops say" })).toBeVisible();
     const tabs = page.locator("[data-details-tab]");
     await expect(tabs).toHaveText(["Delta Bench", "Nile Parts", "Volt Corner"]);
-    const source = page.locator("[data-details-source]:visible");
     const specs = page.locator("[data-specs]:visible");
     await expect(specs).toHaveCount(1);
-    await expect(source).toHaveText("From Delta Bench's listing");
+    await expect(page.getByRole("radio", { name: "Delta Bench" })).toBeChecked();
     await expect(specs.locator("dt")).toHaveText(["Flash Memory", "GPIO Pins"]);
     await expect(page.getByText("USB Chip")).toBeHidden();
 
     await tabs.filter({ hasText: "Nile Parts" }).click();
-    await expect(source).toHaveText("From Nile Parts's listing");
     await expect(specs.locator("dt")).toHaveText(["USB Chip"]);
     await expect(page.locator("[data-datasheets]")).toHaveCount(0);
     const missing = page.locator("[data-details-missing]:visible");
@@ -635,7 +631,6 @@ test.describe("what the shop published (C4)", () => {
 
     await tabs.filter({ hasText: "Volt Corner" }).click();
     await expect(missing).toHaveText("No details from Volt Corner yet.");
-    await expect(source).toHaveCount(0);
     await expect(specs).toHaveCount(0);
   });
 

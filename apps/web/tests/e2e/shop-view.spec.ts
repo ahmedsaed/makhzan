@@ -221,8 +221,9 @@ test.describe("picking a shop", () => {
     const ring = await row(page, "o-ai-volt").evaluate((el) => getComputedStyle(el).boxShadow);
     expect(ring).toContain("inset");
     await expect(tab(page, /^Volt Corner/)).toBeChecked();
-    await expect(page.locator("[data-details-source]:visible")).toHaveText(
-      "From Volt Corner's listing",
+    await expect(page.locator("[data-details-panel]:visible")).toHaveAttribute(
+      "data-details-panel",
+      /^Volt\ Corner/,
     );
     await expect(primary(page)).toHaveText("EGP 410 at Volt Corner");
     await expect(primary(page)).toHaveAttribute("href", /volt-corner\.test\/p\/o-ai-volt/);
@@ -404,8 +405,9 @@ test.describe("a linked shop view", () => {
     await expect(page.locator("[aria-current]")).toHaveCount(1);
     await expect(page.locator("#details-source-0")).toBeChecked();
     await expect(tab(page, /^Volt Corner/)).toBeChecked();
-    await expect(page.locator("[data-details-source]:visible")).toHaveText(
-      "From Volt Corner's listing",
+    await expect(page.locator("[data-details-panel]:visible")).toHaveAttribute(
+      "data-details-panel",
+      /^Volt\ Corner/,
     );
     await expect(bar(page).getByRole("link")).toHaveAttribute("href", /volt-corner\.test/);
     const thumb = page.locator("h1").locator("xpath=../../..").locator("img").first();
@@ -415,8 +417,9 @@ test.describe("a linked shop view", () => {
       .getByRole("radiogroup", { name: "What the shops say" })
       .locator("label", { hasText: "Oasis Parts Lab" })
       .click();
-    await expect(page.locator("[data-details-source]:visible")).toHaveText(
-      "From Oasis Parts Lab's listing",
+    await expect(page.locator("[data-details-panel]:visible")).toHaveAttribute(
+      "data-details-panel",
+      /^Oasis\ Parts\ Lab/,
     );
     // An offer's title is a link: without JavaScript it loads that shop's view.
     await row(page, "o-ai-nile").locator("[data-pick-offer]").click();

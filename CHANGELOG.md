@@ -56,6 +56,8 @@ This file starts at `1.0.0`. Everything before it is in the git history and
 
 ### Changed
 
+- **Product pages no longer repeat the shop's name** above its description ("From Shop's
+  listing"): the shop's tab, or the offer above, already says whose it is.
 - **Search shows used, refurbished and open-box products beside new ones, and the filters
   panel lets you leave any of them out** (owner, 2026-12-16). "Condition" has a checkbox per
   condition, all ticked, with how many products each adds; until now it was a "New only"

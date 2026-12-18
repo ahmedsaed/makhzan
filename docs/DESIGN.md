@@ -363,8 +363,9 @@ the rows above it show). A row left with fewer than four cards is not shown.
   on a phone, a grid from `sm`.
 - **What the shops say** (a heading on its own line): description, specifications
   (name/value rows) and datasheets (PDF links), one shop at a time, never merged (shops
-  contradict each other), each shop's panel opening with its source ("From Shop A's
-  listing", rule C4). With several shops, an underline tab strip of their names under
+  contradict each other), its source named by the shop's tab, or with one shop by the
+  only offer above (rule C4; the "From Shop A's listing" line was dropped as a repeat,
+  owner, 2026-12-18). With several shops, an underline tab strip of their names under
   the heading, richest first: one row that never wraps and scrolls sideways on a phone
   (faded at the edge with more beyond), 44px tall on phones, a hairline under the
   strip, the selected tab in `ink` with a 2px `action` underline and the rest in
