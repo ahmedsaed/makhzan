@@ -27,6 +27,7 @@ import { cn } from "@/lib/utils";
  *   [Call 02 2345 6789] [WhatsApp] [Email]  or 02 2345 6780
  *   (pin)   12 Example Street, 2nd floor · Open in maps
  *   (store) Giza branch: 3 Other Street, Dokki, Giza · 02 3333 4444 · Open in maps
+ *           Show 5 more branches (v)       (past two places, a <details>)
  *   (clock) Sat–Thu 10:00–22:00 · Fri closed
  *   From Shop A's website and Google Maps, checked 3–8 Nov (v) · Something wrong? Tell us
  *
@@ -93,11 +94,32 @@ export function ShopContactSection({
       </Line>,
     );
   }
-  contact.branches.forEach((branch, index) => {
+  // Two places show, the main shop counted among them; a shop with more (one
+  // lists 61) folds the rest behind "Show N more branches", a native <details>
+  // (owner, 2026-12-18).
+  const branchLines = contact.branches.map((branch, index) => (
+    <BranchLine key={`branch-${index}`} branch={branch} shop={shop} shopName={shopName} />
+  ));
+  const shown = Math.max(0, SHOWN_PLACES - lines.length);
+  lines.push(...branchLines.slice(0, shown));
+  const folded = branchLines.slice(shown);
+  if (folded.length > 0) {
     lines.push(
-      <BranchLine key={`branch-${index}`} branch={branch} shop={shop} shopName={shopName} />,
+      <details key="more-branches" data-more-branches className="group/branches">
+        <summary className="flex min-h-11 cursor-pointer list-none items-center ps-[22px] text-ink-2 hover:text-ink lg:min-h-0 [&::-webkit-details-marker]:hidden">
+          <span className="group-open/branches:hidden">
+            Show {folded.length} more {folded.length === 1 ? "branch" : "branches"}
+          </span>
+          <span className="hidden group-open/branches:inline">Show fewer branches</span>
+          <ChevronDown
+            aria-hidden="true"
+            className="ms-0.5 inline size-3.5 transition-transform group-open/branches:rotate-180"
+          />
+        </summary>
+        <div className="mt-1.5 flex flex-col gap-1.5 lg:mt-1 lg:gap-1">{folded}</div>
+      </details>,
     );
-  });
+  }
 
   const hasHours = contact.opening_hours.length > 0;
   if (actions.length === 0 && lines.length === 0 && !hasHours) {
@@ -157,6 +179,9 @@ export function ShopContactSection({
     </section>
   );
 }
+
+/** Places (the main shop's address and its branches) listed before the rest fold away. */
+const SHOWN_PLACES = 2;
 
 /** One line of the block: an icon, then the text, wrapping under itself. */
 function Line({ kind, icon, children }: { kind: string; icon: ReactNode; children: ReactNode }) {

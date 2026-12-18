@@ -60,6 +60,17 @@ export const SECURITY_ICONS: Record<string, Glyph> = {
     ),
   },
   // Surveillance
+  "security:security-cameras": {
+    label: "Security Cameras",
+    kind: "category",
+    body: (
+      <>
+        <path d="M3 8.5 15.5 5l2 6.5L5 15z" />
+        <path d="m11 13.5 1.5 4.5H7M7 16v4" />
+        <path d="m17.5 8.5 3.5-1" />
+      </>
+    ),
+  },
   "security:recorders": {
     label: "Recorders",
     kind: "category",

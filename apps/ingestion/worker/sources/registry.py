@@ -35,6 +35,7 @@ log = logging.getLogger(__name__)
 #: import path, which is how an adapter kept in another package is wired in.
 BUILTIN_ADAPTERS = {
     "fixture": "worker.sources.fixture:FixtureAdapter",
+    "magento": "worker.sources.magento:MagentoAdapter",
     "locafy": "worker.sources.locafy:LocafyAdapter",
     "odoo": "worker.sources.odoo:OdooAdapter",
     "opencart": "worker.sources.opencart:OpenCartAdapter",
