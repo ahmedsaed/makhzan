@@ -757,7 +757,10 @@ a Web Bot Auth signature on every request (`makhzan_schemas/botauth.py`; the API
 publishes the key at `/.well-known/http-message-signatures-directory`). The
 identity is a context variable the pipeline sets for the run, so every client
 (`make_client`, robots.txt, the details stage, the private adapter) takes it;
-never build a client with headers of its own. Shops move to makhzanbot one at a
+never build a client with headers of its own. A header that selects content rather than says who we
+are (Magento's `Store: en`, the store view the shop's own site asks for) may be
+sent per request through that client (owner, 2026-12-18); identity, client hints
+and anything a browser sends to look like one may not. Shops move to makhzanbot one at a
 time after a probe; a shop that refuses makhzanbot gets a registered key and a
 letter, never the browser headers back. `CHROME_VERSION` stays as it is for the
 browser sources that remain; do not bump it to get past a WAF.
