@@ -246,21 +246,33 @@ hold ended a minute or so after the next run started, short enough (under
 that page again, its 503 armed a fresh 24 h hold, and every other partition
 was refused unsent. The shop read 0 items a night, its first cycle unfinished.
 
-**First, one broken page is told from a shop that is down**
-(`pipeline.BrokenPageCheck`; owner, 2026-12-16). The first page a run gets a
-server error (5xx) for is put aside and its `Retry-After` lifted from the host.
-The next page the sweep wants anyway, in another partition and at the usual
-pace, is the check:
+**First, broken pages are told from a shop that is down**
+(`pipeline.BrokenPageCheck`; owner, 2026-12-16, widened 2026-12-18). A page a
+run gets a server error (5xx) for is first **read once more**, at the host's
+pace, its `Retry-After` lifted for that one request (owner's ruling,
+2026-12-18; at most `MAX_PAGE_RETRIES`, 3, a run). If that loads, nothing is
+counted and the host is left free (`stats.page_retries`). If it fails too, the
+page is put aside and its `Retry-After` lifted from the host. The next page the
+sweep wants anyway, in another partition and at the usual pace, is the check:
 
-- **It loads:** the page is passed over the same night, the run goes on, and the
-  `Retry-After` binds that page's URL alone (kept in `host_holds` like a host's).
-- **It fails:** the hold is back on the host, the longer of the two, and the run
-  stops there. Both pages count a failed run, as below.
-- **Nothing was left to check with** (one partition, or the run's budget spent):
-  the hold is back on the host and the count below decides.
+- **It loads:** every page put aside is passed over the same night, the run goes
+  on, and each `Retry-After` binds that page's URL alone (kept in `host_holds`
+  like a host's).
+- **It fails with a server error too:** it is read once more and put aside with
+  the others, up to `MAX_PAGE_CHECKS` (3) pages a run; the next page is the check.
+- **Anything else fails, the third is put aside and the next fails too, or
+  nothing was left to check with** (one partition, or the run's budget spent):
+  the hold is back on the host, the longest of them, and the run stops there.
+  Each page put aside counts a failed run, as below.
 
-One check a run; a second such page is taken at its word. A 403 or a 429 is
-never checked: those are about us, not a page.
+Why three and a second read: the Elnekhely shop answers several pages a night
+with an instant, empty 503 and `Retry-After: 86400`, to every client, each
+loading again minutes later (2026-12-18: graphics-card p3 failed and loaded two
+minutes apart from the same machine). With one check a run, the check page was
+often one of them, and the run stopped after two pages. A shop that is really
+down now costs up to 7 page requests a run (three pages read twice, one last
+check) before it is left alone; it was 2. A 403 or a 429 is never read again or
+checked: those are about us, not a page.
 
 The count, for what the check does not settle (`pipeline._note_failed_page`; `source_cursors.failed_page`,
 `failed_runs`, `skipped_pages`):

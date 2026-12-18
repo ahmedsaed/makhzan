@@ -801,7 +801,10 @@ fetched, or you will measure your own cache.
 requests 12 s apart after a 429 asking for 60. `worker/http.py` now waits at least
 what was asked before retrying, records it per host so the next partition waits
 too, and gives up for the run (cursor kept) when asked for more than
-`RETRY_AFTER_CAP`. Never shorten that wait to make a sweep finish.
+`RETRY_AFTER_CAP`. Never shorten that wait to make a sweep finish. One exception, the
+owner's (2026-12-18): a page answered with a server error is read once more at the host's
+pace before it counts, and up to three such pages a run are put aside while another page
+checks the shop (`pipeline.BrokenPageCheck`, `docs/crawler-scheduling.md`).
 
 **A struggling host is slowed down, not pushed** (`worker/http.py`, `_HEALTH`).
 Errors are 429/500/502/503/504 and timeouts.

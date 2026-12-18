@@ -203,6 +203,10 @@ This file starts at `1.0.0`. Everything before it is in the git history and
 
 ### Fixed
 
+- **A shop whose pages fail now and then is read through** (owner, 2026-12-18). A page that
+  answers a server error is asked once more before it counts, and up to three such pages a
+  night are set aside while the crawler goes on, so a few flaky pages no longer stop the
+  whole shop for the day.
 - **One broken page no longer costs a shop three nights** (owner, 2026-12-16). When a shop
   answers a page with a server error, the crawler tries one page of another category. If it
   loads, only the broken page is passed over and only that page waits out the shop's
