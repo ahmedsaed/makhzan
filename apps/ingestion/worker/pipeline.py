@@ -58,8 +58,10 @@ from worker.http import (
     CycleFetcher,
     HostBackingOff,
     RequestCapReached,
+    RETRY_AFTER_CAP,
     RequestLog,
     current_request_log,
+    held_for,
     asked_url,
     host_of,
     logging_requests,
@@ -74,7 +76,7 @@ from worker.identity import Identity, identity_for, using_identity
 from worker.normalize import FOREIGN_PRICE, PLACEHOLDER_PRICE, REVIEW_THRESHOLD, not_a_product
 from worker import recheck
 from worker.pause import paused_reason
-from worker.sources.base import CONTACT_PART, ConfirmStopped, SourceAdapter, SupplierInfo
+from worker.sources.base import CONTACT_PART, ConfirmStopped, Page, SourceAdapter, SupplierInfo
 
 #: How long one source's job may take before arq cancels it (worker.main).
 JOB_TIMEOUT = int(os.getenv("REFRESH_TIMEOUT_SECONDS", str(6 * 3600)))
@@ -195,71 +197,140 @@ class _FailedPage:
     held: float
 
 
+#: Pages a run may put aside as possibly broken before it takes the shop to be
+#: down (`BrokenPageCheck`). One was the rule from 2026-12-16; the Elnekhely
+#: shop answers several pages a night with an instant empty 503 and
+#: `Retry-After: 86400`, to any client, each loading again minutes later, so the
+#: check page was often one of them and the run stopped after two pages (owner,
+#: 2026-12-18: three).
+MAX_PAGE_CHECKS = 3
+
+#: Pages a run may read once more, at the host's pace, after a server error,
+#: before counting the error (owner, 2026-12-18). The same shop's failing pages
+#: mostly load on a second ask. It overrides the page's `Retry-After` for that
+#: one request, by the owner's ruling; the host's wait is put back when the
+#: second answer is an error too.
+MAX_PAGE_RETRIES = 3
+
+
 class BrokenPageCheck:
-    """Tells one broken page from a shop that is down, once a run (owner, 2026-12-16).
+    """Tells broken pages from a shop that is down, once a run (owner, 2026-12-16,
+    widened 2026-12-18).
 
-    A shop can answer one page with a 503 and `Retry-After: 86400` for ever
-    while the rest of it works; taken at its word, that held the whole shop for
-    three nights. So the first page a run gets a server error (5xx) for is put
-    aside, its hold lifted, and the next page the sweep wants anyway, in another
-    partition and at the usual pace, is the check:
+    A shop can answer pages with a 503 and `Retry-After: 86400` while the rest
+    of it works; taken at its word, that held the whole shop for three nights.
+    So a page a run gets a server error (5xx) for is first read once more
+    (`retry_hold`, at most `MAX_PAGE_RETRIES` a run); when that fails too it
+    is put aside, its hold lifted, and the next page the sweep wants anyway,
+    in another partition and at the usual pace, is the check:
 
-    - it loads: the page is passed over at once, and the `Retry-After` binds
-      that page alone;
-    - it fails, or nothing was left to ask: the hold is back on the host and the
-      page counts one more failed run, as without this.
+    - it loads: every page put aside is passed over at once, and each
+      `Retry-After` binds its own page alone;
+    - it fails with a server error too: it is put aside with the others, up to
+      `MAX_PAGE_CHECKS` pages a run;
+    - anything else fails, the limit is reached, or nothing was left to ask:
+      the hold is back on the host and each page put aside counts one more
+      failed run, as without this.
 
-    One check a run. A 403 or a 429 is never checked: those are about us.
+    A 403 or a 429 is never retried or checked: those are about us.
     """
 
     def __init__(self, adapter: SourceAdapter) -> None:
         self.host = host_of(adapter.base_url) if adapter.base_url else None
-        self.pending: _FailedPage | None = None
-        self.used = False
+        self.pending: list[_FailedPage] = []
+        self.checks = 0
+        #: Pages read once more after a server error, and how many then loaded.
+        self.retried: set[tuple[str, int]] = set()
+        self.recovered = 0
+        #: The host's wait lifted for a second read in flight, put back by
+        #: `restore` should the run be cut off before `retry_settled`.
+        self._retrying = 0.0
         #: Pages holding their own `Retry-After`, for `worker.holds`.
         self.held_pages: list[str] = []
 
-    def put_aside(self, cursor: SourceCursor, page: int, exc: httpx.HTTPStatusError) -> bool:
-        """Whether `exc` is this run's one to check; then its host's hold is lifted."""
+    def _eligible(self, exc: httpx.HTTPStatusError) -> bool:
         request = exc.request
-        if (
-            self.used
-            or self.host is None
-            or not 500 <= exc.response.status_code < 600
+        return (
+            self.host is not None
+            and 500 <= exc.response.status_code < 600
             # A POST's URL is every page's, so it cannot be held alone.
-            or request.method != "GET"
-            or host_of(request.url) != self.host
-        ):
-            return False
-        self.used = True
-        self.pending = _FailedPage(cursor, page, exc, release_hold(self.host))
-        return True
-
-    def loaded(self, partition: str, page: int) -> str | None:
-        """Another page loaded: the one put aside is broken. The line for `stats.errors`."""
-        if (failed := self.pending) is None:
-            return None
-        self.pending = None
-        if failed.held > 0:
-            url = asked_url(failed.exc.response)
-            restore_hold(url, failed.held)
-            self.held_pages.append(url)
-        return _note_failed_page(
-            failed.cursor, failed.page, failed.exc, checked=f"{partition or 'default'} p{page}"
+            and request.method == "GET"
+            and host_of(request.url) == self.host
         )
 
-    def settle(self) -> str | None:
-        """The check failed or never ran: the hold is the host's again, the page counted."""
-        if (failed := self.restore()) is None:
+    def retry_hold(self, partition: str, page: int, exc: httpx.HTTPStatusError) -> float | None:
+        """Whether this page is to be read once more now: the seconds of the host's
+        hold lifted for it (0 when there was none), else None."""
+        key = (partition, page)
+        if (
+            not self._eligible(exc)
+            or key in self.retried
+            or len(self.retried) >= MAX_PAGE_RETRIES
+            # A wait `_request` could keep was already waited out and retried
+            # there; only one it gave up on (past `RETRY_AFTER_CAP`) is read again.
+            or held_for(self.host) <= RETRY_AFTER_CAP
+        ):
             return None
-        return _note_failed_page(failed.cursor, failed.page, failed.exc)
+        self.retried.add(key)
+        self._retrying = release_hold(self.host)
+        return self._retrying
 
-    def restore(self) -> _FailedPage | None:
-        """Put a lifted hold back on the host; the page it was lifted for, if any."""
-        failed, self.pending = self.pending, None
-        if failed is not None and failed.held > 0:
-            restore_hold(self.host, failed.held)
+    def retry_settled(self, loaded: bool, held: float) -> None:
+        """The second read's outcome: a page that loaded leaves the host free; an
+        error puts the shop's wait back (the second answer's own wait, if longer,
+        is already on the host)."""
+        self._retrying = 0.0
+        if loaded:
+            self.recovered += 1
+        elif self.host is not None:
+            restore_hold(self.host, held)
+
+    def put_aside(self, cursor: SourceCursor, page: int, exc: httpx.HTTPStatusError) -> bool:
+        """Whether `exc` is one to check; then its host's hold is lifted."""
+        if self.checks >= MAX_PAGE_CHECKS or not self._eligible(exc):
+            return False
+        self.checks += 1
+        self.pending.append(_FailedPage(cursor, page, exc, release_hold(self.host)))
+        return True
+
+    def loaded(self, partition: str, page: int) -> list[str]:
+        """Another page loaded: the pages put aside are broken. Lines for `stats.errors`."""
+        failed, self.pending = self.pending, []
+        lines = []
+        for one in failed:
+            if one.held > 0:
+                url = asked_url(one.exc.response)
+                restore_hold(url, one.held)
+                self.held_pages.append(url)
+            moved = _note_failed_page(
+                one.cursor, one.page, one.exc, checked=f"{partition or 'default'} p{page}"
+            )
+            if moved:
+                lines.append(moved)
+        return lines
+
+    def settle(self) -> list[str]:
+        """The check failed or never ran: the hold is the host's again, each page counted."""
+        lines = []
+        for one in self.restore():
+            if moved := _note_failed_page(one.cursor, one.page, one.exc):
+                lines.append(moved)
+        return lines
+
+    def restore(self) -> list[_FailedPage]:
+        """Put the lifted holds back on the host; the pages they were lifted for."""
+        failed, self.pending = self.pending, []
+        held = max([self._retrying, *(one.held for one in failed)])
+        self._retrying = 0.0
+        if held > 0 and self.host is not None:
+            restore_hold(self.host, held)
         return failed
+
+    def report(self) -> dict | None:
+        """For `stats.page_retries`: pages read once more, and how many then loaded."""
+        if not self.retried:
+            return None
+        return {"retried": len(self.retried), "loaded": self.recovered}
 
 
 def _note_failed_page(
@@ -965,6 +1036,16 @@ async def _load_cycle_data(
     return fetcher.requests
 
 
+async def _fetch(
+    adapter: SourceAdapter, partition: str, page: int
+) -> tuple[Page | None, Exception | None]:
+    """One page, or what fetching it raised: a dead host must not discard the run."""
+    try:
+        return await adapter.fetch_page(partition, page), None
+    except Exception as exc:  # noqa: BLE001
+        return None, exc
+
+
 async def _sweep_partition(
     session: AsyncSession,
     run: IngestionRun,
@@ -1053,25 +1134,41 @@ async def _sweep_partition(
 
         log = current_request_log()
         before = _requests_logged(log)
-        try:
-            result = await adapter.fetch_page(partition, page)
-        except RequestCapReached:
+        result, exc = await _fetch(adapter, partition, page)
+        if (
+            exc is not None
+            and check is not None
+            and isinstance(exc, httpx.HTTPStatusError)
+            and (held := check.retry_hold(partition, page, exc)) is not None
+        ):
+            # Read once more, at the host's pace, before the error counts: the
+            # pages a shop fails this way mostly load on a second ask.
+            if tally is not None:
+                tally["pages"] += 1  # the first answer reached the host
+            first, before = exc, _requests_logged(log)
+            result, exc = await _fetch(adapter, partition, page)
+            check.retry_settled(exc is None, held)
+            if (
+                exc is not None
+                and not isinstance(exc, httpx.HTTPStatusError | HostBackingOff)
+                and not _refused_unsent(exc, log, before)
+            ):
+                # The second read got no answer (a timeout): the page's answer is
+                # still the first one, which counts as below.
+                errors.append(f"{partition or 'default'} p{page}: {type(exc).__name__}: {exc}")
+                exc = first
+        if isinstance(exc, RequestCapReached):
             # The cursor resumes at this page next run. Its first attempt may
             # have reached the host (a retry hit the cap): that one counts.
             if tally is not None and log is not None and _requests_logged(log) > before:
                 tally["pages"] += 1
             return False
-        except Exception as exc:  # noqa: BLE001 — a dead host must not discard the run
+        if exc is not None:
             if tally is not None and not _refused_unsent(exc, log, before):
                 tally["pages"] += 1  # it reached the host, whatever came back
             errors.append(f"{partition or 'default'} p{page}: {type(exc).__name__}: {exc}")
             if halt is not None and _refused_by_own_host(exc, adapter):
                 halt.append(str(exc))
-            if check is not None and check.pending and not _refused_unsent(exc, log, before):
-                # The page meant to clear another failed too: the shop, not a page.
-                if moved := check.settle():
-                    errors.append(moved)
-                await session.commit()
             if (
                 cursor is not None
                 and check is not None
@@ -1079,6 +1176,11 @@ async def _sweep_partition(
                 and check.put_aside(cursor, page, exc)
             ):
                 return True
+            if check is not None and check.pending and not _refused_unsent(exc, log, before):
+                # The page meant to clear the others failed too, and not as one
+                # more broken page: the shop, not its pages.
+                errors.extend(check.settle())
+                await session.commit()
             if (
                 cursor is not None
                 and isinstance(exc, httpx.HTTPStatusError)
@@ -1096,8 +1198,8 @@ async def _sweep_partition(
         if tally is not None:
             tally["pages"] += 1
         pages_this_run += 1
-        if check is not None and (moved := check.loaded(partition, page)):
-            errors.append(moved)
+        if check is not None and check.pending:
+            errors.extend(check.loaded(partition, page))
         if cursor is not None and cursor.failed_page == page:
             # Read at last: whatever was wrong with it is over.
             cursor.failed_page, cursor.failed_runs = None, 0
@@ -2248,7 +2350,7 @@ async def _logged_run(
                 stop_check=sweep_stop,
                 check=check,
             )
-            if failed and check.pending is None:
+            if failed and not check.pending:
                 fetch_failed = True
             if halt:
                 # Every later partition would be refused the same way, sending
@@ -2257,10 +2359,9 @@ async def _logged_run(
                 break
 
         if check.pending:
-            # Nothing was left to check it with, or the run stopped first.
+            # Nothing was left to check them with, or the run stopped first.
             fetch_failed = True
-            if moved := check.settle():
-                errors.append(moved)
+            errors.extend(check.settle())
             await session.commit()
 
         if paused and stopped is None:
@@ -2348,6 +2449,10 @@ async def _logged_run(
             stats["robots"] = dict(log.robots_state)
         if stopped:
             stats["stopped"] = stopped
+        if page_retries := check.report():
+            # Pages read once more after a server error (BrokenPageCheck), for
+            # `make status`; never published, like the errors themselves.
+            stats["page_retries"] = page_retries
         if limit is not None:
             # A test run: its pages are not part of any cycle (`_cycle_pages_since`).
             stats["limit"] = limit

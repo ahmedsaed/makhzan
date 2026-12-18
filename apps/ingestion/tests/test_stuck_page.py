@@ -249,13 +249,17 @@ class _HttpShop(_Shop):
 @pytest.fixture
 def world(monkeypatch):
     """Every client routed to a scripted shop; sleeps recorded, not slept."""
-    state = {"sent": [], "refuse": {}}
+    state = {"sent": [], "refuse": {}, "once": set()}
 
     def handler(request: httpx.Request) -> httpx.Response:
         path = request.url.path + (f"?{request.url.query.decode()}" if request.url.query else "")
         state["sent"].append(path)
         if request.url.path == "/robots.txt":
             return httpx.Response(200, text="")
+        if path in state["once"]:
+            # Fails the first time it is asked, loads after: the flaky page.
+            state["once"].discard(path)
+            return httpx.Response(503, headers={"Retry-After": "86400"})
         if path in state["refuse"]:
             return httpx.Response(
                 state.get("status", 503), headers={"Retry-After": state["refuse"][path]}
@@ -324,8 +328,10 @@ async def test_a_broken_page_is_passed_over_the_same_night_when_another_loads(wo
     await _seed_source()
     world["refuse"]["/a?page=2"] = "86400"
     run = await run_source(SRC, _HttpShop())
-    # The next page the sweep wants, in another partition, is the check.
-    assert _pages(world) == ["/a?page=1", "/a?page=2", "/b?page=1"]
+    # Read once more, then the next page the sweep wants, in another partition,
+    # is the check.
+    assert _pages(world) == ["/a?page=1", "/a?page=2", "/a?page=2", "/b?page=1"]
+    assert run.stats["page_retries"] == {"retried": 1, "loaded": 0}
     assert "stopped" not in run.stats
     cursor = await _cursor("a")
     assert (cursor.next_page, cursor.exhausted) == (3, False)
@@ -357,19 +363,30 @@ async def test_a_broken_page_is_passed_over_the_same_night_when_another_loads(wo
     assert (await _cursor("a")).next_page == 2
 
 
-async def test_a_shop_that_is_down_is_left_alone_after_one_check(world):
+async def test_a_shop_that_is_down_is_left_alone_after_three_checks(world):
+    """Every page fails: three are read twice and put aside, the fourth is the
+    last check, and the fifth partition is never asked (7 page requests)."""
     await _seed_source()
-    world["refuse"].update({"/a?page=1": "86400", "/b?page=1": "86400", "/c?page=1": "86400"})
+    refused = ("a", "b", "c", "d", "e")
+    world["refuse"].update({f"/{p}?page=1": "86400" for p in refused})
 
-    class Three(_HttpShop):
+    class Five(_HttpShop):
         def partitions(self) -> list[str]:
-            return ["a", "b", "c"]
+            return list(refused)
 
-    run = await run_source(SRC, Three())
-    assert _pages(world) == ["/a?page=1", "/b?page=1"]
+    run = await run_source(SRC, Five())
+    assert _pages(world) == [
+        "/a?page=1",
+        "/a?page=1",
+        "/b?page=1",
+        "/b?page=1",
+        "/c?page=1",
+        "/c?page=1",
+        "/d?page=1",
+    ]
     assert run.stats["stopped"].startswith("refused by its host")
     assert http_mod.held_for(HOST) > 86000
-    for partition in ("a", "b"):
+    for partition in ("a", "b", "c", "d"):
         cursor = await _cursor(partition)
         assert (cursor.next_page, cursor.failed_runs, cursor.skipped_pages) == (1, 1, [])
 
@@ -381,7 +398,7 @@ async def test_the_longer_wait_binds_when_the_check_fails_without_one(world):
     assert http_mod.held_for(HOST) > 86000
 
 
-async def test_a_second_broken_page_in_a_run_is_not_checked(world):
+async def test_a_second_broken_page_in_a_run_is_checked_too(world):
     await _seed_source()
     world["refuse"].update({"/a?page=1": "86400", "/b?page=2": "86400"})
 
@@ -394,10 +411,116 @@ async def test_a_second_broken_page_in_a_run_is_not_checked(world):
             return Page(found.items, has_more=partition == "b" and page < 3)
 
     run = await run_source(SRC, Three())
-    assert _pages(world) == ["/a?page=1", "/b?page=1", "/b?page=2"]
-    assert run.stats["stopped"].startswith("refused by its host")
+    assert _pages(world) == [
+        "/a?page=1",
+        "/a?page=1",
+        "/b?page=1",
+        "/b?page=2",
+        "/b?page=2",
+        "/c?page=1",
+    ]
+    assert "stopped" not in run.stats
     assert (await _cursor("a")).next_page == 2
-    assert (await _cursor("b")).failed_runs == 1
+    assert (await _cursor("b")).next_page == 3
+    assert [e["checked"] for e in (await _cursor("b")).skipped_pages] == ["c p1"]
+    assert http_mod.held_for(HOST) == 0
+
+
+async def test_several_broken_pages_waiting_are_cleared_by_one_that_loads(world):
+    await _seed_source()
+    world["refuse"].update({"/a?page=1": "86400", "/b?page=1": "86400"})
+
+    class Three(_HttpShop):
+        def partitions(self) -> list[str]:
+            return ["a", "b", "c"]
+
+    run = await run_source(SRC, Three())
+    assert _pages(world) == ["/a?page=1", "/a?page=1", "/b?page=1", "/b?page=1", "/c?page=1"]
+    assert "stopped" not in run.stats
+    for partition in ("a", "b"):
+        assert [e["checked"] for e in (await _cursor(partition)).skipped_pages] == ["c p1"]
+    async with SessionLocal() as session:
+        stored = (await session.get(WorkerState, holds.STATE_KEY)).value
+    # Each page's wait binds that page alone.
+    assert set(stored) == {f"{HOST}/a?page=1", f"{HOST}/b?page=1"}
+
+
+async def test_a_page_that_loads_on_its_second_read_is_not_an_error(world):
+    await _seed_source()
+    world["once"].add("/a?page=2")
+    run = await run_source(SRC, _HttpShop())
+    assert _pages(world) == [
+        "/a?page=1",
+        "/a?page=2",
+        "/a?page=2",
+        "/a?page=3",
+        "/a?page=4",
+        "/b?page=1",
+    ]
+    assert not run.stats.get("errors")
+    assert run.stats["page_retries"] == {"retried": 1, "loaded": 1}
+    assert run.stats["requests"]["pages"] == 6
+    assert http_mod.held_for(HOST) == 0
+    cursor = await _cursor("a")
+    assert (cursor.failed_page, cursor.skipped_pages) == (None, [])
+
+
+async def test_at_most_three_pages_are_read_twice_a_run(world):
+    await _seed_source()
+    world["once"].update({"/a?page=1", "/a?page=2", "/a?page=3", "/a?page=4"})
+    run = await run_source(SRC, _HttpShop())
+    assert run.stats["page_retries"] == {"retried": 3, "loaded": 3}
+    # The fourth is not read again: put aside, and b p1 clears it.
+    assert _pages(world)[-2:] == ["/a?page=4", "/b?page=1"]
+    assert [e["page"] for e in (await _cursor("a")).skipped_pages] == [4]
+
+
+async def test_a_short_wait_is_not_read_again(world):
+    """`_request` waits out and retries a wait under its cap itself."""
+    await _seed_source()
+    world["refuse"]["/a?page=2"] = "60"
+    run = await run_source(SRC, _HttpShop())
+    assert "page_retries" not in run.stats
+
+
+async def test_a_run_cut_off_during_the_second_read_keeps_the_shops_wait(world):
+    await _seed_source()
+    world["refuse"]["/a?page=1"] = "86400"
+
+    class Cut(_HttpShop):
+        asked = 0
+
+        async def fetch_page(self, partition: str, page: int) -> Page:
+            self.asked += 1
+            if self.asked == 2:
+                raise asyncio.CancelledError
+            return await super().fetch_page(partition, page)
+
+    with pytest.raises(asyncio.CancelledError):
+        await run_source(SRC, Cut())
+    assert http_mod.held_for(HOST) > 86000
+
+
+async def test_a_second_read_without_an_answer_still_counts_the_first(world):
+    await _seed_source()
+    world["refuse"]["/a?page=1"] = "86400"
+
+    class One(_HttpShop):
+        asked = 0
+
+        def partitions(self) -> list[str]:
+            return ["a"]
+
+        async def fetch_page(self, partition: str, page: int) -> Page:
+            self.asked += 1
+            if self.asked == 2:
+                raise httpx.ReadTimeout("no answer", request=httpx.Request("GET", f"{HOST}/a"))
+            return await super().fetch_page(partition, page)
+
+    await run_source(SRC, One())
+    cursor = await _cursor("a")
+    assert (cursor.failed_page, cursor.failed_runs) == (1, 1)
+    assert http_mod.held_for(HOST) > 86000
 
 
 @pytest.mark.parametrize("status_code", [403, 429])
