@@ -539,6 +539,13 @@ def test_a_llamacpp_config_parses():
     assert parse(llamacpp_cfg(llamacpp_image=image)).llamacpp_image == image
 
 
+def test_llama_swaps_per_model_passthrough_is_the_one_path_allowed():
+    """llama-swap serves each judge under /upstream/<model> (owner, 2026-12-18)."""
+    url = "http://127.0.0.1:8080/upstream/makhzan-h2o"
+    assert parse(llamacpp_cfg(llamacpp_url=url)).llamacpp_url == url
+    assert parse(llamacpp_cfg(llamacpp_url=url + "/")).llamacpp_url == url
+
+
 @pytest.mark.parametrize(
     "compute, match",
     [
@@ -548,6 +555,10 @@ def test_a_llamacpp_config_parses():
         ({"llamacpp_url": "http://llama.example.com:8080"}, "http:// to a compose service"),
         ({"llamacpp_url": "http://100.101.102.103:8080"}, "http:// to a compose service"),
         ({"llamacpp_url": "http://kev-llamacpp:8080/v1"}, "no path"),
+        ({"llamacpp_url": "http://127.0.0.1:8080/upstream/"}, "no path"),
+        ({"llamacpp_url": "http://127.0.0.1:8080/upstream/.."}, "no path"),
+        ({"llamacpp_url": "http://127.0.0.1:8080/upstream/h2o/v1"}, "no path"),
+        ({"llamacpp_url": "http://127.0.0.1:8080/upstream/h2o?x=1"}, "no path"),
         ({"mmap": False}, "mmap is not read"),
         ({"weights_cache": "/models"}, "weights_cache is not read"),
         ({"llamacpp_image": ""}, "llamacpp_image is empty"),
