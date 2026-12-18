@@ -556,6 +556,7 @@ def test_llama_swaps_per_model_passthrough_is_the_one_path_allowed():
         ({"llamacpp_url": "http://100.101.102.103:8080"}, "http:// to a compose service"),
         ({"llamacpp_url": "http://kev-llamacpp:8080/v1"}, "no path"),
         ({"llamacpp_url": "http://127.0.0.1:8080/upstream/"}, "no path"),
+        ({"llamacpp_url": "http://127.0.0.1:8080/upstream/.."}, "no path"),
         ({"llamacpp_url": "http://127.0.0.1:8080/upstream/h2o/v1"}, "no path"),
         ({"llamacpp_url": "http://127.0.0.1:8080/upstream/h2o?x=1"}, "no path"),
         ({"mmap": False}, "mmap is not read"),

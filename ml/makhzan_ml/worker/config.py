@@ -375,7 +375,7 @@ def _broker_url(
 
 
 #: llama-swap's per-model passthrough, the one path `llamacpp_url` may carry.
-_LLAMA_SWAP_PATH = re.compile(r"/upstream/[A-Za-z0-9._-]+")
+_LLAMA_SWAP_PATH = re.compile(r"/upstream/[A-Za-z0-9][A-Za-z0-9._-]*")
 
 
 def _llamacpp_url(url: Any) -> str:
