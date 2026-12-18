@@ -120,6 +120,20 @@ stage reads the product page by id (`card_hash` token: Journal shows no
 last-modified stamp); the page's Model/MPN/EAN lines are kept as plain
 attributes, never an identifier, as one shop copies them between products.
 No shop uses it yet.
+A shop on the Locafy storefront (Laravel + Livewire; `worker/sources/locafy.py`,
+`locafy`) is browsed by category only: `/products` pages only through Livewire,
+which robots.txt closes, so there is no whole-shop pass. A parent's page repeats
+its children's, so partitions are the leaves plus the parents the shop files
+products under directly, keyed by slug path (`components/capacitors`; the URL
+takes the last slug, and `category_parent` reads the tree off the key);
+`python -m worker.sources.locafy <base_url>` prints the tree from the mega
+menu's JSON. A page past the last answers 200 with no cards. Archive candidates
+are held by the products sitemap and confirmed on their product page (price and
+stock from its JSON-LD). The details stage reads the product page by URL
+(`card_hash` token: the sitemap's `lastmod` is refreshed nightly for nearly
+every product, so it says nothing); the page's SKU, repeated as JSON-LD `mpn`,
+is the shop's own code and its `brand` the shop's name, so neither is read as
+an identifier.
 A WooCommerce shop whose robots.txt closes `/wp-json/` is read from its HTML
 catalogue instead (`worker/sources/woocommerce_html.py`, `woocommerce_html`):
 one partition, the shop archive (`shop_path`, `/shop/` by default) paged as
