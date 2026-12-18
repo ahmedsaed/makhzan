@@ -615,8 +615,8 @@ takes the width and the rest go in pairs under it, so no row ends in one stray b
 Then one line each, behind a small icon: the address, without the area and governorate
 the header already shows (or that the address names itself), ending "Open in maps"
 ("Main shop: …" when there are branches); each branch, "Giza branch: 3 Other Street,
-Dokki, Giza · 02 3333 4444 · Open in maps", the first two shown and the rest folded
-behind "Show N more branches" (a native `<details>`; owner, 2026-12-18); the opening hours. Numbers read the
+Dokki, Giza · 02 3333 4444 · Open in maps", two places shown (the main shop's
+address counted) and the rest folded behind "Show N more branches" (a native `<details>`; owner, 2026-12-18); the opening hours. Numbers read the
 Egyptian way ("010 0123 4567", "02 2345 6789") and link in E.164. **Opening hours** read
 in plain English (`lib/hours.ts`): schema.org strings ("Sa,Su,Mo,Tu,We,Th 10:00-20:30",
 "Fr 14:00-20:00") become "Sat–Thu 10:00–20:30 · Fri 14:00–20:00": the week from

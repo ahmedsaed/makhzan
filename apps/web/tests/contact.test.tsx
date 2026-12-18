@@ -400,24 +400,36 @@ describe("the shop page's contact section", () => {
     );
   });
 
-  it("shows the first two branches and folds the rest behind one summary", () => {
-    const branch = (n: number) => ({ ...FULL.branches[0], name: `Branch ${n}`, phones: [] });
-    const { container } = renderFull({ ...FULL, branches: [1, 2, 3, 4, 5].map(branch) });
+  const branch = (n: number) => ({ ...FULL.branches[0], name: `Branch ${n}`, phones: [] });
+  const folded = (container: HTMLElement) => {
+    const more = container.querySelector("[data-more-branches]") as HTMLDetailsElement | null;
     const lines = [...container.querySelectorAll('[data-contact-line="branch"]')];
-    expect(lines).toHaveLength(5);
-    const more = container.querySelector("[data-more-branches]") as HTMLDetailsElement;
-    expect(more.open).toBe(false);
-    expect(more.querySelector("summary")).toHaveTextContent(/Show 3 more branches/);
-    expect(lines.filter((line) => more.contains(line)).map((l) => l.textContent)).toEqual(
-      [3, 4, 5].map((n) => expect.stringMatching(new RegExp(`^Branch ${n}:`))),
-    );
+    return { more, inside: lines.filter((line) => more?.contains(line)).length, all: lines.length };
+  };
+
+  it("shows two places, the main shop counted, and folds the rest behind one summary", () => {
+    const { container } = renderFull({ ...FULL, branches: [1, 2, 3, 4, 5].map(branch) });
+    const { more, inside, all } = folded(container);
+    expect([all, inside]).toEqual([5, 4]);
+    expect(more?.open).toBe(false);
+    expect(more?.querySelector("summary")).toHaveTextContent(/^Show 4 more branchesShow fewer/);
   });
 
-  it("folds nothing for two branches", () => {
-    const branch = (n: number) => ({ ...FULL.branches[0], name: `Branch ${n}` });
-    const { container } = renderFull({ ...FULL, branches: [1, 2].map(branch) });
-    expect(container.querySelectorAll('[data-contact-line="branch"]')).toHaveLength(2);
-    expect(container.querySelector("[data-more-branches]")).toBeNull();
+  it("with no main address, two branches show", () => {
+    const { container } = renderFull({
+      ...FULL,
+      address: null,
+      maps_url: null,
+      branches: [1, 2, 3].map(branch),
+    });
+    const { more, inside } = folded(container);
+    expect(inside).toBe(1);
+    expect(more?.querySelector("summary")).toHaveTextContent(/^Show 1 more branch(?!es)/);
+  });
+
+  it("folds nothing for the main shop and one branch", () => {
+    const { container } = renderFull({ ...FULL, branches: [branch(1)] });
+    expect(folded(container).more).toBeNull();
   });
 
   it("hours in plain English, or as written", () => {

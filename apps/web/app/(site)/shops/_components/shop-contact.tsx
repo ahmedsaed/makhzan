@@ -27,7 +27,7 @@ import { cn } from "@/lib/utils";
  *   [Call 02 2345 6789] [WhatsApp] [Email]  or 02 2345 6780
  *   (pin)   12 Example Street, 2nd floor · Open in maps
  *   (store) Giza branch: 3 Other Street, Dokki, Giza · 02 3333 4444 · Open in maps
- *           Show 5 more branches (v)       (past the first two, a <details>)
+ *           Show 5 more branches (v)       (past two places, a <details>)
  *   (clock) Sat–Thu 10:00–22:00 · Fri closed
  *   From Shop A's website and Google Maps, checked 3–8 Nov (v) · Something wrong? Tell us
  *
@@ -94,13 +94,15 @@ export function ShopContactSection({
       </Line>,
     );
   }
-  // The first branches always show; a shop with many (one lists 61) folds the
-  // rest behind "Show N more branches", a native <details> (owner, 2026-12-18).
+  // Two places show, the main shop counted among them; a shop with more (one
+  // lists 61) folds the rest behind "Show N more branches", a native <details>
+  // (owner, 2026-12-18).
   const branchLines = contact.branches.map((branch, index) => (
     <BranchLine key={`branch-${index}`} branch={branch} shop={shop} shopName={shopName} />
   ));
-  lines.push(...branchLines.slice(0, SHOWN_BRANCHES));
-  const folded = branchLines.slice(SHOWN_BRANCHES);
+  const shown = Math.max(0, SHOWN_PLACES - lines.length);
+  lines.push(...branchLines.slice(0, shown));
+  const folded = branchLines.slice(shown);
   if (folded.length > 0) {
     lines.push(
       <details key="more-branches" data-more-branches className="group/branches">
@@ -178,8 +180,8 @@ export function ShopContactSection({
   );
 }
 
-/** Branches listed before the rest fold away. */
-const SHOWN_BRANCHES = 2;
+/** Places (the main shop's address and its branches) listed before the rest fold away. */
+const SHOWN_PLACES = 2;
 
 /** One line of the block: an icon, then the text, wrapping under itself. */
 function Line({ kind, icon, children }: { kind: string; icon: ReactNode; children: ReactNode }) {
