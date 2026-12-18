@@ -291,9 +291,16 @@ run then stops like any refusal by its own host: one error per answered page,
 `stats.stopped` ("refused (403) by the host twice in a row: the run stopped,
 the cursors resume next run"), every cursor kept, the partitions after it not
 touched, cycle data not stamped as attempted. Both answered pages count once
-in `_note_failed_page`, as any error answer does. Refused while confirming,
-the check counts as failed (as one 403 did before) and the details stage is
-not started; the details stage stops at its own first 403 anyway. Two, not
+in `_note_failed_page`, as any error answer does. An answer is counted for the
+host the request was sent to, so a shop whose pages redirect to `www.` (or a
+CDN) and are refused there counts as its own host refusing. Refused while
+confirming, what happens to the candidates is the adapter's: the Odoo,
+OpenCart, Magento, Locafy and woocommerce_html adapters catch the
+`HostBackingOff` and stop asking, so those not yet asked are held for want of
+room (`held_runs`), not counted as a failed check; WooCommerce's `include`
+confirmation lets it through, and the check counts as failed. Either way
+nothing unasked is archived, `stats.stopped` says why, and the details stage
+is not started; it stops at its own first 403 anyway. Two, not
 one: a single 403 can be one restricted page, and stays that page's error.
 Not 429, which has `Retry-After` and the slowdown; not 401, never seen and a
 missing credential rather than a refusal of us. A shop that refuses us is so

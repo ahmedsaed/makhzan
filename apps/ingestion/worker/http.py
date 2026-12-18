@@ -328,11 +328,14 @@ class RequestLog:
     def note_answer(self, host: str, status: int) -> HostRefused | None:
         """Count an answer to one of the run's own requests; the refusal that ends the run.
 
-        Only the run's own host counts, and only its answers to `_request`
-        (pages, cycle data, confirmations, product pages), never robots.txt:
-        another host refusing an image, or a robots.txt answered 403, says
-        nothing about whether the shop will let us read it. Any other answer
-        from the own host, a 200 or an error, breaks the run of refusals.
+        `host` is the host the request was sent to, before any redirect: an
+        answer at the end of a redirect chain that started at the own host
+        counts as the own host's. Only the run's own host counts, and only its
+        answers to `_request` (pages, cycle data, confirmations, product
+        pages), never robots.txt: another host refusing an image, or a
+        robots.txt answered 403, says nothing about whether the shop will let
+        us read it. Any other answer from the own host, a 200 or an error,
+        breaks the run of refusals.
         """
         if self.own_host is None or host != self.own_host:
             return None
@@ -759,7 +762,10 @@ async def _request(
         note_response(host_of(resp.url), resp.status_code)
         if log is not None:
             log.note_validators(host_of(resp.url), resp)
-            if (refused := log.note_answer(host_of(resp.url), resp.status_code)) is not None:
+            # Counted for the host the request was for, not the one that answered:
+            # a shop whose pages all redirect to `www.` (or a CDN) refusing us there
+            # refuses this run's requests all the same.
+            if (refused := log.note_answer(host, resp.status_code)) is not None:
                 try:
                     resp.raise_for_status()
                 except httpx.HTTPStatusError as answer:

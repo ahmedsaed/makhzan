@@ -70,6 +70,15 @@ def world(monkeypatch):
         if request.url.host == "cdn.test":
             state["sent"].append("cdn")
             return httpx.Response(state["status"].get("cdn", 200), json={})
+        if request.url.host == "www.shop.test":
+            state["sent"].append(f"www{path}")
+            if request.url.path == "/robots.txt":
+                return httpx.Response(200, text="")
+            return httpx.Response(state["status"].get(f"www{path}", 200), json={})
+        if state.get("redirect") and request.url.path != "/robots.txt":
+            # Every page of the shop lives at www.: the base_url's host only redirects.
+            state["sent"].append(path)
+            return httpx.Response(301, headers={"Location": f"https://www.shop.test{path}"})
         state["sent"].append(path)
         if request.url.path == "/robots.txt":
             return httpx.Response(200, text="")
@@ -241,13 +250,120 @@ async def test_cycle_data_refused_twice_stops_the_run_unstamped(world):
     assert "contact" not in stored
 
 
-async def test_the_details_stage_stops_on_a_refusal(world, monkeypatch):
-    """The details stage already stops at its first 403 (`details._HOST_TROUBLE`)."""
-    from worker import details as details_mod
+async def test_a_refusal_at_the_end_of_a_redirect_counts_for_the_own_host(world):
+    """A shop at `shop.test` whose every page redirects to `www.shop.test`, refused there."""
+    world["redirect"] = True
+    world["status"].update({f"www/{p}?page=1": 403 for p in "abcde"})
+    run = await run_source(SRC, _Shop())
+    assert [p for p in _pages(world) if not p.endswith("robots.txt")] == [
+        "/a?page=1",
+        "www/a?page=1",
+        "/b?page=1",
+        "www/b?page=1",
+    ]
+    assert run.stats["stopped"].startswith("refused (403) by the host twice")
+    cursors = await _cursors()
+    assert (cursors["b"].failed_page, cursors["b"].failed_runs) == (1, 1)
 
-    assert 403 in details_mod._HOST_TROUBLE
-    refused = http_mod.HostRefused(HOST, 403, 2)
-    assert details_mod._host_trouble(refused)
+
+async def test_a_refusal_while_confirming_holds_the_candidates_and_archives_nothing(world):
+    """As the Odoo, OpenCart, Magento, Locafy and woocommerce_html adapters do: a
+    host that refuses stops the asking, and what was not asked is held."""
+    import uuid
+    from types import SimpleNamespace
+
+    from worker.pipeline import Confirmer
+    from worker.sources.base import Confirmation, ConfirmStopped
+
+    class Asking:
+        max_pages_per_run = None
+        base_url = HOST
+        polite_delay = 0
+
+        async def confirm_listed(self, listings, fetcher):
+            out = Confirmation()
+            for row in listings:
+                try:
+                    await fetcher.get("confirm", f"{HOST}/p/{row.external_id}")
+                except (ConfirmStopped, http_mod.HostBackingOff) as exc:
+                    out.notes["stopped"] = f"{type(exc).__name__}: {exc}"[:200]
+                    break
+                except httpx.HTTPStatusError as exc:
+                    if exc.response.status_code == 404:
+                        out.absent.add(row.external_id)
+                    continue  # anything else leaves the candidate unasked
+                out.seen.add(row.external_id)
+            return out
+
+    world["status"].update({f"/p/{n}": 403 for n in range(1, 5)})
+    rows = [SimpleNamespace(id=uuid.uuid4(), external_id=str(n)) for n in range(1, 5)]
+    confirmer = Confirmer(
+        None,
+        None,
+        Asking(),
+        uuid.uuid4(),
+        {},
+        errors=[],
+        already_sent=lambda: False,
+        may_send=lambda: None,
+    )
+    with http_mod.logging_requests(http_mod.RequestLog(own_host=HOST)) as log:
+        archive, hold = await confirmer(rows, overdue=False)
+    assert _pages(world) == ["/p/1", "/p/2"]
+    assert log.refused is not None
+    assert (archive, hold) == ([], True)
+    assert confirmer.report["held"] == 4
+    assert "failed" not in confirmer.report  # held for want of room, not a failed check
+    assert confirmer.report["stopped"].startswith("HostRefused: refused (403)")
+
+
+async def test_the_details_stage_stops_at_a_refusal_and_blames_no_listing(world):
+    """The second 403 in a row, the first a confirmation's the adapter carried on
+    from, is the details stage's own: it stops there, and sends nothing more."""
+    from worker.details import run_details
+    from worker.sources.base import DetailsSettings
+
+    class Detailed(_Shop):
+        async def fetch_details(self, listing, fetcher) -> dict:
+            await fetcher.get("details", f"{HOST}/p/{listing.external_id}")
+            return {"description": "Long"}
+
+    seeded = Detailed()
+    seeded.details = DetailsSettings(enabled=False)
+    await run_source(SRC, seeded)
+
+    shop = Detailed()
+    shop.details = DetailsSettings(enabled=True, per_run=5)
+    world["sent"].clear()
+    world["status"].update({"/confirm": 403, **{f"/p/{p}1": 403 for p in "abcde"}})
+
+    async def pace() -> float:
+        return 0.0
+
+    errors: list[str] = []
+    with http_mod.logging_requests(http_mod.RequestLog(own_host=HOST)) as log:
+        async with http_mod.make_client() as client:
+            with pytest.raises(httpx.HTTPStatusError):
+                await http_mod.get_json(client, f"{HOST}/confirm", retries=0)
+        async with SessionLocal() as session:
+            requests, summary = await run_details(
+                session, shop, errors=errors, pace=pace, already_sent=True
+            )
+        assert log.refused is not None
+        async with SessionLocal() as session:
+            again, _ = await run_details(session, shop, errors=[], pace=pace, already_sent=True)
+
+    page_requests = [p for p in _pages(world) if p.startswith("/p/")]
+    assert len(page_requests) == 1, "the stage stops at the refusal, and the next sends nothing"
+    assert summary["stopped"].startswith("HostRefused: refused (403) by the host twice")
+    assert any(e.startswith("details stopped: HostRefused") for e in errors)
+    assert requests["details"] == 1
+    async with SessionLocal() as session:
+        listings = (
+            (await session.execute(select(Listing).where(Listing.source == SRC))).scalars().all()
+        )
+    for listing in listings:
+        assert "details_failed_at" not in (listing.attributes or {})
 
 
 def test_the_threshold_is_written_down():

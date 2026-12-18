@@ -204,6 +204,27 @@ async def test_a_redirect_is_two_relayed_requests_each_at_its_turn(redis):
     assert len(log.times[HOST]) == 2
 
 
+async def test_a_relayed_runs_refusals_are_counted_and_end_it(redis):
+    """The fetcher's 403s are the shop's answers like any other: two in a row
+    from the run's own host stop the run, and nothing more is queued."""
+    shop = Shop(lambda r: _resp(403))
+    with http_mod.logging_requests(http_mod.RequestLog(own_host=HOST)) as log:
+        served = asyncio.create_task(_fetcher(redis, shop))
+        with pytest.raises(httpx.HTTPStatusError):
+            await _get()
+        assert await served == 1
+        served = asyncio.create_task(_fetcher(redis, shop))
+        with pytest.raises(http_mod.HostRefused) as refused:
+            await _get()
+        assert await served == 1
+        assert refused.value.__cause__.response.status_code == 403
+        with pytest.raises(http_mod.HostRefused):
+            await _get()  # refused before it is queued
+    assert len(shop.seen) == 2
+    assert await redis.llen(relay.queue_key(SITE)) == 0
+    assert log.egress_stats()[HOST]["relay"] == {"response": 2}
+
+
 # --------------------------------------------------------------------------- #
 # The broker signs, at lease time, as the worker's identity
 # --------------------------------------------------------------------------- #

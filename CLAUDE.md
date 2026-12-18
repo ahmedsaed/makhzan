@@ -910,7 +910,10 @@ The second raises `HostRefused` (a `HostBackingOff`) in place of the error,
 so the run stops as above, `stats.stopped` reading "refused (403) by the host
 twice in a row: …", and `_request` sends that host nothing more this run.
 Both answered pages still count in `_note_failed_page`; the partitions after
-them are untouched. Not 429 (its `Retry-After` and the slowdown handle it),
+them are untouched. A 403 counts for the host the request was sent to, so one
+redirected to `www.` and refused there counts. `_refused_by_own_host` has no
+such rule: a `Retry-After` hold or robots.txt refusal on a redirect target
+(`www.`) is not the own host's, and fails one page per partition as before. Not 429 (its `Retry-After` and the slowdown handle it),
 not 401 (never seen; a missing credential, not a refusal of us).
 
 `RobotsUnavailable` is deliberately not a `DisallowedByRobots`. The latter lets a
