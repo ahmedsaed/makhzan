@@ -58,6 +58,8 @@ This file starts at `1.0.0`. Everything before it is in the git history and
 
 ### Changed
 
+- **A shop with many branches lists two, then "Show N more branches"**, instead of every
+  branch at once.
 - **Product pages no longer repeat the shop's name** above its description ("From Shop's
   listing"): the shop's tab, or the offer above, already says whose it is.
 - **Search shows used, refurbished and open-box products beside new ones, and the filters
