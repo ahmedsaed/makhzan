@@ -307,7 +307,20 @@ def _pages(world) -> list[str]:
     return [p for p in world["sent"] if p != "/robots.txt"]
 
 
-async def test_a_broken_page_is_passed_over_the_same_night_when_another_loads(world):
+async def _declared_as_run(session) -> dict:
+    """The seeded row names the fixture adapter (one partition, ""); status must
+    count the partitions of the shop these tests run, `a` and `b`."""
+    return {
+        "failed": None,
+        "errors": {},
+        "empty": False,
+        "partitions": {SRC: 2},
+        "keys": {SRC: ["a", "b"]},
+    }
+
+
+async def test_a_broken_page_is_passed_over_the_same_night_when_another_loads(world, monkeypatch):
+    monkeypatch.setattr(status, "collect_declared_partitions", _declared_as_run)
     await _seed_source()
     world["refuse"]["/a?page=2"] = "86400"
     run = await run_source(SRC, _HttpShop())

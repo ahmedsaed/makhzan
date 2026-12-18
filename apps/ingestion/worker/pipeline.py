@@ -1604,7 +1604,16 @@ async def _finish_cycle_if_swept(
     With `confirm`, the candidates are first put to the source (`Confirmer`);
     it may hold the cycle open, cursors exhausted, for the next run to finish.
     """
-    cursors = (
+    expected = set(adapter.partitions())
+    # Only the partitions the adapter has now. A cursor for another key is left
+    # over from an earlier adapter or crosswalk (Makers' Store API stock
+    # partitions, 2026-12-14, beside the HTML catalogue's one) and is never swept
+    # again: read here, its old `cycle_started_at` would date this cycle from
+    # before it began, moving the archive cutoff and `cycle_seconds` with it.
+    # Every row is still reset when the cycle completes, the leftover included:
+    # other readers (`_cycle_start`, `_page_budget`) take the earliest start over
+    # every row, so a leftover never reset would date every later cycle.
+    all_cursors = (
         (
             await session.execute(
                 select(SourceCursor).where(SourceCursor.source == adapter.source_id)
@@ -1613,7 +1622,7 @@ async def _finish_cycle_if_swept(
         .scalars()
         .all()
     )
-    expected = set(adapter.partitions())
+    cursors = [c for c in all_cursors if c.partition_key in expected]
     swept = {c.partition_key for c in cursors if c.exhausted}
     if not expected <= swept:
         return 0, {}
@@ -1678,7 +1687,7 @@ async def _finish_cycle_if_swept(
             archived = 0
     else:
         archived = await _archive(session, vanished)
-    for cursor in cursors:
+    for cursor in all_cursors:
         cursor.exhausted = False
         cursor.next_page = 1
         cursor.cycle_started_at = None
