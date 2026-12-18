@@ -39,7 +39,7 @@ page does not repeat them.
 | `timber` | Timber & Wood | الأخشاب | 2 | 9 | none | 1 |
 | `welding` | Welding & Cutting | اللحام والقطع | 3 | 6 | none | 3 |
 
-In total, 61 groups and 225 leaf categories (75 and 299 before the tidy-up of
+In total, 61 groups and 226 leaf categories (75 and 299 before the tidy-up of
 2026-12-13, which merged thin leaves into a sibling; see the CHANGELOG). Each leaf is the target of at least one
 shop's crosswalk.
 
