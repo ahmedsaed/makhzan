@@ -215,6 +215,11 @@ This file starts at `1.0.0`. Everything before it is in the git history and
 
 ### Fixed
 
+- **A shop that refuses the crawler is asked twice a night, not once per category** (owner,
+  2026-12-18). When a shop answers two requests in a row with 403 Forbidden, the night's run
+  stops there and sends it nothing more, picking up where it left off the next night. One
+  refused page alone is still just that page's error. A new shop behind a filter that turned
+  the crawler away used to be sent one request per category, every one refused.
 - **A shop whose pages fail now and then is read through** (owner, 2026-12-18). A page that
   answers a server error is asked once more before it counts, and up to three such pages a
   night are set aside while the crawler goes on, so a few flaky pages no longer stop the

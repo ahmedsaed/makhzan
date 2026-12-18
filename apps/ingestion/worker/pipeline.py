@@ -57,6 +57,7 @@ from worker.details import apply_details, carry_details, run_details
 from worker.http import (
     CycleFetcher,
     HostBackingOff,
+    HostRefused,
     RequestCapReached,
     RETRY_AFTER_CAP,
     RequestLog,
@@ -174,9 +175,26 @@ def _halt_reason(reason: str) -> str:
     """
     from worker.relay import RELAY_STOP
 
-    if reason.startswith(RELAY_STOP):
+    if reason.startswith(RELAY_STOP) or reason.startswith(REFUSED_STOP):
         return reason
     return f"refused by its host: {reason}"
+
+
+#: How a `HostRefused` stop reads: it already says who refused and how.
+REFUSED_STOP = "refused ("
+
+
+def _answered(exc: Exception) -> httpx.HTTPStatusError | None:
+    """The shop's error answer behind `exc`, if it answered: the page counts as answered.
+
+    A `HostRefused` raised in place of an answer (the second 403 in a row)
+    carries that answer as its cause; one raised before sending carries none.
+    """
+    if isinstance(exc, httpx.HTTPStatusError):
+        return exc
+    if isinstance(exc, HostRefused) and isinstance(exc.__cause__, httpx.HTTPStatusError):
+        return exc.__cause__
+    return None
 
 
 def _relay_stop(reason: str) -> bool:
@@ -1181,15 +1199,13 @@ async def _sweep_partition(
                 # more broken page: the shop, not its pages.
                 errors.extend(check.settle())
                 await session.commit()
-            if (
-                cursor is not None
-                and isinstance(exc, httpx.HTTPStatusError)
-                and exc.response.status_code != 429
-            ):
+            answer = _answered(exc)
+            if cursor is not None and answer is not None and answer.response.status_code != 429:
                 # The shop answered this page with an error: counted, so a page
                 # it always refuses cannot hold the partition for ever. Not a
                 # 429, which is about how often we ask, never about the page.
-                if moved := _note_failed_page(cursor, page, exc):
+                # The 403 that ended the run (`HostRefused`) was an answer too.
+                if moved := _note_failed_page(cursor, page, answer):
                     errors.append(moved)
                 if checkpoint is not None:
                     checkpoint()
@@ -2113,7 +2129,10 @@ async def _run(
     started = _RUN_STARTED.set(datetime.now(timezone.utc))
     check = BrokenPageCheck(adapter)
     try:
-        log = RequestLog(cap=adapter.max_requests_per_run)
+        log = RequestLog(
+            cap=adapter.max_requests_per_run,
+            own_host=host_of(adapter.base_url) if adapter.base_url else None,
+        )
         with logging_requests(log), using_identity(identity), using_egress(adapter.egress):
             return await _logged_run(
                 source_id,
@@ -2420,6 +2439,11 @@ async def _logged_run(
             sent_extra.update(confirm.requests)
             checkpoint()
 
+        if log.refused is not None and stopped is None:
+            # Refused twice in a row while confirming: the host's answer stands
+            # for the rest of the run, and the details stage is not started.
+            fetch_failed, stopped = True, _halt_reason(str(log.refused))
+
         details_requests: Counter = Counter()
         details: dict = {}
         if limit is None and not fetch_failed and not paused and _clock() < deadline:
@@ -2444,6 +2468,11 @@ async def _logged_run(
                 await session.rollback()
                 errors.append(f"details: {type(exc).__name__}: {exc}")
 
+        if log.refused is not None and stopped is None:
+            # Refused twice in a row with a product page's 403 the second (the
+            # details stage stops at its first 403 anyway; the first refusal
+            # was then a confirmation's the adapter carried on from).
+            stopped = _halt_reason(str(log.refused))
         if paused and stopped is None:
             # First seen after the sweep: by the confirmation or the details stage.
             stopped = f"{paused[0]}; stopped after the sweep, the rest waits for a resume"
