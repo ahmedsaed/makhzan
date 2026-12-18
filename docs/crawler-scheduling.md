@@ -277,6 +277,28 @@ down now costs up to 7 page requests a run (three pages read twice, one last
 check) before it is left alone; it was 2. A 403 or a 429 is never read again or
 checked: those are about us, not a page.
 
+**Two 403s in a row end the run** (owner, 2026-12-18: "after the first one or
+two"). On 2026-12-18 a new shop's first run sent 20 GraphQL requests, one per
+category, and its Cloudflare edge answered every one with 403: it refused
+makhzanbot from our data-centre address, and nothing stopped the run. Now the
+run's `RequestLog` counts its own host's answers to `http._request` (list
+pages, cycle data, the re-check and the confirmation, product pages; not
+robots.txt, not another host such as an image CDN): a 403 adds one, any other
+answer from that host resets the count. At `REFUSALS_TO_STOP` (2) `_request`
+raises `HostRefused`, a `HostBackingOff` for the run's own host, in place of
+the second error, and refuses to send that host anything more in the run. The
+run then stops like any refusal by its own host: one error per answered page,
+`stats.stopped` ("refused (403) by the host twice in a row: the run stopped,
+the cursors resume next run"), every cursor kept, the partitions after it not
+touched, cycle data not stamped as attempted. Both answered pages count once
+in `_note_failed_page`, as any error answer does. Refused while confirming,
+the check counts as failed (as one 403 did before) and the details stage is
+not started; the details stage stops at its own first 403 anyway. Two, not
+one: a single 403 can be one restricted page, and stays that page's error.
+Not 429, which has `Retry-After` and the slowdown; not 401, never seen and a
+missing credential rather than a refusal of us. A shop that refuses us is so
+asked twice a night (plus robots.txt), not once per partition.
+
 The count, for what the check does not settle (`pipeline._note_failed_page`; `source_cursors.failed_page`,
 `failed_runs`, `skipped_pages`):
 

@@ -204,11 +204,25 @@ class RequestLog:
     sees them like any other request.
     """
 
-    def __init__(self, clock: Callable[[], float] | None = None, *, cap: int | None = None) -> None:
+    def __init__(
+        self,
+        clock: Callable[[], float] | None = None,
+        *,
+        cap: int | None = None,
+        own_host: str | None = None,
+    ) -> None:
         self._clock = clock
         #: The most requests the run may send, every host and kind together
         #: (`max_requests_per_run`); `take_turn` refuses the one past it.
         self.cap = cap
+        #: The run's own host (its source's `base_url`): the one whose answers
+        #: `note_answer` counts. None outside a run, and for an adapter without one.
+        self.own_host = own_host
+        #: The own host's answers in a row that refused us (`REFUSED_STATUSES`).
+        self.refusals = 0
+        #: Set once the own host refused `REFUSALS_TO_STOP` in a row: from then
+        #: on `_request` sends it nothing more this run.
+        self.refused: HostRefused | None = None
         self.times: dict[str, list[float]] = defaultdict(list)
         #: robots.txt fetches among `times`, by host.
         self.robots: Counter[str] = Counter()
@@ -311,6 +325,25 @@ class RequestLog:
             if counts["responses"]
         }
 
+    def note_answer(self, host: str, status: int) -> HostRefused | None:
+        """Count an answer to one of the run's own requests; the refusal that ends the run.
+
+        Only the run's own host counts, and only its answers to `_request`
+        (pages, cycle data, confirmations, product pages), never robots.txt:
+        another host refusing an image, or a robots.txt answered 403, says
+        nothing about whether the shop will let us read it. Any other answer
+        from the own host, a 200 or an error, breaks the run of refusals.
+        """
+        if self.own_host is None or host != self.own_host:
+            return None
+        if status not in REFUSED_STATUSES:
+            self.refusals = 0
+            return None
+        self.refusals += 1
+        if self.refusals >= REFUSALS_TO_STOP and self.refused is None:
+            self.refused = HostRefused(host, status, self.refusals)
+        return self.refused if self.refusals >= REFUSALS_TO_STOP else None
+
     def sent(self) -> int:
         """Requests logged so far, every host and kind (retracted ones excluded)."""
         return sum(len(times) for times in self.times.values())
@@ -389,6 +422,48 @@ class RequestCapReached(HostBackingOff):
         self.host = host
         self.seconds = 0.0
         self.cap = cap
+
+
+#: Answers that refuse *us*, not a page: a 403 is the shop (or its CDN, its
+#: WAF) declining this client from this address, and every later request of
+#: the run would be answered the same. Not 429: that is about how often we
+#: ask, and already has its own handling (`Retry-After`, the slowdown). Not
+#: 401: no shop has answered one, and it means credentials are missing, which
+#: an adapter would get wrong for every page alike, not a refusal of us.
+REFUSED_STATUSES = frozenset({403})
+
+#: Refusals in a row from the run's own host that end the run (owner,
+#: 2026-12-18: "after the first one or two"). Two, not one: a single 403 can
+#: be one page the shop restricts, and is counted against that page as before
+#: (`pipeline._note_failed_page`); a second in a row, with nothing read
+#: between them, is the shop refusing us. A shop that refuses us is then asked
+#: twice a night, not once per partition.
+REFUSALS_TO_STOP = 2
+
+
+def _times(n: int) -> str:
+    return {1: "once", 2: "twice"}.get(n, f"{n} times")
+
+
+class HostRefused(HostBackingOff):
+    """The run's own host refused it `REFUSALS_TO_STOP` times in a row (`RequestLog.note_answer`).
+
+    A `HostBackingOff`, so every caller that stops for its host stops for this
+    too, cursors kept; raised in place of the answer that reached the count
+    (its `HTTPStatusError` as `__cause__`, so that page still counts as
+    answered), and before sending anything more to the host this run.
+    """
+
+    def __init__(self, host: str, status: int, times: int) -> None:
+        Exception.__init__(
+            self,
+            f"refused ({status}) by the host {_times(times)} in a row: the run stopped,"
+            " the cursors resume next run",
+        )
+        self.host = host
+        self.seconds = 0.0
+        self.status = status
+        self.times = times
 
 
 def retry_after_seconds(value: str | None, now: datetime | None = None) -> float | None:
@@ -654,9 +729,14 @@ async def _request(
     # robots.txt is checked against the URL actually sent, query string included:
     # rules such as `Disallow: /collections/*sort_by*` live in the query.
     target = httpx.URL(url).copy_merge_params(params) if params else httpx.URL(url)
+    host = _host(target)
+    log = _REQUEST_LOG.get()
+    if log is not None and log.refused is not None and log.refused.host == host:
+        # The run's own host refused it twice in a row: nothing more is sent to
+        # it this run, robots.txt included (checked here, before it is read).
+        raise HostRefused(host, log.refused.status, log.refused.times)
     if not await ROBOTS.allowed(str(target), ROBOTS_TOKEN):
         raise DisallowedByRobots(str(target))
-    host = _host(target)
     # A page with a hold of its own: it alone asked us to wait (`BrokenPageCheck`).
     if (left := held_for(str(target))) > 0:
         raise HostBackingOff(str(target), left)
@@ -677,8 +757,13 @@ async def _request(
         resp.extensions["asked_url"] = str(target)
         # The host that answered: after a redirect, not necessarily the first.
         note_response(host_of(resp.url), resp.status_code)
-        if (log := _REQUEST_LOG.get()) is not None:
+        if log is not None:
             log.note_validators(host_of(resp.url), resp)
+            if (refused := log.note_answer(host_of(resp.url), resp.status_code)) is not None:
+                try:
+                    resp.raise_for_status()
+                except httpx.HTTPStatusError as answer:
+                    raise refused from answer
         if resp.status_code in _RETRYABLE:
             # The host that asked: after a redirect, not necessarily the first.
             asked = hold_host(host_of(resp.url), resp.headers.get("Retry-After"))
