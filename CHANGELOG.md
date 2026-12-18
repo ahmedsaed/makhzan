@@ -23,6 +23,8 @@ This file starts at `1.0.0`. Everything before it is in the git history and
 - **Magento 2 shops can be crawled** through their storefront GraphQL API, by category, with
   brand, specifications and description read from each product page. Every GraphQL request is
   paced and checked against the shop's robots.txt like any page, and counts on /how-we-crawl.
+- **Security Cameras**, a Security category (owner, 2026-12-18): CCTV, IP, dome and bullet
+  cameras, until now uncategorised or filed as webcams or tripods. The shops' crosswalks fill it.
 - **Keyboard Parts & Accessories**, a Computer Hardware category (owner, 2026-12-16):
   keycaps, switches, stabilizers, pullers and wrist rests, until now uncategorised or filed
   as keyboards. The shops' crosswalks fill it.
@@ -59,6 +61,10 @@ This file starts at `1.0.0`. Everything before it is in the git history and
 
 ### Changed
 
+- **A shop with many branches lists two, then "Show N more branches"**, instead of every
+  branch at once.
+- **Product pages no longer repeat the shop's name** above its description ("From Shop's
+  listing"): the shop's tab, or the offer above, already says whose it is.
 - **Search shows used, refurbished and open-box products beside new ones, and the filters
   panel lets you leave any of them out** (owner, 2026-12-16). "Condition" has a checkbox per
   condition, all ticked, with how many products each adds; until now it was a "New only"

@@ -363,8 +363,9 @@ the rows above it show). A row left with fewer than four cards is not shown.
   on a phone, a grid from `sm`.
 - **What the shops say** (a heading on its own line): description, specifications
   (name/value rows) and datasheets (PDF links), one shop at a time, never merged (shops
-  contradict each other), each shop's panel opening with its source ("From Shop A's
-  listing", rule C4). With several shops, an underline tab strip of their names under
+  contradict each other), its source named by the shop's tab, or with one shop by the
+  only offer above (rule C4; the "From Shop A's listing" line was dropped as a repeat,
+  owner, 2026-12-18). With several shops, an underline tab strip of their names under
   the heading, richest first: one row that never wraps and scrolls sideways on a phone
   (faded at the edge with more beyond), 44px tall on phones, a hairline under the
   strip, the selected tab in `ink` with a 2px `action` underline and the rest in
@@ -614,7 +615,8 @@ takes the width and the rest go in pairs under it, so no row ends in one stray b
 Then one line each, behind a small icon: the address, without the area and governorate
 the header already shows (or that the address names itself), ending "Open in maps"
 ("Main shop: …" when there are branches); each branch, "Giza branch: 3 Other Street,
-Dokki, Giza · 02 3333 4444 · Open in maps"; the opening hours. Numbers read the
+Dokki, Giza · 02 3333 4444 · Open in maps", two places shown (the main shop's
+address counted) and the rest folded behind "Show N more branches" (a native `<details>`; owner, 2026-12-18); the opening hours. Numbers read the
 Egyptian way ("010 0123 4567", "02 2345 6789") and link in E.164. **Opening hours** read
 in plain English (`lib/hours.ts`): schema.org strings ("Sa,Su,Mo,Tu,We,Th 10:00-20:30",
 "Fr 14:00-20:00") become "Sat–Thu 10:00–20:30 · Fri 14:00–20:00": the week from

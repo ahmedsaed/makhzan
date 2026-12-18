@@ -108,6 +108,7 @@ const WEAK: Record<string, string> = {
   "security:access-control": "A keypad; card readers and locks are not shown.",
   "security:door-access": "A door with a knob; the electronics are not shown.",
   "security:intercoms": "A door station with a camera and speaker.",
+  "security:security-cameras": "A wall-mounted bullet camera on its bracket.",
   "security:recorders": "A recorder box; close to a router or a set-top box.",
   "security:remote-controls": "A fob with signal arcs.",
   "security:cash-handling": "A banknote; the group holds counters and detectors too.",

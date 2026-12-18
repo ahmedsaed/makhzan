@@ -45,7 +45,8 @@ const TAB = [
 
 /**
  * What the shops wrote about the product: description, specs and datasheets,
- * one shop at a time, each panel saying whose listing it is (rule C4).
+ * one shop at a time (rule C4): the tab, or with one shop the only offer above,
+ * says whose listing it is (owner, 2026-12-18: no "From Shop's listing" line).
  *
  * "What the shops say" on its own line; with several shops, an underline tab
  * strip of their names below it, richest first (`detailSources`), that never
@@ -155,9 +156,6 @@ function Panel({
   }
   return (
     <>
-      <p data-details-source className="mt-3 text-[13px] text-ink-2">
-        From {shop}&apos;s listing
-      </p>
       {source.description ? (
         <Description text={source.description} />
       ) : (
