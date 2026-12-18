@@ -173,7 +173,7 @@ def test_partitions_are_slug_paths_and_the_url_takes_the_last_slug():
     adapter = _adapter(
         partition_keys=["components/capacitors", f"{SHOP}/categories/camera/", "/tools/"]
     )
-    assert adapter.partitions() == ["components/capacitors", "camera", "tools"]
+    assert adapter.partitions() == ["components/capacitors", "camera", "tools", "census"]
     assert adapter.probe_url() == f"{SHOP}/categories/capacitors"
     assert adapter.page_url("components/capacitors", 3) == f"{SHOP}/categories/capacitors?page=3"
 
@@ -361,6 +361,152 @@ async def test_a_server_error_stops_confirming():
     assert out.notes["stopped"] == "HTTP 502" and not out.absent
 
 
+async def test_a_confirmed_listing_keeps_its_stored_change_token():
+    """The page has no card to hash: a token lost would read as changed to the
+    details stage, which would read the product page again."""
+    url = f"{SHOP}/products/stepper-motor-nema-17-used"
+    fetcher = _Fetcher(
+        {f"{SHOP}/sitemap-products.xml": (200, SITEMAP), url: (200, _html("product_gallery.html"))}
+    )
+    row = _row("4243", "stepper-motor-nema-17-used")
+    row.attributes = {"change_token": "from-the-card", "details_token": "from-the-card"}
+    adapter = _adapter()
+    (item,) = (await adapter.confirm_listed([row], fetcher)).items
+    assert adapter.change_token(item) == "from-the-card"
+    # A listing stored before it had one gets none, rather than an invented one.
+    bare = _row("4243", "stepper-motor-nema-17-used")
+    (item,) = (await adapter.confirm_listed([bare], fetcher)).items
+    assert adapter.change_token(item) is None
+
+
+# --------------------------------------------------------------------------- #
+# The census
+# --------------------------------------------------------------------------- #
+
+CENSUS_SITEMAP = f"""<urlset>
+<url><loc>{SHOP}/products/a9-fty-battery-ip-wireless-camera</loc></url>
+<url><loc>{SHOP}/products/filed-under-nothing</loc></url>
+<url><loc>{SHOP}/products/in-a-new-category</loc></url>
+</urlset>"""
+
+
+def _census_pages(monkeypatch, pages: dict[str, str | int]) -> list[str]:
+    sent: list[str] = []
+
+    async def fake_get_text(client, url, params=None):
+        sent.append(url)
+        answer = pages[url]
+        if isinstance(answer, int):
+            request = httpx.Request("GET", url)
+            raise httpx.HTTPStatusError(
+                "error", request=request, response=httpx.Response(answer, request=request)
+            )
+        return answer
+
+    monkeypatch.setattr(lc, "get_text", fake_get_text)
+    return sent
+
+
+async def test_the_census_is_swept_last_creates_nothing_and_reports(monkeypatch):
+    sent = _census_pages(
+        monkeypatch,
+        {f"{SHOP}/sitemap-products.xml": CENSUS_SITEMAP, f"{SHOP}/": _html("home_menu.html")},
+    )
+    adapter = _adapter(partition_keys=["camera", "components/capacitors"])
+    assert adapter.partitions()[-1] == "census"
+    page = await adapter.fetch_page("census", 1)
+    assert page.items == [] and page.has_more is False
+    assert sent == [f"{SHOP}/sitemap-products.xml", f"{SHOP}/"]
+    assert adapter.extra_requests() == {"census": 1}
+    report = adapter.run_report()
+    assert report["sitemap_products"] == 3 and report["menu_categories"] == 242
+    # Every menu category but the two swept, by slug: a new one would be here.
+    assert report["categories_not_swept_count"] == 240
+    assert "smart-home (Smart Home)" in report["categories_not_swept"]
+    assert "camera (Camera)" not in report["categories_not_swept"]
+    # Told what the cycle's sweep saw: the rest of the sitemap, by path.
+    adapter.cycle_swept({f"{SHOP}/products/a9-fty-battery-ip-wireless-camera"})
+    report = adapter.run_report()
+    assert report["sitemap_unseen_count"] == 2
+    assert report["sitemap_unseen"] == [
+        "/products/filed-under-nothing",
+        "/products/in-a-new-category",
+    ]
+    assert len(report["warnings"]) == 2
+
+
+async def test_a_missing_sitemap_or_menu_is_reported_not_raised(monkeypatch):
+    _census_pages(monkeypatch, {f"{SHOP}/sitemap-products.xml": 404, f"{SHOP}/": "<html/>"})
+    adapter = _adapter()
+    await adapter.fetch_page("census", 1)
+    report = adapter.run_report()
+    assert report["sitemap"] == "unreadable" and report["category_menu"] == "unreadable"
+    adapter.cycle_swept(set())
+    assert "sitemap_unseen_count" not in adapter.run_report()
+    # A server error is a failed page, read again next run, as any other.
+    _census_pages(monkeypatch, {f"{SHOP}/sitemap-products.xml": 503})
+    with pytest.raises(httpx.HTTPStatusError):
+        await _adapter().fetch_page("census", 1)
+
+
+async def test_without_a_census_this_run_the_cycle_check_says_nothing():
+    adapter = _adapter()
+    adapter.cycle_swept({f"{SHOP}/products/x"})
+    assert set(adapter.run_report()) <= {"short_page"}
+
+
+async def test_confirming_reuses_the_census_sitemap(monkeypatch):
+    _census_pages(
+        monkeypatch, {f"{SHOP}/sitemap-products.xml": SITEMAP, f"{SHOP}/": _html("home_menu.html")}
+    )
+    adapter = _adapter()
+    await adapter.fetch_page("census", 1)
+    fetcher = _Fetcher({f"{SHOP}/products/gone-since": (404, "")})
+    out = await adapter.confirm_listed(
+        [_row("9", "gone-since"), _row("11", "not-in-the-sitemap")], fetcher
+    )
+    assert out.absent == {"9", "11"} and out.notes["sitemap_products"] == 4
+    assert fetcher.asked == [("confirm", f"{SHOP}/products/gone-since")]
+
+
+def test_census_is_no_category_key():
+    with pytest.raises(ValueError, match="census"):
+        _adapter(partition_keys=["camera", "census"])
+
+
+async def test_a_cycle_reports_what_the_sitemap_lists_and_no_sweep_saw(monkeypatch):
+    """Through the pipeline: the sweep's sightings, never the sitemap's, are stored."""
+    from makhzan_schemas.db import SessionLocal
+    from makhzan_schemas.models import IngestionRun, Listing
+    from sqlalchemy import select
+
+    from worker.pipeline import run_source
+
+    _census_pages(
+        monkeypatch,
+        {
+            f"{SHOP}/categories/camera": _html("category_single_page.html"),
+            f"{SHOP}/categories/camera?page=2": "<html><body></body></html>",
+            f"{SHOP}/sitemap-products.xml": CENSUS_SITEMAP,
+            f"{SHOP}/": _html("home_menu.html"),
+        },
+    )
+    adapter = _adapter(partition_keys=["camera"], polite_delay=0)
+    await run_source("t", adapter)
+    async with SessionLocal() as s:
+        urls = set(await s.scalars(select(Listing.source_url).where(Listing.source == "t")))
+        stats = await s.scalar(select(IngestionRun.stats).where(IngestionRun.source == "t"))
+    assert f"{SHOP}/products/a9-fty-battery-ip-wireless-camera" in urls
+    assert not {u for u in urls if "filed-under-nothing" in u or "new-category" in u}
+    assert "cycle" in stats  # the census closed the cycle's sweep
+    report = stats["source_report"]
+    assert report["sitemap_unseen"] == [
+        "/products/filed-under-nothing",
+        "/products/in-a-new-category",
+    ]
+    assert stats["requests"].get("census") == 1
+
+
 # --------------------------------------------------------------------------- #
 # Registry
 # --------------------------------------------------------------------------- #
@@ -386,7 +532,8 @@ def test_the_registry_builds_it():
         )
     )
     assert isinstance(adapter, LocafyAdapter)
-    assert adapter.partitions() == [CAPACITORS, "camera"] and adapter.max_pages_per_run == 60
+    assert adapter.partitions() == [CAPACITORS, "camera", "census"]
+    assert adapter.max_pages_per_run == 60
     assert adapter.details.enabled and adapter.details.per_run == 50
 
 

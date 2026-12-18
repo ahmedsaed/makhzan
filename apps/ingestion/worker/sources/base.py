@@ -814,6 +814,18 @@ class SourceAdapter(ABC):
     #: cannot tell a short page, which keeps its own end signal alone.
     short_page: ShortPageEnd | None = None
 
+    def cycle_swept(self, seen_urls: set[str]) -> None:
+        """Told the product URLs the cycle's sweep saw, once every partition is swept.
+
+        Called by the pipeline when it checks a swept cycle for archiving,
+        before any candidate is confirmed (so a listing kept only by
+        confirmation is not among them): `last_seen_at` since the cycle began.
+        Called again by every run that holds the cycle open. For a census the
+        adapter keeps itself, such as a Locafy shop's products sitemap; what it
+        finds belongs in `run_report`. The default does nothing, and the
+        pipeline does not even run the query for an adapter that keeps it.
+        """
+
     def resume_from(self, report: dict) -> None:
         """Receive the last full run's `stats.source_report`, before any page.
 

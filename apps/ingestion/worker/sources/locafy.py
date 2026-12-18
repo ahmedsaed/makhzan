@@ -41,6 +41,16 @@ What the shop offers, and what this adapter takes from it:
     read as an empty shop. A category the shop deleted answers 404 on page 1
     and is an empty partition, which crosswalk drift reports as `unused`.
 
+**The census, swept last each cycle** (`census` partition, two requests): the
+products sitemap and the home page's category menu. It creates nothing (the
+sitemap gives an address, no price or stock, and sitemap presence is never a
+sighting). It reports, in `stats.source_report`, any category in the menu that
+no partition sweeps (`categories_not_swept`: a new category, which the
+crosswalk drift cannot see, since drift reads only what a sweep visited) and,
+when the cycle's sweep completes in the same run (`cycle_swept`), every product
+the sitemap lists that no sweep saw this cycle (`sitemap_unseen`). Both are
+`warnings`, which `make status` prints.
+
 **Archive candidates** are checked against the products sitemap
 (`/sitemap-products.xml`, one request): a candidate it does not list is
 archived; one it lists has its product page read (`confirm_pages` a run),
@@ -106,6 +116,13 @@ CONFIRM_PAGES = 20
 PAGE_SIZE = 24
 #: The products sitemap: every published product, one `<loc>` each.
 PRODUCTS_SITEMAP = "/sitemap-products.xml"
+#: The partition swept last in every cycle: the products sitemap and the home
+#: page's category menu, read to report what the category sweep did not cover.
+CENSUS_PARTITION = "census"
+#: The `stats.requests` label of the census's second request (the home page).
+CENSUS_LABEL = "census"
+#: Paths and categories kept in a run's report, beside their counts.
+_REPORT_SAMPLE = 50
 _MAX_GALLERY = 12
 _MAX_DOCUMENTS = 10
 
@@ -161,6 +178,8 @@ class LocafyAdapter(SourceAdapter):
             )
         if any(not key for key in self.partition_keys):
             raise ValueError("a partition key must name a category")
+        if CENSUS_PARTITION in self.partition_keys:
+            raise ValueError(f"{CENSUS_PARTITION!r} is the census's partition, not a category")
         #: End a partition on the page the pager calls the last (T1).
         self.short_page = ShortPageEnd(end_on_short_page)
         #: Before archiving, hold any candidate the products sitemap still lists.
@@ -180,6 +199,11 @@ class LocafyAdapter(SourceAdapter):
         self.authoritative_categories = bool(self.categories)
         #: Per partition, the ids of the page before (the repeat check).
         self._prev_page_ids: dict[str, set[str]] = {}
+        #: This run's census: the sitemap's product paths (None until read, or
+        #: when unreadable), the report, and the requests beyond the page.
+        self._census_paths: set[str] | None = None
+        self._report: dict = {}
+        self._census_requests = 0
         if polite_delay is not None:
             self.polite_delay = polite_delay
         if max_pages_per_run is not None:
@@ -192,7 +216,8 @@ class LocafyAdapter(SourceAdapter):
     # ------------------------------------------------------------------ #
 
     def partitions(self) -> list[str]:
-        return list(self.partition_keys)
+        """The categories, then the census: last, so it closes the cycle's sweep."""
+        return [*self.partition_keys, CENSUS_PARTITION]
 
     def page_url(self, partition: str, page: int) -> str:
         """The category's page: `/categories/<slug>`, then `?page=N` as the shop links it."""
@@ -204,6 +229,8 @@ class LocafyAdapter(SourceAdapter):
         return self.page_url(self.partition_keys[0], 1)
 
     async def fetch_page(self, partition: str, page: int) -> Page:
+        if partition == CENSUS_PARTITION:
+            return await self._read_census()
         url = self.page_url(partition, page)
         async with make_client() as client:
             try:
@@ -240,6 +267,90 @@ class LocafyAdapter(SourceAdapter):
             end=not items or repeated,
         )
         return Page(items, has_more=bool(items) and not repeated and not stop)
+
+    # ------------------------------------------------------------------ #
+    # The census
+    # ------------------------------------------------------------------ #
+
+    async def _read_census(self) -> Page:
+        """Read the products sitemap and the category menu; report, create nothing.
+
+        A sitemap or menu the shop no longer serves (4xx), or robots.txt
+        closes, is reported rather than raised: a census page failing run
+        after run would be passed over as a skipped page, and a cycle with a
+        skipped page archives nothing. A server error or a host backing off
+        still raises, as on any page, and the next run reads it again.
+        """
+        report: dict = {}
+        warnings: list[str] = []
+        async with make_client() as client:
+            try:
+                sitemap = await get_text(client, f"{self.base_url}{PRODUCTS_SITEMAP}")
+            except (httpx.HTTPStatusError, DisallowedByRobots) as exc:
+                if isinstance(exc, httpx.HTTPStatusError) and exc.response.status_code >= 500:
+                    raise
+                sitemap = ""
+            self._census_paths = _product_paths(sitemap)
+            if self._census_paths is None:
+                report["sitemap"] = "unreadable"
+                warnings.append("the products sitemap could not be read: nothing compared")
+            else:
+                report["sitemap_products"] = len(self._census_paths)
+            self._census_requests += 1
+            try:
+                home = await get_text(client, f"{self.base_url}/")
+            except (httpx.HTTPStatusError, DisallowedByRobots) as exc:
+                if isinstance(exc, httpx.HTTPStatusError) and exc.response.status_code >= 500:
+                    raise
+                home = ""
+        tree = category_tree(home)
+        if not tree:
+            report["category_menu"] = "unreadable"
+            warnings.append("the home page's category menu could not be read")
+        else:
+            swept = {key.rpartition("/")[2] for key in self.partition_keys}
+            new = [(path, name) for path, name in tree if path.rpartition("/")[2] not in swept]
+            report["menu_categories"] = len(tree)
+            if new:
+                report["categories_not_swept"] = [
+                    f"{path} ({name})" for path, name in new[:_REPORT_SAMPLE]
+                ]
+                report["categories_not_swept_count"] = len(new)
+                warnings.append(
+                    f"{len(new)} categor{'y' if len(new) == 1 else 'ies'} in the shop's menu"
+                    " that no partition sweeps (add to the crosswalk's partitions): "
+                    + ", ".join(path for path, _ in new[:5])
+                )
+        if warnings:
+            report["warnings"] = warnings
+        self._report = report
+        return Page([], has_more=False)
+
+    def cycle_swept(self, seen_urls: set[str]) -> None:
+        """Compare the census's sitemap with the products the cycle's sweep saw.
+
+        Only in the run that read the census, which is swept last and so is
+        the run whose sweep completes the cycle; told before the archive
+        candidates are confirmed, so a product kept only by its page being
+        read still counts as unseen by the sweep.
+        """
+        if self._census_paths is None:
+            return
+        seen = {_path_of(url) for url in seen_urls}
+        unseen = sorted(self._census_paths - seen)
+        self._report["sitemap_unseen_count"] = len(unseen)
+        if unseen:
+            self._report["sitemap_unseen"] = unseen[:_REPORT_SAMPLE]
+            self._report.setdefault("warnings", []).append(
+                f"{len(unseen)} product(s) in the sitemap that no category sweep saw this"
+                " cycle (a category not swept, or filed under none): " + ", ".join(unseen[:5])
+            )
+
+    def run_report(self) -> dict:
+        return {**super().run_report(), **self._report}
+
+    def extra_requests(self) -> dict[str, int]:
+        return {CENSUS_LABEL: self._census_requests} if self._census_requests else {}
 
     # ------------------------------------------------------------------ #
     # Categories
@@ -317,7 +428,8 @@ class LocafyAdapter(SourceAdapter):
     async def confirm_listed(self, listings, fetcher) -> Confirmation | None:
         """The products sitemap as a veto on archiving, then the product page as the proof.
 
-        One request for the sitemap. A candidate it does not list is archived.
+        One request for the sitemap (none when this run's census read it). A
+        candidate it does not list is archived.
         One it lists is held and its product page read, at most
         `confirm_pages` a run: the page of the product itself is upserted as
         read (its price and stock), never clearing a category; a 404/410, or
@@ -329,8 +441,11 @@ class LocafyAdapter(SourceAdapter):
         out = Confirmation(notes={"via": "sitemap" if self.sitemap_veto else "product_page"})
         held = list(listings)
         if self.sitemap_veto:
+            # Read by this run's census, if it was swept this run: not asked twice.
+            listed = self._census_paths
             try:
-                listed = await self._sitemap_paths(fetcher)
+                if listed is None:
+                    listed = await self._sitemap_paths(fetcher)
             except (ConfirmStopped, HostBackingOff, RobotsUnavailable, httpx.TransportError) as exc:
                 out.notes["stopped"] = f"{type(exc).__name__}: {exc}"[:200]
                 return out  # nothing asked: every candidate waits for the next run
@@ -376,7 +491,11 @@ class LocafyAdapter(SourceAdapter):
                 continue
             page = parse_product_page(response.text, self.base_url)
             if page.get("id") == external_id:
-                item = self._page_item(page, external_id, str(response.url))
+                # The listing keeps the change token its last card gave: the
+                # page has no card to hash, and a token lost would send the
+                # product to the details stage as changed.
+                token = (getattr(row, "attributes", None) or {}).get("change_token")
+                item = self._page_item(page, external_id, str(response.url), token)
                 if item is not None:
                     out.items.append(item)
                     continue
@@ -395,22 +514,17 @@ class LocafyAdapter(SourceAdapter):
             response = await fetcher.get(CONFIRM_LABEL, f"{self.base_url}{PRODUCTS_SITEMAP}")
         except DisallowedByRobots:
             return None
-        text = response.text
-        if "<urlset" not in text:
-            return None
-        paths = {
-            _path_of(html_unescape(loc))
-            for loc in _LOC.findall(text)
-            if _path_of(html_unescape(loc)).startswith("/products/")
-        }
-        # A sitemap with no products is not evidence that none exist.
-        return paths or None
+        return _product_paths(response.text)
 
-    def _page_item(self, page: dict, external_id: str, url: str) -> RawItem | None:
+    def _page_item(
+        self, page: dict, external_id: str, url: str, token: str | None = None
+    ) -> RawItem | None:
         """A product page as a card: what confirming a candidate upserts."""
         if not page.get("title") or not page.get("stock"):
             return None
         raw: dict = {"platform": "locafy", "confirmed": True}
+        if token:
+            raw["change_token"] = token
         if page.get("was") and page.get("price"):
             was, now = parse_price(page["was"]), parse_price(page["price"])
             if was is not None and (now is None or was > now):
@@ -467,6 +581,19 @@ def _key(value: str) -> str:
     if text.startswith("categories/"):
         text = text[len("categories/") :]
     return text
+
+
+def _product_paths(text: str) -> set[str] | None:
+    """The product paths a products sitemap lists, or None when it is no usable census."""
+    if "<urlset" not in text:
+        return None
+    paths = {
+        _path_of(html_unescape(loc))
+        for loc in _LOC.findall(text)
+        if _path_of(html_unescape(loc)).startswith("/products/")
+    }
+    # A sitemap with no products is not evidence that none exist.
+    return paths or None
 
 
 def _path_of(url: str | None) -> str:
