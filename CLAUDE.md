@@ -120,6 +120,35 @@ stage reads the product page by id (`card_hash` token: Journal shows no
 last-modified stamp); the page's Model/MPN/EAN lines are kept as plain
 attributes, never an identifier, as one shop copies them between products.
 No shop uses it yet.
+A shop on the Locafy storefront (Laravel + Livewire; `worker/sources/locafy.py`,
+`locafy`) is browsed by category only: `/products` pages only through Livewire,
+which robots.txt closes, so there is no whole-shop pass. A parent's page repeats
+its children's, so partitions are the leaves plus the parents the shop files
+products under directly, keyed by slug path (`components/capacitors`; the URL
+takes the last slug, and `category_parent` reads the tree off the key);
+`python -m worker.sources.locafy <base_url>` prints the tree from the mega
+menu's JSON. A page past the last answers 200 with no cards. Archive candidates
+are held by the products sitemap and confirmed on their product page (price and
+stock from its JSON-LD; the listing keeps its stored change token, so the
+details stage does not take it for changed). The details stage reads the product page by URL
+(`card_hash` token: the sitemap's `lastmod` is refreshed nightly for nearly
+every product, so it says nothing); the page's SKU, repeated as JSON-LD `mpn`,
+is the shop's own code and its `brand` the shop's name, so neither is read as
+an identifier. **A new category is not crawled until a person adds it to the
+crosswalk's `partitions`**, and crosswalk drift cannot see one (it reads only
+what a sweep visited). So a `census` partition, swept last, reads the products
+sitemap and the home page's menu (two requests a cycle, creating nothing:
+sitemap presence is never a sighting) and puts in `stats.source_report`, as
+`warnings` for `make status`, every menu category no partition sweeps and, in
+the run whose sweep completes the cycle, every sitemap product no sweep saw
+(the base hook `cycle_swept`, told before confirmation). Until a person acts on
+it, a product that moved into an unswept category is an archive candidate every
+cycle: the sitemap holds it, its page is read (`confirm_pages`, 20 a run) and it
+is kept, priced and in stock, with its old category. More of them than the
+confirmation can read before its hold runs out (three runs held for room, about
+60 pages) are archived unconfirmed, though in stock; they come back, same
+listing and product, once the category is swept. That gap is accepted, not
+fixed: the census is how it shows up.
 A WooCommerce shop whose robots.txt closes `/wp-json/` is read from its HTML
 catalogue instead (`worker/sources/woocommerce_html.py`, `woocommerce_html`):
 one partition, the shop archive (`shop_path`, `/shop/` by default) paged as

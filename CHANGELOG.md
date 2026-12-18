@@ -20,6 +20,9 @@ This file starts at `1.0.0`. Everything before it is in the git history and
 
 ### Added
 
+- **Shops on the Locafy storefront can be crawled** (a Laravel + Livewire shop platform),
+  browsed by category, with product pages for descriptions and photos. The first such shop is
+  crawled hidden while its catalogue is studied, so nothing of it is on the site yet.
 - **Magento 2 shops can be crawled** through their storefront GraphQL API, by category, with
   brand, specifications and description read from each product page. Every GraphQL request is
   paced and checked against the shop's robots.txt like any page, and counts on /how-we-crawl.

@@ -1736,6 +1736,16 @@ async def _finish_cycle_if_swept(
 
     starts = [c.cycle_started_at for c in cursors if c.cycle_started_at is not None]
     cycle_started = min(starts) if starts else datetime.now(timezone.utc)
+    if type(adapter).cycle_swept is not SourceAdapter.cycle_swept:
+        # What the sweep saw, before confirmation adds what it keeps.
+        seen = await session.scalars(
+            select(Listing.source_url).where(
+                Listing.source == adapter.source_id,
+                Listing.last_seen_at >= cycle_started,
+                Listing.source_url.is_not(None),
+            )
+        )
+        adapter.cycle_swept(set(seen))
     # Pages passed over after failing run after run (`_note_failed_page`): what
     # they list was not seen, so nothing may be archived for being unseen.
     skipped = {c.partition_key or "default": c.skipped_pages for c in cursors if c.skipped_pages}
