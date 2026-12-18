@@ -110,12 +110,16 @@ async def collect_declared_partitions(session) -> dict:
 
         errors = await load_adapters(session)
     except Exception as exc:  # noqa: BLE001 — status still works without the adapters
-        return {"failed": str(exc), "errors": {}, "empty": False, "partitions": {}}
+        return {"failed": str(exc), "errors": {}, "empty": False, "partitions": {}, "keys": {}}
+    keys = {sid: list(adapter.partitions()) for sid, adapter in _REGISTRY.items()}
     return {
         "failed": None,
         "errors": errors,
         "empty": not _REGISTRY,
-        "partitions": {sid: len(adapter.partitions()) for sid, adapter in _REGISTRY.items()},
+        "partitions": {sid: len(k) for sid, k in keys.items()},
+        # The partitions themselves: a cursor for any other key is left over from
+        # an earlier adapter or crosswalk, and the pipeline never sweeps it.
+        "keys": keys,
     }
 
 
@@ -179,6 +183,13 @@ async def collect_sweep_progress(session, source_filter: str | None) -> dict:
     out = []
     now = datetime.now(timezone.utc)
     for source, rows in by_source.items():
+        if (keys := declared.get("keys", {}).get(source)) is not None:
+            # Only the partitions the adapter has now, as the pipeline reads them
+            # (`_finish_cycle_if_swept`): a shop moved to another adapter keeps its
+            # old cursors (Makers' Store API stock partitions beside the HTML
+            # catalogue's one, 2026-12-14), which counted "2/1 partitions" and
+            # showed a resume point nothing will ever resume.
+            rows = [r for r in rows if r.partition_key in keys]
         done = sum(1 for r in rows if r.exhausted)
         total = declared["partitions"].get(source, len(rows))
         starts = [r.cycle_started_at for r in rows if r.cycle_started_at]
