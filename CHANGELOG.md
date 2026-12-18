@@ -20,6 +20,8 @@ This file starts at `1.0.0`. Everything before it is in the git history and
 
 ### Added
 
+- **Security Cameras**, a Security category (owner, 2026-12-18): CCTV, IP, dome and bullet
+  cameras, until now uncategorised or filed as webcams or tripods. The shops' crosswalks fill it.
 - **Keyboard Parts & Accessories**, a Computer Hardware category (owner, 2026-12-16):
   keycaps, switches, stabilizers, pullers and wrist rests, until now uncategorised or filed
   as keyboards. The shops' crosswalks fill it.
