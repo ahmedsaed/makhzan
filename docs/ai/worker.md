@@ -267,7 +267,7 @@ this image can load the model key, and exits.
 | `nice` | 10 on CPU, 0 on GPU | how much the worker lowers its own priority (0 to 19) |
 | `memory_gib` | unset | expected peak resident memory (torch); refused under a smaller container limit |
 | `mmap`, `weights_cache` | torch only | `mmap = false` reads weights with pread(2) and fails if any stays mapped; `weights_cache` is the Hugging Face home, read-only, always offline |
-| `llamacpp_url` | none | llama.cpp only, required: the sidecar's base URL, plain `http://` to a compose service name or a loopback address |
+| `llamacpp_url` | none | llama.cpp only, required: the sidecar's base URL, plain `http://` to a compose service name or a loopback address; no path except llama-swap's per-model passthrough, `/upstream/<model>` (D32) |
 | `gguf_path` | none | llama.cpp only, required: the GGUF the sidecar serves, mounted read-only into the worker too, which checks it against the pin |
 | `llamacpp_image` | none | llama.cpp only, informational: the image the sidecar runs, by digest, recorded with every score (D26). Unset, the worker warns once and records null |
 | `require_clock_limit` | `true` on a GPU | llama.cpp only: refuse to load unless every AMD card's core is capped ("The AMD card's guards"), re-checked at every load. `false` for a GPU that is not that card (the desktop's NVIDIA) |

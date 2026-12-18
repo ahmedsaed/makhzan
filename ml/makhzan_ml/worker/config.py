@@ -374,10 +374,18 @@ def _broker_url(
     return url
 
 
+#: llama-swap's per-model passthrough, the one path `llamacpp_url` may carry.
+_LLAMA_SWAP_PATH = re.compile(r"/upstream/[A-Za-z0-9._-]+")
+
+
 def _llamacpp_url(url: Any) -> str:
     """The sidecar's URL: plain http:// to a compose service name (the sidecar on the
     worker's internal network) or a loopback address (tests, parity). Nothing else: the
-    worker sends catalogue text there."""
+    worker sends catalogue text there.
+
+    No path, except llama-swap's per-model passthrough, `/upstream/<model>` (owner,
+    2026-12-18): llama-swap starts the pinned image on demand and forwards every path
+    under it, so the worker sees one single-model server there, as with a sidecar."""
     url = _nonempty("compute", "llamacpp_url", url).rstrip("/")
     parts = urlsplit(url)
     host = parts.hostname or ""
@@ -395,8 +403,13 @@ def _llamacpp_url(url: Any) -> str:
             f"[compute] llamacpp_url {url!r}: http:// to a compose service name (the sidecar) "
             "or a loopback address"
         )
-    if parts.username or parts.password or parts.query or parts.fragment or parts.path:
+    if parts.username or parts.password or parts.query or parts.fragment:
         raise ConfigError("[compute] llamacpp_url is a base URL: no path, query or credentials")
+    if parts.path and not _LLAMA_SWAP_PATH.fullmatch(parts.path):
+        raise ConfigError(
+            "[compute] llamacpp_url is a base URL: no path, query or credentials "
+            "(the one path allowed is llama-swap's /upstream/<model>)"
+        )
     return url
 
 
